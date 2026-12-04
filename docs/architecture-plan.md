@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | v1 | 2026-12-03 | 初版：可行性、选型对比、总体架构、路线图 |
 | v2 | 2026-12-04 | 纳入决策：接受 CEF 回退、确定 React、音频迁到 WebAudio 做空间化、场景定为“2009 年靠窗书桌 + 台灯”、**两个上游仓库保持独立**、不做网页版。新增：三仓库拓扑与跨仓库契约（§4）、场景美术设定（§7）、空间音频（§8）、CEF 切换方案（§11.2）、按仓库拆分的工作清单与路线图 |
-| v2.1 | 2026-12-04 | 对齐 blender 上游实测落地：首个资产版本号定为 `1.0.0`；`manifest` v1 纳入 `sourceCommit`、`blendSha256`、`coordinateSystem`、`textures`、按键 `baseNode`、`SOFTKEY_L/R`（`rocker_v`）与实测 `uvFlipY: false`；变体前缀锚点 `i518_{V}_Anchor_*`（`+Z` 外法线）；由实机照确认 TF 卡槽在电池仓内，v1 暂不导出 `sd` 锚点 |
+| v2.1 | 2026-12-04 | 对齐 blender 上游实测落地：首个资产版本号定为 `1.0.0`；`manifest` v1 纳入 `sourceCommit`、`blendSha256`、`coordinateSystem`、`textures`、按键 `baseNode`、`SOFTKEY_L/R`（`rocker_v`）与实测 `uvFlipY: false`；变体前缀锚点 `i518_{V}_Anchor_*`（`+Z` 外法线）；由实机照确认 TF 卡槽在电池仓内，v1 暂不导出 `sd` 锚点；补充 B6 Three.js 对照实测结论与材质覆盖建议 |
 
 ## 决策记录（ADR 摘要）
 
@@ -555,12 +555,12 @@ flowchart LR
 
 | Cycles 材质 | 实时策略 |
 | --- | --- |
-| 机身漆面（coat） | `MeshPhysicalMaterial` clearcoat |
+| 机身漆面（coat） | `MeshPhysicalMaterial` clearcoat（配合 `sigma = 0` 高反差环境贴图 + 线性 HDR 后置 `AgX - Medium High Contrast`） |
 | 铜色 / 橙色中框（Noise 粗糙度） | metalness 1 + 烘焙后的粗糙度平铺贴图 |
 | `graphic_overlay`（字印、Logo、背图） | 烘焙为一张 baseColor |
-| `optical_acrylic`（面板） | 自定义 Fresnel 半透明材质，`castShadow=false` |
-| `crystal_keycap` | Ultra：transmission（thickness 0.5 mm，IOR 1.49）；其他档位：Fresnel 半透明 |
-| `perforated_mesh` | 烘焙为 alpha + 法线贴图 |
+| `optical_acrylic`（面板） | 上游保持单层菲涅耳无清漆、`roughness = 0`；运行时覆写为 `CustomBlending` 薄层 Fresnel 半透明材质（线性 HDR 下混合），`castShadow=false` |
+| `crystal_keycap` | 上游去除多余清漆；Ultra：transmission（thickness 0.5 mm，IOR 1.49）；High / Low：Fresnel 半透明 |
+| `perforated_mesh` | 烘焙为 baseColor（2D Voronoi 冲孔）+ 法线贴图 |
 | `lens_glass` | 透射，或 env 反射 + 暗色底 |
 | `screen` | 运行时替换为 `LcdScreenMaterial` |
 | 内衬遮光体 | 纯黑 unlit |
@@ -572,8 +572,8 @@ flowchart LR
   "manifestVersion": 1,
   "device": "bbk-i518",
   "assetVersion": "1.0.0",
-  "sourceCommit": "dbc224d8baa3da73ef096f15c71b4d6a5a3f6eca",
-  "blendSha256": "82d557896c5a087c8dc954391e5f929206c2ff9480a79a5b7a8a3afa684a6e00",
+  "sourceCommit": "6e957484ddf9580197ab4c821e2b16a5e972b86f",
+  "blendSha256": "9faccbf86e2b6b31e6d0caca96e15b2430d42f535644ba08619eb629494b3224",
   "coordinateSystem": {
     "units": "meters",
     "up": "+Y",
@@ -595,7 +595,7 @@ flowchart LR
     "earpiece": "i518_{v}_Anchor_Earpiece", "camera": "i518_{v}_Anchor_Camera"
   },
   "textures": [
-    { "name": "T_Web_White_CreviceAO", "mimeType": "image/png", "size": [1024, 1024], "bytes": 209450 }
+    { "name": "T_Web_White_CreviceAO", "mimeType": "image/png", "size": [1024, 1024], "bytes": 224537 }
   ]
 }
 ```
@@ -816,7 +816,7 @@ pnpm dev            # Tauri dev：前端热更新；sidecar 通过 uv run 从 ..
 | R3 | sidecar 签名、JIT 授权、杀软误报 | 中 | 高 | P0 尽早验证；onedir；桌面壳统一签名 |
 | R4 | 跨仓库协议漂移或版本错配 | 中 | 中 | `hello` 协商、金标 fixtures 契约测试、机器人升级 PR、兼容矩阵 |
 | R5 | 书桌场景资产制作量大 | 中高 | 中 | 分批交付：先做桌面、窗户、台灯和手机，道具渐进加入；优先使用 Poly Haven CC0；脚本化建模 |
-| R6 | 实时材质与 Cycles 渲染差距 | 中 | 中 | 烘焙 + AgX + 材质注册表 + 与 `docs/assets` 渲染图并排对比 |
+| R6 | 实时材质与 Cycles 渲染差距 | 中 | 中 | ✅ B6 已闭环（[B6_THREEJS_COMPARISON.md](B6_THREEJS_COMPARISON.md)）：上游 `export_web.py` 去除透明件多余清漆与 `FrontGlass` 模糊粗糙度，Three.js 端验证线性 HDR 后置 `AgX - Medium High Contrast` + `sigma=0` 暗场环境 + `FrontGlass` 菲涅耳覆写 |
 | R7 | WebAudio 自动播放限制与长音频漂移 | 低中 | 低 | 首次交互后 `resume`；按 TDMA 进度重新同步 |
 | R8 | SD 热插拔、耳机检测、充电依赖固件行为 | 中 | 中 | 先实现冷切换；作为研究项单独推进（E10） |
 | R9 | 依赖的许可证不兼容 GPL | 中 | 高 | CI 强制白名单检查 |
