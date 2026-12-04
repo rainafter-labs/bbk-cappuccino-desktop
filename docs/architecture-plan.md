@@ -12,6 +12,7 @@
 | --- | --- | --- |
 | v1 | 2026-12-03 | 初版：可行性、选型对比、总体架构、路线图 |
 | v2 | 2026-12-04 | 纳入决策：接受 CEF 回退、确定 React、音频迁到 WebAudio 做空间化、场景定为“2009 年靠窗书桌 + 台灯”、**两个上游仓库保持独立**、不做网页版。新增：三仓库拓扑与跨仓库契约（§4）、场景美术设定（§7）、空间音频（§8）、CEF 切换方案（§11.2）、按仓库拆分的工作清单与路线图 |
+| v2.1 | 2026-12-04 | 对齐 blender 上游实测落地：首个资产版本号定为 `1.0.0`；`manifest` v1 纳入 `sourceCommit`、`blendSha256`、`coordinateSystem`、`textures`、按键 `baseNode`、`SOFTKEY_L/R`（`rocker_v`）与实测 `uvFlipY: false`；变体前缀锚点 `i518_{V}_Anchor_*`（`+Z` 外法线）；由实机照确认 TF 卡槽在电池仓内，v1 暂不导出 `sd` 锚点 |
 
 ## 决策记录（ADR 摘要）
 
@@ -184,8 +185,8 @@ flowchart LR
 | 项 | 约定 |
 | --- | --- |
 | 资产名 | `bbk-i518-web-<ver>.zip` + `SHA256SUMS` |
-| 内容 | `i518.glb`（未压缩的原始版本，保留 PNG 贴图，便于桌面壳二次优化）、`manifest.json`、`LICENSE`、`ATTRIBUTION.md`、预览图 |
-| manifest 版本 | `manifestVersion: 1`；节点命名规则（`i518_{Variant}_Key_<id>_*`、`Anchor_*`）视为**公开 API**，改名必须升 MAJOR |
+| 内容 | `i518.glb`（未压缩的原始版本，保留 PNG 贴图，便于桌面壳二次优化）、`manifest.json`、`LICENSE`、`LICENSES/`、`ATTRIBUTION.md`、`previews/` 预览图 |
+| manifest 版本 | `manifestVersion: 1`；节点命名规则（`i518_{V}_Key_<id>_*`、`i518_{V}_Anchor_*`）视为**公开 API**，改名必须升 MAJOR |
 | 压缩 | 由桌面壳的 `packages/assets-i518` 用 gltf-transform 完成（meshopt + KTX2）。blender 仓库保持纯 Python / Blender，不引入 Node 工具链 |
 
 ### 4.6 `upstreams.toml`（桌面壳仓库根目录）
@@ -203,7 +204,7 @@ protocol = "^1.0"
 
 [blender]
 repo     = "rainafter-labs/bbk-cappuccino-blender"
-version  = "1.1.0"
+version  = "1.0.0"
 manifest = "^1"
 artifact = "sha256:…"
 ```
@@ -229,7 +230,7 @@ sequenceDiagram
     participant DS as desktop 仓库
     EM->>EM: 打 tag v0.3.0，CI 三平台构建 sidecar 并上传 Release
     EM->>BOT: repository_dispatch（版本、SHA256SUMS）
-    BL->>BL: 维护者本地运行 Blender 导出，打 tag v1.1.0 并上传 Release
+    BL->>BL: 维护者本地运行 Blender 导出，打 tag v1.0.0 并上传 Release
     BL->>BOT: repository_dispatch
     BOT->>DS: 自动开 PR，更新 upstreams.toml
     DS->>DS: CI：契约测试、资产优化、构建、冒烟测试
@@ -541,11 +542,11 @@ flowchart LR
 
 `export_web.py` 的职责：
 
-1. 按键级拆分：按 `row_bounds × col_bounds` 拆出 12 个数字键，命名为 `i518_{V}_Key_<id>_{Base,CrystalCap}`。
-2. 烘焙：Noise 粗糙度、Voronoi 冲孔网、字印与底色混合，以及机身缝隙 AO（第二套 UV）。
-3. 把材质替换为 Principled BSDF，加上 KHR 扩展（transmission / ior / clearcoat / emissive_strength）。
-4. **锚点**：导入 `build_i518.py` 中的常量（`USB_X`、`JACK_X`、`SPK_CX`、摄像头、听筒位置）生成 `Anchor_*` 空物体，**不修改构建脚本**。
-5. 生成 `manifest.json`（按键、屏幕、锚点、变体、版本）。
+1. 按键级拆分与枢轴置中：在导出副本中按拓扑连通岛拆出 12 个数字键，命名为 `i518_{V}_Key_<id>_{Base,CrystalCap}`，并置中全部可交互按键（12 数字键、`DpadRing`、`DpadOK`、`SoftkeyL/R`）的 `Base`/`CrystalCap` 共用枢轴，同时将 `Root_BBK_i518_Black` 归零至 `(0, 0, 0)`。
+2. 烘焙：Noise 粗糙度、Voronoi 冲孔网、字印与底色混合，以及机身缝隙 AO（第二套 UV `UVMap_AO`）。
+3. 把材质替换为 Principled BSDF，加上 KHR 扩展（transmission / ior / volume / clearcoat / emissive_strength / unlit）。
+4. **锚点**：导入 `build_i518.py` 中的常量（`USB_X/Y`、`JACK_X/Y`、`SPK_CX/CZ`、`EAR_CX/CZ`、`CAM_CX/CZ`）生成 5 个带变体前缀的 `i518_{V}_Anchor_*` 空物体（约定局部 `+Z` 轴为外法线方向），**不修改构建脚本**；`sd` 锚点延后至可拆卸后盖/电池仓版本。
+5. 生成 `manifest.json`（按键、屏幕、锚点、变体、坐标系、溯源摘要与烘焙贴图清单）。
 
 > [!IMPORTANT]
 > `export_web.py` 只读取 `i518.blend`，在导出用的副本中修改，**不影响 `build_i518.py` 与 `render_validation.py` 的 Cycles 路径**，已经过实机对照的渲染结果保持不变。
@@ -570,24 +571,37 @@ flowchart LR
 {
   "manifestVersion": 1,
   "device": "bbk-i518",
-  "assetVersion": "1.1.0",
+  "assetVersion": "1.0.0",
+  "sourceCommit": "dbc224d8baa3da73ef096f15c71b4d6a5a3f6eca",
+  "blendSha256": "82d557896c5a087c8dc954391e5f929206c2ff9480a79a5b7a8a3afa684a6e00",
+  "coordinateSystem": {
+    "units": "meters",
+    "up": "+Y",
+    "front": "+Z",
+    "anchorOutwardAxis": "+Z",
+    "scale": 1.0
+  },
   "variants": { "White": "Root_BBK_i518_White", "Black": "Root_BBK_i518_Black" },
   "keys": {
-    "OK":   { "node": "i518_{v}_DpadOK_CrystalCap" },
-    "DPAD": { "node": "i518_{v}_DpadRing_CrystalCap", "mode": "angular", "map": ["RIGHT", "UP", "LEFT", "DOWN"] },
-    "1":    { "node": "i518_{v}_Key_1_CrystalCap" },
-    "LSK":  { "node": "i518_{v}_SoftkeyL_CrystalCap" }
+    "OK":        { "node": "i518_{v}_DpadOK_CrystalCap", "baseNode": "i518_{v}_DpadOK_Base" },
+    "DPAD":      { "node": "i518_{v}_DpadRing_CrystalCap", "baseNode": "i518_{v}_DpadRing_Base", "mode": "angular", "map": ["RIGHT", "UP", "LEFT", "DOWN"] },
+    "SOFTKEY_L": { "node": "i518_{v}_SoftkeyL_CrystalCap", "baseNode": "i518_{v}_SoftkeyL_Base", "mode": "rocker_v", "map": ["LSK", "SEND"] },
+    "SOFTKEY_R": { "node": "i518_{v}_SoftkeyR_CrystalCap", "baseNode": "i518_{v}_SoftkeyR_Base", "mode": "rocker_v", "map": ["RSK", "POWER"] },
+    "1":         { "node": "i518_{v}_Key_1_CrystalCap", "baseNode": "i518_{v}_Key_1_Base" }
   },
-  "screen": { "node": "i518_{v}_ScreenLCD", "pixels": [240, 320], "uvFlipY": true },
+  "screen": { "node": "i518_{v}_ScreenLCD", "material": "M_i518_{v}_Screen", "pixels": [240, 320], "uvFlipY": false },
   "anchors": {
-    "usb": "Anchor_USB", "jack": "Anchor_Jack", "speaker": "Anchor_Speaker",
-    "earpiece": "Anchor_Earpiece", "camera": "Anchor_Camera", "sd": "Anchor_SD"
-  }
+    "usb": "i518_{v}_Anchor_USB", "jack": "i518_{v}_Anchor_Jack", "speaker": "i518_{v}_Anchor_Speaker",
+    "earpiece": "i518_{v}_Anchor_Earpiece", "camera": "i518_{v}_Anchor_Camera"
+  },
+  "textures": [
+    { "name": "T_Web_White_CreviceAO", "mimeType": "image/png", "size": [1024, 1024], "bytes": 209450 }
+  ]
 }
 ```
 
 > [!NOTE]
-> TF / SD 卡槽在实机上的位置（侧边，还是在后盖内的电池仓里）需要对照实机照片确认。如果在电池仓内，插卡动画就改为“打开后盖”的简化演出。
+> 已对照实机照片（`assets/references/details/10.jpg`）确认 TF / SD 卡槽位于后盖内的电池仓右下方（无侧边外露槽）。v1 暂不导出 `sd` 锚点，将在后续补齐可拆卸后盖与电池仓结构时一并纳入；届时桌面壳插卡动画采用“打开后盖”演出。
 
 ---
 
@@ -785,7 +799,7 @@ pnpm dev            # Tauri dev：前端热更新；sidecar 通过 uv run 从 ..
 | 阶段 | 周期 | desktop 仓库 | emulator 仓库 | blender 仓库 | 验收标准 |
 | --- | --- | --- | --- | --- | --- |
 | **P0 技术验证** | 1–2 周 | Tauri 骨架（wry + CEF 两个 feature）；GLB 渲染基准测试；`getUserMedia` 与 WebAudio 冒烟 | E1、E2 原型（分支）；E7 在 macOS 上签名测试 | `export_web.py` 原型（拆键 + 粗略材质） | High 档 ≥ 45 fps（Intel 核显 1080p）；按键到画面 ≤ 120 ms；三平台 sidecar 可运行；**确定 Linux 用 wry 还是 CEF** |
-| **P1 可玩 MVP** | 3–4 周 | 仓库初始化、upstreams 工具链、固件向导、Use / Inspect 镜头、可点击按键、LCD 纹理、基础光照 | E1、E2、E7 正式发布 v0.3.0 | 资产包 v1.1.0（manifest v1 + 锚点） | 从冷启动到待机桌面，菜单和游戏可以正常操作 |
+| **P1 可玩 MVP** | 3–4 周 | 仓库初始化、upstreams 工具链、固件向导、Use / Inspect 镜头、可点击按键、LCD 纹理、基础光照 | E1、E2、E7 正式发布 v0.3.0 | 资产包 v1.0.0（manifest v1 + 5 锚点） | 从冷启动到待机桌面，菜单和游戏可以正常操作 |
 | **P2 场景与面板** | 5–7 周 | 书桌场景资产、时间光照、台灯、亚克力展示牌（uikit）、镜头状态机、FLIP、键位方案、画质分档、Classic2D | E3（ProtocolSink）、E4 | 烘焙质量打磨 | 镜头过渡稳定在 60 fps；面板操作期间模拟器不中断 |
 | **P3 外设与音频** | 4–6 周 | WebAudio 空间化与路由、环境声、SD 管理、摄像头、电源、截图与录屏 | E5、E6、E8、E9 | — | 平放与拿起时遮挡音效明显不同；拍照能写入相册；切换 SD 镜像后音乐播放器能读到新曲目 |
 | **P4 发布** | 2–3 周 | 签名、公证、updater、中英文 i18n、文档、兼容矩阵、可选雨天 | 协议 v1 冻结 | — | 在全新系统上安装并通过冒烟测试 |
@@ -815,5 +829,5 @@ pnpm dev            # Tauri dev：前端热更新；sidecar 通过 uv run 从 ..
 1. **桌面壳仓库名**：建议使用 `rainafter-labs/bbk-cappuccino-desktop`，与两个上游仓库的命名一致，并直接用本地的 `web/` 目录初始化。
 2. **sidecar 制品由谁构建**：建议由 emulator 仓库的 CI 构建并发布（§4.4）；另一种做法是桌面壳 CI 从锁定的源码提交自行构建（这样 emulator 仓库不需要维护打包 CI，但桌面壳的 CI 会变重）。
 3. **最低系统版本**：建议 Windows 10 22H2 及以上、macOS 12 及以上、Ubuntu 22.04 / Fedora 38 及以上（glibc 2.35 / webkit2gtk-4.1）。
-4. **实机 TF 卡槽位置**：决定插卡动画的设计（§9.3 的注释）。
+4. **实机 TF 卡槽位置**：✅ 已确认位于后盖内电池仓右下方（`details/10.jpg`），v1 暂不导出 `sd` 锚点，后期连同可拆卸后盖与电池仓结构一并补齐（§9.3）。
 5. **默认语言**：中文优先，同时提供英文。是否需要繁体中文？

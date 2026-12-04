@@ -7,9 +7,9 @@
 | 仓库 | 当前状态 | 方案中的目标版本¹ | 工作项 | 阻塞桌面壳 P1 的最小集合 |
 | --- | --- | --- | --- | --- |
 | emulator | `0.2.0`，无 tag，无 CI | `0.3.0` | E1–E10（方案 §10.2） | E1、E2、E7 |
-| blender | 无版本号，无 tag，无 CI | `1.1.0` | B1–B6（本文 §3.2 展开） | B1–B5 |
+| blender | 无 tag，无 CI；B1–B5 本地脚本与验证已就绪（待提交发布） | `1.0.0` | B1–B6（本文 §3.2 展开） | B1–B5（本地已完成） |
 
-¹ 来自方案 §4.6 的 `upstreams.toml` 示例，不是已发布版本。blender 仓库至今没有任何 tag，首个版本号待定（§7）。
+¹ 来自方案 §4.6 的 `upstreams.toml`（已同步为 `1.0.0`）。blender 仓库首个版本号已确认为 `1.0.0`（§7 Q5）。
 
 三条原则：
 
@@ -38,15 +38,13 @@
 | --- | --- |
 | 远程 | `https://github.com/rainafter-labs/bbk-cappuccino-blender.git` |
 | 分支 / HEAD | `main` / `dbc224d` |
-| 工作区 | **不干净**：`README.md`（+2 行）、`i518.blend`（2 767 722 → 2 820 720 字节）有未提交改动 |
-| 版本 / tag / CI | 都没有 |
-| 脚本 | `scripts/build_i518.py`（约 1600 行）、`generate_textures.py`、`render_validation.py` |
-| 运行环境 | Blender ≥ 5.3（README） |
-| gitignore | 已忽略 `*.blend1`、`scratch/`、`validation/`、`assets/references/`；**未忽略 `dist/`** |
+| 工作区 | 基于干净基线已完成 B1–B5 本地改动（`.gitignore`、新增 `scripts/export_web.py`、`scripts/verify_web_export.py` 与中英文 README）；`i518.blend`、`build_i518.py`、`render_validation.py` 保持未改 |
+| 版本 / tag / CI | 目标首版 `1.0.0`，尚无 tag / CI（本地导出后手工上传 Release） |
+| 脚本 | `scripts/build_i518.py`（1600 行）、`generate_textures.py`、`render_validation.py`、新增 `export_web.py` 与 `verify_web_export.py` |
+| 运行环境 | Blender ≥ 5.3（实测 `5.3.0`） |
+| gitignore | 已忽略 `*.blend1`、`scratch/`、`validation/`、`assets/references/`、`dist/` |
 | 许可证 | 脚本 GPL-2.0-or-later；资产 CC-BY-SA-4.0 / GPL-2.0-or-later；字体 OFL-1.1；`LICENSES/` 含三份全文 |
-| 尚不存在 | `scripts/export_web.py`、manifest、发布流程 |
-
-> 当前 `i518.blend` 有未提交改动，且它是构建产物。导出前必须先确认这份 `.blend` 就是要发布的版本（见 §3.4 与 §7）。
+| 尚不存在 | 正式 GitHub Release（本地 `dist/web/`、`bbk-i518-web-1.0.0.zip` 与 `SHA256SUMS` 已生成并通过校验，待审查后提交打 tag） |
 
 ## 2. emulator 仓库（`../qemu`）
 
@@ -190,7 +188,7 @@
 | 5 | 提交格式 `type(scope): emoji 中文描述`；scope 白名单为 `model`、`scripts`、`assets`、`docs`、`dev-workflow` | 新脚本用 `scripts`；导出的 GLB 若入库用 `assets` |
 | 6 | 交付前 `git diff --check`；报告区分已验证项、未执行项与剩余风险 | 没有在真实 Blender 里跑过的导出，不得报告为通过 |
 | 7 | 许可证分层：脚本 GPL-2.0-or-later；资产 CC-BY-SA-4.0 / GPL-2.0-or-later；字体 OFL-1.1 | 资产包要带 `LICENSE`、`ATTRIBUTION.md`，字体若烘焙进贴图须保留 OFL 声明 |
-| 8 | `validation/`、`assets/references/` 不入库 | 导出产物放 `dist/web/`，**需要先把 `dist/` 加入 `.gitignore`**（现状未忽略） |
+| 8 | `validation/`、`assets/references/` 不入库 | 导出产物放 `dist/web/`，已将 `dist/` 加入 `.gitignore` |
 
 ### 3.2 工作项
 
@@ -198,74 +196,69 @@
 
 | # | 工作项 | 阶段 | 落点（现状） | 验收标准 |
 | --- | --- | --- | --- | --- |
-| B1 | 数字键按键级拆分 | P0 原型 → P1 | `build_i518.py:744` / `:747` 把 12 个数字键合并为 `{prefix}_NumericKeys_Base` 与 `_NumericKeys_CrystalCap`；`:704-705` 的 `col_bounds`、`row_bounds` 从缩进看是函数内局部变量，**模块外取不到**（见 §6 差异 D1） | 产出 12 个独立节点 `i518_{V}_Key_<id>_{Base,CrystalCap}`；与合并网格的三角面总数一致；每个节点枢轴在键中心 |
-| B2 | 烘焙 | P0 粗略 → P2 打磨 | 方案 §9.1：Noise 粗糙度、Voronoi 冲孔网、字印与底色混合、缝隙 AO（第二套 UV） | 烘焙结果为 PNG，贴图尺寸写进 manifest；不进入 `build_i518.py` 的节点图 |
-| B3 | 材质重建为 Principled BSDF + KHR 扩展 | P1 | 方案 §9.2 对照表；现有材质为 Cycles 专用节点（`LightPath` 旁路、Fresnel、Voronoi、Noise） | GLB 在 three.js 中材质不缺失；`screen` 材质保留占位，由桌面壳运行时替换；`crystal_cap` 带 transmission / ior |
-| B4 | `Anchor_*` 空物体 | P1 | 已有常量：`SPK_CX, SPK_CZ`（`:89`）、`USB_X…`（`:107`）、`JACK_X…`（`:108`）、`CAM_CX, CAM_CZ`（`:80`）。**听筒和 SD 卡槽没有位置常量**（见 §6 差异 D2） | 六个锚点齐全：`usb`、`jack`、`speaker`、`earpiece`、`camera`、`sd`；坐标取自常量，不在导出脚本里另写一份数值 |
-| B5 | `manifest.json` 与打包 | P1 | 无。格式见方案 §9.3 与契约三（§4.5） | 产出 `bbk-i518-web-<ver>.zip` 与 `SHA256SUMS`；内含 `i518.glb`（原始版，PNG 贴图）、`manifest.json`、`LICENSE`、`ATTRIBUTION.md`、预览图 |
-| B6 | 对照验证 | P2 | 仓库已有 `docs/assets/` 渲染图与 `scripts/render_validation.py` | 在 three.js 里用同一机位渲染，与 Cycles 图并排对比；差异写入文档（方案风险 R6） |
+| B1 | 数字键按键级拆分与枢轴置中 | P0 → P1 ✅ | `build_i518.py:744` / `:747` 合并网格在内存中按 12 个拓扑连通岛拆分；同步置中 `DpadRing` / `DpadOK` / `SoftkeyL` / `SoftkeyR` 枢轴，并归零 `Root_BBK_i518_Black` | 产出 12 个独立节点 `i518_{V}_Key_<id>_{Base,CrystalCap}`；三角面严格守恒（Base=752, Cap=3296, 单机=55996）；`Base` 与 `CrystalCap` 共用枢轴 |
+| B2 | 烘焙 | P0 → P2 ✅ | `export_web.py`（B2）：12 组字印/背图线性合成 BaseColor+Roughness、Noise 4D 环面无缝平铺 Roughness（256²）、AcousticMesh Diffuse+Normal（512²）、UV2 整机缝隙 AO（1024²，白底防渗漏） | 烘焙结果嵌入 `i518.glb` 为 36 张 PNG，像素尺寸全部写入 `manifest.json` 的 `textures`；不进入 `build_i518.py` 节点图 |
+| B3 | 材质重建为 Principled BSDF + KHR 扩展 | P1 ✅ | `export_web.py`（B3）：替换 `LightPath` 节点组，经 `glTF Material Output` 绑定 UV2 `Occlusion`、`Thickness` 与 `Iridescence Factor`；`DarkMatte` 用 `Background` 触发 `KHR_materials_unlit` | `extensionsUsed` 含 `clearcoat` / `transmission` / `ior` / `volume` / `emissive_strength` / `unlit`；`Screen` 保持占位材质不变 |
+| B4 | `Anchor_*` 空物体 | P1 ✅ | 从 `build_i518.py` 直接导入 `USB_X/Y`、`JACK_X/Y`、`SPK_CX/CZ`、`EAR_CX/CZ`、`CAM_CX/CZ` 与 `back_surface_y`（`export_yup` 相似变换下校正直至 glTF 局部 `+Z` 朝外） | 每变体 5 个带前缀锚点 `i518_{V}_Anchor_{USB,Jack,Speaker,Earpiece,Camera}`，本地 `+Z` 轴朝外；`sd` 延后至可拆卸后盖/电池仓版本 |
+| B5 | `manifest.json` 与打包 | P1 ✅ | `export_web.py`（B5）：实测 `ScreenLCD` UV 方向与 PNG 尺寸，生成 `manifest.json`、署名与许可全文并打包 | 产出 `dist/bbk-i518-web-1.0.0.zip`（10 840 713 B）与 `dist/SHA256SUMS`；内含 `i518.glb`（7 652 164 B）、`manifest.json`、`LICENSE`、`LICENSES/`、`ATTRIBUTION.md`、`previews/` |
+| B6 | 对照验证 | P2（留待桌面壳） | 仓库已有 `docs/assets/` 渲染图与 `scripts/render_validation.py` | 留待桌面壳仓库接入 three.js 后，用同一机位渲染并与 Cycles 图并排对比（方案风险 R6） |
 
-### 3.2.1 坐标细节（B4、B1 开工前确认）
+### 3.2.1 坐标细节（已实测确认）
 
-| 项 | 现状 | 要确认的事 |
+| 项 | 现状 | 实测结果 |
 | --- | --- | --- |
-| 单位 | `build_i518.py:30` `MM = 0.001`，常量按毫米乘 `MM` 写成米（如 `SPK_CX = -13.40 * MM`），与方案的 1:1 米制一致 | glTF 导出缩放保持 1 |
-| 轴向 | 脚本里 `Y_BACK_BASE` 等名字说明 Y 是厚度方向，`CAM_CZ`、`SPK_CZ` 是机身长度方向 | Blender 是 Z 向上，glTF 是 Y 向上，导出器默认会转换；`Anchor_*` 与屏幕 UV 翻转（`uvFlipY`）要在转换后复核 |
+| 单位 | `build_i518.py:30` `MM = 0.001`，常量按毫米乘 `MM` 写成米（如 `SPK_CX = -13.40 * MM`） | glTF 导出缩放保持 `1.0`，双变体根节点位置均归零 `(0, 0, 0)` |
+| 轴向 | Blender Z 向上、-Y 为正面；glTF 导出 `export_yup=True` 转为 Y 向上、+Z 为正面 | `ScreenLCD` 顶部 `v=0.0010`、底部 `v=0.9990`，实测 `uvFlipY = false`；空物体受相似变换影响，已校准为 glTF 局部 `+Z` 指向外法线 |
 
 
 ### 3.3 公开 API：节点命名与 manifest
 
-方案 §4.5 规定：节点命名规则（`i518_{Variant}_Key_<id>_*`、`Anchor_*`）视为**公开 API**，改名必须升 MAJOR（`manifestVersion`）。下表对照现状与目标，现状取自 `build_i518.py`（`prefix = f"i518_{variant}"`，第 1364 行；根节点 `Root_{col_name}`，第 1368 行）。
+方案 §4.5 规定：节点命名规则（`i518_{V}_Key_<id>_*`、`i518_{V}_Anchor_*`）视为**公开 API**，改名必须升 MAJOR（`manifestVersion`）。下表对照现状与目标，现状取自 `build_i518.py`（`prefix = f"i518_{variant}"`，第 1364 行；根节点 `Root_{col_name}`，第 1368 行）。
 
 | 对象 | 现状节点名 | 导出目标（公开 API） | 备注 |
 | --- | --- | --- | --- |
-| 变体根 | `Root_{col_name}`，`col_name = f"BBK_i518_{variant}"`（第 1363 行），即 `Root_BBK_i518_{White,Black}` | 不变 | 与方案一致 |
-| 数字键 | `{prefix}_NumericKeys_Base`、`{prefix}_NumericKeys_CrystalCap`（合并网格） | `i518_{V}_Key_<id>_Base`、`i518_{V}_Key_<id>_CrystalCap`，12 个 | B1；`<id>` 取 `0`–`9`、`STAR`、`HASH`，命名在 manifest 中固定 |
-| 软键 | `{prefix}_Softkey{side}_CrystalCap` | 不变 | 方案示例写作 `SoftkeyL`，`side` 的实际取值落地时确认 |
-| 方向环 | `{prefix}_DpadRing_Base`、`{prefix}_DpadRing_CrystalCap` | 不变，manifest 用 `mode: "angular"` | 整环一个节点，方向由命中点角度判定 |
-| 确认键 | `{prefix}_DpadOK_CrystalCap` | 不变 | 是否另有 `_Base` 落地时确认 |
-| 屏幕 | `{prefix}_ScreenLCD`（第 1421 行） | 不变 | 38×50 mm；`uvFlipY` 需在 glTF 轴向转换后复核 |
-| 听筒 | `{prefix}_EarpieceCollar`、`{prefix}_EarpieceMesh`（第 1429、1431 行） | `Anchor_Earpiece` | 锚点位置可从这两个网格的包围盒推出，见 §6 D2 |
-| 锚点 | 无 | `Anchor_USB`、`Anchor_Jack`、`Anchor_Speaker`、`Anchor_Earpiece`、`Anchor_Camera`、`Anchor_SD` | 空物体；变体共用时是否带 `{V}` 前缀，落地时定并写进 manifest |
+| 变体根 | `Root_{col_name}`，`col_name = f"BBK_i518_{variant}"`（第 1363 行） | `Root_BBK_i518_{White,Black}` | 导出时均归零 `(0, 0, 0)` |
+| 数字键 | `{prefix}_NumericKeys_Base`、`{prefix}_NumericKeys_CrystalCap`（合并网格） | `i518_{v}_Key_<id>_Base`、`i518_{v}_Key_<id>_CrystalCap`，12 个 | B1；`<id>` 取 `0`–`9`、`STAR`、`HASH`，共用键中心枢轴 |
+| 软键 | `{prefix}_Softkey{side}_Base` / `_CrystalCap`（一体双键翘板） | `i518_{v}_Softkey{L,R}_{Base,CrystalCap}` | manifest 中以 `SOFTKEY_L`（`mode: "rocker_v"`, `["LSK", "SEND"]`）与 `SOFTKEY_R`（`["RSK", "POWER"]`）表达，枢轴置中 |
+| 方向环 | `{prefix}_DpadRing_Base`、`{prefix}_DpadRing_CrystalCap` | 不变，枢轴置中 | manifest 用 `mode: "angular"`，含 `node` 与 `baseNode` |
+| 确认键 | `{prefix}_DpadOK_Base`、`{prefix}_DpadOK_CrystalCap` | 不变，枢轴置中 | manifest `OK` 同时记录 `node` 与 `baseNode` |
+| 屏幕 | `{prefix}_ScreenLCD`（第 1421 行） | 不变，材质 `M_i518_{v}_Screen` | 38×50 mm；glTF 实测 `uvFlipY: false` |
+| 锚点 | 无 | `i518_{v}_Anchor_{USB,Jack,Speaker,Earpiece,Camera}` | 变体前缀空物体，本地 `+Z` 轴为外法线；`sd` 延后至电池仓/后盖版本 |
 
 约定：
 
 1. **只增不改**。已有节点名保持原样，新增的名字写进 manifest；确需改名时升 `manifestVersion` 并在发布说明里列出对照表。
-2. manifest 的每个 `node` 字段只写节点名，不写索引。桌面壳按名字查找，找不到要在启动时报错，不静默跳过。
-3. 方案 §9.3 示例里的 `{v}` 占位符由桌面壳按所选变体替换，导出器不展开。
-4. `manifest.json` 至少包含：`manifestVersion`、`device`、`assetVersion`、`variants`、`keys`、`screen`（`node`、`pixels`、`uvFlipY`）、`anchors`，另加 `sourceCommit`（导出所用 `build_i518.py` 的提交）和 `blendSha256`（所用 `i518.blend` 的哈希），便于追溯「当前 `.blend` 有未提交改动」这类情况。后两项是本文新增，方案里没有，登记在 §7。
+2. manifest 的每个 `node` / `baseNode` / `material` 字段只写名称，不写索引。桌面壳按名字查找，找不到要在启动时报错，不静默跳过。
+3. 方案 §9.3 示例里的 `{v}` 占位符由桌面壳按所选变体（`White` / `Black`）替换，导出器不展开。
+4. `manifest.json` 纳入：`manifestVersion`、`device`、`assetVersion`、`sourceCommit`、`blendSha256`、`coordinateSystem`、`variants`、`keys`（全部条目带 `node` 与 `baseNode`）、`screen`（`node`、`material`、`pixels`、`uvFlipY`）、`anchors`、`textures`（36 张嵌入 PNG 清单与尺寸）。
 
 ### 3.4 验证与提交范围
 
 #### 验证
 
-| 层 | 做法 | 能否在无 Blender 的环境完成 |
+| 层 | 做法 | 实测状态（2026-12-04） |
 | --- | --- | --- |
-| 脚本可运行 | `blender -b i518.blend --python scripts/export_web.py -- --out dist/web` 退出码为 0 | 否，需要 Blender ≥ 5.3 |
-| 结构检查 | 导出后用小脚本核对：12 个数字键、方向环、屏幕、六个锚点齐全；manifest 中每个 `node` 都能在 GLB 里找到 | 是（读 GLB 与 JSON 即可） |
-| 几何一致 | 拆分后的数字键三角面总数与合并网格一致 | 否 |
-| 渲染对照 | three.js 同一机位渲染，与 `docs/assets/` 的 Cycles 图并排 | 否，需要浏览器 |
-| 不影响原路径 | 跑一次 `render_validation.py`，输出与导出前一致；`git status` 显示 `i518.blend` 没有因导出而变化 | 否 |
-| 格式 | `git diff --check` | 是 |
+| 脚本可运行 | `blender -b i518.blend --python-exit-code 1 --python scripts/export_web.py -- --out dist/web --version 1.0.0` | ✅ 已通过（Blender 5.3.0 实跑退出码 0，耗时约 81 s） |
+| 结构检查 | `python3 scripts/verify_web_export.py --dir dist/web --zip dist/bbk-i518-web-1.0.0.zip --sums dist/SHA256SUMS --blend i518.blend` | ✅ 已通过（36 PNG、16 按键条目、5 锚点/`+Z`、KHR 扩展、UV2 AO、zip 与 SHA256 全部校验） |
+| 几何一致 | 拆分后数字键三角面之和与原合并网格一致（Base=752, Cap=3296, 单机=55996） | ✅ 已通过（导出与校验双重断言） |
+| 渲染对照 | three.js 同一机位渲染，与 `docs/assets/` 的 Cycles 图并排 | ⏸ 留待桌面壳仓库 P0/P2（B6） |
+| 不影响原路径 | `git status` 显示 `i518.blend` / `build_i518.py` / `render_validation.py` 未变动 | ✅ 已确认无改动（未触碰构建/渲染脚本，未重跑 17 机位全量渲染） |
+| 格式 | `git diff --check` | ✅ 已通过 |
 
 没有在真实 Blender 里执行过的项，报告时必须写进「未执行项及原因」，不得记为通过（仓库 AGENTS.md 要求）。
 
-#### 开工前的两件事
+#### 开工前的两件事（已完成）
 
-1. **先处理工作区**。`README.md` 与 `i518.blend` 有未提交改动，而 `.blend` 是导出的输入。要么先提交这次改动，要么确认它不该进入发布版并还原，二选一，不要在脏工作区上打首个 tag。
-2. **先忽略 `dist/`**。现有 `.gitignore` 没有 `dist/`，导出目录要先加入，避免 GLB 与贴图误入库。
+1. **工作区状态**：`i518.blend` 与 `README.md` 基线干净，`i518.blend` 在导出过程中未产生任何写入变化。
+2. **忽略 `dist/`**：已在 `.gitignore` 补入 `dist/`，避免 GLB、贴图与 zip 误入库。
 
-#### 提交范围（草案）
+#### 提交范围（本地待审查拆分建议）
 
-| 序 | 提交 | 说明 |
+| 序 | 提交（草案） | 说明 |
 | --- | --- | --- |
-| 1 | `chore(dev-workflow): 🔨 忽略 dist 导出目录` | 前置 |
-| 2 | `feat(scripts): ✨ 新增 export_web.py 骨架与数字键按键级拆分` | B1，只读 `.blend`，不改 `build_i518.py` |
-| 3 | `feat(scripts): ✨ 导出锚点空物体与 manifest` | B4、B5 |
-| 4 | `feat(scripts): ✨ 重建实时材质并烘焙贴图` | B2、B3 |
-| 5 | `docs(docs): 📝 补充 Web 资产包契约与节点命名说明` | 中英文 README 各补一节 |
-
-如果 B4 需要的听筒、SD 位置常量要写进 `build_i518.py`，那是对构建脚本的改动，要单独成提交，并重跑 Cycles 验证，确认外观不变（登记在 §7）。资产包本身（zip、GLB）不入库，作为 GitHub Release 的附件发布。
+| 1 | `chore(dev-workflow): 🔨 忽略 dist 导出目录` | `.gitignore` |
+| 2 | `feat(scripts): ✨ 新增 Web 资产导出脚本与结构校验工具` | `scripts/export_web.py`（B1–B5）与 `scripts/verify_web_export.py` |
+| 3 | `docs(docs): 📝 补充 Web 资产包导出命令与公开节点契约` | `README.md` 与 `README_en.md` |
 
 
 ## 4. 契约落地检查表
@@ -300,13 +293,13 @@
 
 | # | 检查项 | 现状 | 证据 |
 | --- | --- | --- | --- |
-| C3.1 | 资产名 `bbk-i518-web-<ver>.zip` 加 `SHA256SUMS` | ✗ | GitHub Release 附件 |
-| C3.2 | 内含 `i518.glb`（原始版、PNG 贴图）、`manifest.json`、`LICENSE`、`ATTRIBUTION.md`、预览图 | ✗ | 解包检查 |
-| C3.3 | `manifestVersion: 1`；`keys`、`screen`、`anchors` 字段齐全（§3.3） | ✗ | 结构检查脚本（§3.4） |
-| C3.4 | manifest 里每个 `node` 都能在 GLB 中找到 | ✗ | 同上 |
-| C3.5 | 节点命名规则视为公开 API，改名必须升 MAJOR | 规则已定，尚无发布版 | 发布说明列出对照表 |
-| C3.6 | 许可证与署名：CC-BY-SA-4.0 / GPL-2.0-or-later 及字体 OFL-1.1 的声明随包发布 | 仓库内已有 `LICENSES/` | `ATTRIBUTION.md` 含上游链接 |
-| C3.7 | 压缩（meshopt、KTX2）**不在**上游做，由桌面壳 `packages/assets-i518` 完成 | 由 desktop 负责 | blender 仓库不引入 Node 工具链 |
+| C3.1 | 资产名 `bbk-i518-web-<ver>.zip` 加 `SHA256SUMS` | 🔧 本地已生成 `1.0.0`（待发布） | `dist/bbk-i518-web-1.0.0.zip` 与 `dist/SHA256SUMS` 已校验；待提交打 tag 后上传 Release |
+| C3.2 | 内含 `i518.glb`（原始版、PNG 贴图）、`manifest.json`、`LICENSE`、`LICENSES/`、`ATTRIBUTION.md`、`previews/` | 🔧 本地已生成并通过校验 | `verify_web_export.py` 解包与目录完整性校验 |
+| C3.3 | `manifestVersion: 1`；`keys`、`screen`、`anchors`（5 项）、`sourceCommit`、`blendSha256`、`textures` 齐全（§3.3） | ✅ 已落地并校验 | `dist/web/manifest.json` 与 `verify_web_export.py` |
+| C3.4 | manifest 里每个 `node` / `baseNode` / `material` 都能在 GLB 中找到 | ✅ 已通过校验 | `verify_web_export.py`（含三角面与 `+Z` 朝向） |
+| C3.5 | 节点命名规则视为公开 API，改名必须升 MAJOR | ✅ 已定案并写入双语 README | 见 `BBK-i518/README.md` 与 `README_en.md` |
+| C3.6 | 许可证与署名：CC-BY-SA-4.0 / GPL-2.0-or-later 及字体 OFL-1.1 的声明随包发布 | ✅ 已生成 `ATTRIBUTION.md` 并附 `LICENSES/` 全文 | `verify_web_export.py` 检查包内许可与署名文件 |
+| C3.7 | 压缩（meshopt、KTX2）**不在**上游做，由桌面壳 `packages/assets-i518` 完成 | 由 desktop 负责 | blender 仓库未引入 Node 工具链 |
 
 ## 5. 发布顺序与版本规划
 
@@ -318,10 +311,10 @@
 | --- | --- | --- | --- |
 | 1 | emulator：E1 重构合入，全量 73 项测试不变红 | 无 | 窗口行为不变的 runner |
 | 2 | emulator：协议规范、fixtures、`server` 包（E2）合入 | 步 1 | 可在本地 `uv run` 启动的 sidecar |
-| 3 | blender：处理脏工作区，忽略 `dist/`，`export_web.py` 原型（B1） | 无，可与步 1–2 并行 | 本地可导出的 `dist/web/` |
+| 3 | blender：忽略 `dist/`，`export_web.py` 原型与 B1–B5 导出（✅ 本地已实现并校验） | 无，可与步 1–2 并行 | 本地可导出的 `dist/web/` 与 `1.0.0` 包 |
 | 4 | desktop：用 `upstreams.local.toml` 联调两个上游，完成 P0 技术验证 | 步 2、3 的分支版 | 方案 §15 的 P0 验收 |
 | 5 | emulator：E7 打包与 release CI，打首个 tag | 步 2 | 制品 + `SHA256SUMS` + `sidecar.json` |
-| 6 | blender：B4、B5 完成，打首个 tag，上传 zip | 步 3 | 资产包 + `SHA256SUMS` |
+| 6 | blender：提交 B1–B5 改动、打首个 tag `v1.0.0` 并上传 zip | 步 3 | 资产包 + `SHA256SUMS` |
 | 7 | desktop：填写 `upstreams.toml` 的版本与 SHA256，契约测试通过后进入 P1 | 步 5、6 | 方案 §15 的 P1 起点 |
 | 8 | emulator：E3、E4；blender：B2、B3 打磨 | 步 7 | P2 所需的音频与相机 |
 
@@ -331,7 +324,7 @@
 | --- | --- | --- | --- | --- |
 | emulator 包 | `0.2.0` | `0.3.0`（E1、E2、E7） | E3、E4 → `0.4.0`（暂定） | 包版本与协议版本**分开**：包 `0.3.0` 对应协议 `1.0` |
 | sidecar 协议 | 无 | `1.0` | 只加字段、加消息升 MINOR；不兼容升 MAJOR | P4 前冻结 v1（方案 §15） |
-| blender 资产 | 无 tag | 方案示例为 `1.1.0` | 节点改名或 manifest 不兼容变更升 MAJOR | blender 从未打过 tag，是否直接用 `1.0.0` 见 §7 |
+| blender 资产 | 无 tag | `1.0.0` | 节点改名或 manifest 不兼容变更升 MAJOR | 已确定首个版本用 `1.0.0`（Q5） |
 | manifest | 无 | `manifestVersion: 1` | 同上 | 与 `assetVersion` 分开 |
 
 ### 5.3 在桌面壳里升级 `upstreams.toml`
@@ -352,15 +345,15 @@
 
 | # | 方案中的说法 | 实测 | 处理建议 |
 | --- | --- | --- | --- |
-| D1 | `export_web.py` 按 `row_bounds × col_bounds` 拆数字键（§9.1） | `build_i518.py:704-705` 的 `col_bounds`、`row_bounds` 是函数内局部变量，`import` 后取不到 | 首选：在导出副本里按网格连通岛拆分，按位置排序成 `1 2 3 / 4 5 6 / 7 8 9 / * 0 #`，构建脚本不动。若键帽之间网格相连（第 749 行附近有横条开槽的布尔运算），退回按边界切分：把边界提为模块级常量（属于构建脚本改动，需重跑 Cycles 验证） |
-| D2 | 锚点从 `build_i518.py` 常量导入，包括听筒（§9.1） | 有 `SPK_CX/SPK_CZ`、`USB_*`、`JACK_*`、`CAM_CX/CAM_CZ`；**听筒没有常量**，只有 `EarpieceCollar` / `EarpieceMesh` 网格；**SD 卡槽既无常量也无几何** | 听筒取网格包围盒中心；SD 等实机照片确认位置（方案 §17 第 4 问），确认前 manifest 省略 `sd` 或标注为临时值。`build_i518.py` 有 `if __name__ == "__main__"` 保护（第 1599 行），在 Blender 内 import 不会触发重建 |
+| D1 | `export_web.py` 按 `row_bounds × col_bounds` 拆数字键（§9.1） | `build_i518.py:704-705` 的 `col_bounds`、`row_bounds` 是函数内局部变量，`import` 后取不到 | ✅ 已落地：在导出副本里按拓扑连通岛拆分，实测保持精确 12 个独立岛，按位置排序为 `1..9, *, 0, #`，三角面总数严格守恒（Base=752, Cap=3296），构建脚本不动 |
+| D2 | 锚点从 `build_i518.py` 常量导入，包括听筒与 SD（§9.1） | `build_i518.py:52` 已有 `EAR_CX/EAR_CZ`，连同 `USB_*`、`JACK_*`、`SPK_*`、`CAM_*` 均可直接导入；**SD 卡槽既无常量也无几何**，已由 `details/10.jpg` 确认在电池仓右下方 | ✅ 已落地：全部 5 个外部锚点（`usb`、`jack`、`speaker`、`earpiece`、`camera`）直接导入常量生成且校准为 glTF `+Z` 朝外；v1 暂不导出 `sd`，延后至电池仓与可拆卸后盖版本 |
 | D3 | 键位默认沿用 emulator 的 `PC_KEY_MAP`（§6.5） | `PC_KEY_MAP: dict[int, str]` 以 `pygame.K_*` 为键（`ui/sdl_window.py:15`），WebView 里无法直接使用 | 桌面壳在 `packages/devices/i518` 里用 `KeyboardEvent.code` 重写一份同义表，用测试比对两边的语义键名集合。上游无需改动 |
 | D4 | `MachineRunner` 复用「`IdleTask` 快进」（§10.1） | `run_sdl_loop` 里没有 IdleTask 逻辑；`IdleTask.yield` 钩子和 `_yielded_in_idle` 在 `core/machine.py:376-394` | 快进随 machine 走，runner 不用搬；E1 只搬 §2.2.1 列出的部分 |
 | D5 | 协议有 `audio_volume`（§8.2） | `HostAudioBackend` 只有播放时传 `volume`，没有运行中改音量的方法 | E3 新增方法，`PygameSink` 也要实现 |
 | D6 | 进度逻辑写作 `media_aud_get/set_progress_time`（§8.2） | 这是固件钩子名；Python 侧方法是 `get_media_progress_ms` / `set_media_progress_ms`（`hle/audio/controller.py:87/96`） | 协议规范里两种名字都写，避免混淆 |
 | D7 | P1 只保留 LCD 的 `pygame.Surface`（§10.3） | 实际 import pygame 的有 4 个文件：`mmio/lcd.py`、`hle/audio/backend.py`、`hle/camera/imaging.py`、`ui/sdl_window.py` | P1 的 sidecar 制品仍然打包 pygame-ce，并设 `SDL_VIDEODRIVER=dummy`。要让 `ProtocolSink` 真正不依赖 mixer，`backend.py` 的 pygame import 要改为延迟导入或可选导入；相机路径同理 |
-| D8 | 本地覆盖读取 blender 的 `dist/web/`（§4.6） | blender `.gitignore` 没有 `dist/` | §3.4 的前置提交 |
-| D9 | `upstreams.toml` 示例版本为 emulator `0.3.0`、blender `1.1.0`（§4.6） | emulator 为 `0.2.0`；两个仓库都没有 tag | 示例值是目标，不是现状；blender 首个版本号见 §7 |
+| D8 | 本地覆盖读取 blender 的 `dist/web/`（§4.6） | blender 原 `.gitignore` 没有 `dist/` | ✅ 已将 `dist/` 加入 `.gitignore` |
+| D9 | `upstreams.toml` 示例版本为 emulator `0.3.0`、blender `1.1.0`（§4.6） | 两个仓库都没有 tag | ✅ 已定案 blender 首版为 `1.0.0` 并同步修改方案 §4.6 / §4.7 / §9.3 / §15 |
 | D10 | 仓库名统一写作 `bbk-cappuccino-emulator`（§1.2） | 远程地址为 `BBK-Cappuccino-Emulator` | GitHub 不区分大小写，`upstreams.toml` 用小写即可；Release 下载地址落地时实测一次 |
 
 ## 7. 待决事项
@@ -370,10 +363,10 @@
 | Q1 | emulator AGENTS.md 的 scope 白名单是否增补 `server`（以及 `packaging` / `ci`） | emulator 维护者 | 增补 `server`；打包与 CI 继续用 `dev-workflow` |
 | Q2 | `MachineRunner` 放 `server/runner.py` 还是 `core/runner.py` | emulator 维护者 | `core/runner.py`，避免 `ui` 反向依赖 `server` 包 |
 | Q3 | `boot` 完成前收到 `key` / `run_control` 怎么处理：排队、拒绝还是忽略 | emulator 维护者 | 拒绝并返回错误码，语义最清楚，也便于测试 |
-| Q4 | blender 工作区里 `README.md`、`i518.blend` 的未提交改动是否属于首个发布版 | blender 维护者 | 开工前先定，提交或还原，二选一 |
-| Q5 | blender 首个 tag 用 `1.0.0` 还是方案示例的 `1.1.0` | blender 维护者 | `1.0.0`，同时把方案 §4.6 的示例改掉 |
-| Q6 | 听筒、SD 位置是否作为常量写进 `build_i518.py` | blender 维护者 | 听筒先用包围盒推算，不改构建脚本；SD 等实机确认后再定 |
-| Q7 | 数字键拆分走连通岛还是边界（§6 D1） | blender 维护者 | 先试连通岛；B1 原型阶段就能看出结果 |
-| Q8 | `Anchor_*` 是否带变体前缀 | blender 与 desktop 共同决定 | 两款机型几何有差异，锚点可能不同，建议带前缀：`i518_{V}_Anchor_*` |
-| Q9 | manifest 新增 `sourceCommit`、`blendSha256` 是否纳入 v1 | blender 与 desktop 共同决定 | 纳入，并回写方案 §9.3 示例 |
+| Q4 | blender 工作区里 `README.md`、`i518.blend` 的未提交改动是否属于首个发布版 | blender 维护者 | ✅ 已闭环：开工前基线已干净，导出只读 `.blend` |
+| Q5 | blender 首个 tag 用 `1.0.0` 还是方案示例的 `1.1.0` | blender 维护者 | ✅ 已定案：`1.0.0`，已回写方案 §4.6 / §9.3 / §15 |
+| Q6 | 听筒、SD 位置是否作为常量写进 `build_i518.py` | blender 维护者 | ✅ 已定案：`EAR_CX/CZ` 已在 `build_i518.py:52` 存在，无需改动构建脚本；SD 卡槽已确认在后盖内电池仓，v1 暂不导出 `sd`，延后至电池仓/后盖版本 |
+| Q7 | 数字键拆分走连通岛还是边界（§6 D1） | blender 维护者 | ✅ 已定案：按连通岛拆分已在 Blender 5.3.0 实测通过 |
+| Q8 | `Anchor_*` 是否带变体前缀 | blender 与 desktop 共同决定 | ✅ 已定案：`i518_{v}_Anchor_*`（5 个），且统一约定局部 `+Z` 轴为外法线方向 |
+| Q9 | manifest 新增 `sourceCommit`、`blendSha256` 是否纳入 v1 | blender 与 desktop 共同决定 | ✅ 已定案：纳入 `sourceCommit`、`blendSha256`、`coordinateSystem` 与 `textures` 清单，并已回写方案 §9.3 |
 | Q10 | sidecar 制品由 emulator CI 构建，还是由桌面壳 CI 从锁定的提交构建（方案 §17 第 2 问） | 三个仓库共同决定 | 按方案建议，由 emulator CI 构建 |
