@@ -555,13 +555,13 @@ flowchart LR
 
 | Cycles 材质 | 实时策略 |
 | --- | --- |
-| 机身漆面（coat） | `MeshPhysicalMaterial` clearcoat（配合 `sigma = 0` 高反差环境贴图 + 线性 HDR 后置 `AgX - Medium High Contrast`） |
-| 铜色 / 橙色中框（Noise 粗糙度） | metalness 1 + 烘焙后的粗糙度平铺贴图 |
-| `graphic_overlay`（字印、Logo、背图） | 烘焙为一张 baseColor |
-| `optical_acrylic`（面板） | 上游保持单层菲涅耳无清漆、`roughness = 0`；运行时覆写为 `CustomBlending` 薄层 Fresnel 半透明材质（线性 HDR 下混合），`castShadow=false` |
-| `crystal_keycap` | 上游去除多余清漆；Ultra：transmission（thickness 0.5 mm，IOR 1.49）；High / Low：Fresnel 半透明 |
-| `perforated_mesh` | 烘焙为 baseColor（2D Voronoi 冲孔）+ 法线贴图 |
-| `lens_glass` | 透射，或 env 反射 + 暗色底 |
+| 机身漆面（coat） | `MeshPhysicalMaterial` clearcoat（配合 `sigma = 0` 高反差环境贴图 + `2× SSAA` / 高 DPI 线性 HDR 后置 `AgX - Medium High Contrast` + 直接光微缝 AO） |
+| 铜色 / 橙色中框（Noise 粗糙度） | metalness 1 + 烘焙后的粗糙度平铺贴图 + `16×` 各向异性过滤 |
+| `graphic_overlay`（字印、Logo、背图） | 烘焙为高分辨率 baseColor（`DpadOK` 含 `1024²` Roughness）+ `16×` 各向异性过滤 |
+| `optical_acrylic`（面板） | 上游保持单层菲涅耳无清漆、`roughness = 0`；运行时覆写为 `CustomBlending` 薄层 Fresnel 半透明材质（线性 HDR 下混合），`castShadow=false` 且在实时 AO G-buffer Pass 中隐藏 |
+| `crystal_keycap` | 上游去除多余清漆；Ultra：transmission（thickness 0.5 mm，IOR 1.49，**`lod = 0.0` 去模糊补丁**）；High / Low：Fresnel 半透明 |
+| `perforated_mesh` | `1024²` 紧凑 UV 烘焙 baseColor（2D Voronoi 冲孔）+ 法线贴图 + `16×` 各向异性 |
+| `lens_glass` | 透射，或 env 反射 + 暗色底（实时 AO G-buffer Pass 中隐藏） |
 | `screen` | 运行时替换为 `LcdScreenMaterial` |
 | 内衬遮光体 | 纯黑 unlit |
 
@@ -572,7 +572,7 @@ flowchart LR
   "manifestVersion": 1,
   "device": "bbk-i518",
   "assetVersion": "1.0.0",
-  "sourceCommit": "6e957484ddf9580197ab4c821e2b16a5e972b86f",
+  "sourceCommit": "f90cdda9706a6fcd11fc4c586e7f75dfbdd6f65d",
   "blendSha256": "9faccbf86e2b6b31e6d0caca96e15b2430d42f535644ba08619eb629494b3224",
   "coordinateSystem": {
     "units": "meters",
@@ -595,7 +595,7 @@ flowchart LR
     "earpiece": "i518_{v}_Anchor_Earpiece", "camera": "i518_{v}_Anchor_Camera"
   },
   "textures": [
-    { "name": "T_Web_White_CreviceAO", "mimeType": "image/png", "size": [1024, 1024], "bytes": 224537 }
+    { "name": "T_Web_White_CreviceAO", "mimeType": "image/png", "size": [2048, 2048], "bytes": 521373 }
   ]
 }
 ```
@@ -816,7 +816,7 @@ pnpm dev            # Tauri dev：前端热更新；sidecar 通过 uv run 从 ..
 | R3 | sidecar 签名、JIT 授权、杀软误报 | 中 | 高 | P0 尽早验证；onedir；桌面壳统一签名 |
 | R4 | 跨仓库协议漂移或版本错配 | 中 | 中 | `hello` 协商、金标 fixtures 契约测试、机器人升级 PR、兼容矩阵 |
 | R5 | 书桌场景资产制作量大 | 中高 | 中 | 分批交付：先做桌面、窗户、台灯和手机，道具渐进加入；优先使用 Poly Haven CC0；脚本化建模 |
-| R6 | 实时材质与 Cycles 渲染差距 | 中 | 中 | ✅ B6 已闭环（[B6_THREEJS_COMPARISON.md](B6_THREEJS_COMPARISON.md)）：上游 `export_web.py` 去除透明件多余清漆与 `FrontGlass` 模糊粗糙度，Three.js 端验证线性 HDR 后置 `AgX - Medium High Contrast` + `sigma=0` 暗场环境 + `FrontGlass` 菲涅耳覆写 |
+| R6 | 实时材质与 Cycles 渲染差距 | 中 | 中 | ✅ B6 已闭环（[B6_THREEJS_COMPARISON.md](B6_THREEJS_COMPARISON.md)）：上游升级 `2048²` 双半径 `CreviceAO` + `1024²` `AcousticMesh` 并去除透明件多余清漆，Three.js 端验证线性 HDR 后置 `AgX-MHC` + `16×` 各向异性 + 零 LOD 水晶键帽透射 + 直接光微缝 AO + `GTAOPass` |
 | R7 | WebAudio 自动播放限制与长音频漂移 | 低中 | 低 | 首次交互后 `resume`；按 TDMA 进度重新同步 |
 | R8 | SD 热插拔、耳机检测、充电依赖固件行为 | 中 | 中 | 先实现冷切换；作为研究项单独推进（E10） |
 | R9 | 依赖的许可证不兼容 GPL | 中 | 高 | CI 强制白名单检查 |

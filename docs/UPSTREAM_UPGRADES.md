@@ -7,7 +7,7 @@
 | 仓库 | 当前状态 | 方案中的目标版本¹ | 工作项 | 阻塞桌面壳 P1 的最小集合 |
 | --- | --- | --- | --- | --- |
 | emulator | `0.2.0`，无 tag，无 CI | `0.3.0` | E1–E10（方案 §10.2） | E1、E2、E7 |
-| blender | 无 tag，无 CI；B1–B6 本地完成并已做透明件清漆与 B6 瓷釉色彩校准（`6e95748`，待推与打 tag） | `1.0.0` | B1–B6（本文 §3.2 展开） | B1–B5（本地已验证） |
+| blender | 无 tag，无 CI；B1–B6 本地完成并已升级 `2048²` 双尺度 AO、`1024²` 声学网与 Three.js 锐度/AO 校准（`f90cdda`，待推与打 tag） | `1.0.0` | B1–B6（本文 §3.2 展开） | B1–B5（本地已验证） |
 
 ¹ 来自方案 §4.6 的 `upstreams.toml`（已同步为 `1.0.0`）。blender 仓库首个版本号已确认为 `1.0.0`（§7 Q5）。
 
@@ -37,13 +37,13 @@
 | 项 | 实测 |
 | --- | --- |
 | 远程 | `https://github.com/rainafter-labs/bbk-cappuccino-blender.git` |
-| 分支 / HEAD | `main` / `6e95748`（本地领先 `origin/main` 7 个提交，工作区干净） |
+| 分支 / HEAD | `main` / `f90cdda`（本地领先 `origin/main` 8 个提交，工作区干净） |
 | 版本 / tag / CI | 目标首版 `1.0.0`，尚无 tag / CI（本地导出后手工上传 Release） |
 | 脚本 | `scripts/build_i518.py`（1607 行，含 2D Voronoi 冲孔修复）、`generate_textures.py`、`render_validation.py`、`export_web.py`、`verify_web_export.py` |
 | 运行环境 | Blender ≥ 5.3（实测 `5.3.0`） |
 | gitignore | 已忽略 `*.blend1`、`scratch/`、`validation/`、`assets/references/`、`dist/` |
 | 许可证 | 脚本 GPL-2.0-or-later；资产 CC-BY-SA-4.0 / GPL-2.0-or-later；字体 OFL-1.1；`LICENSES/` 含三份全文 |
-| 尚不存在 | 正式 GitHub Release（本地 `dist/web/`、`bbk-i518-web-1.0.0.zip` 与 `SHA256SUMS` 已基于 `6e95748` 生成并通过校验，待推送打 tag） |
+| 尚不存在 | 正式 GitHub Release（本地 `dist/web/`、`bbk-i518-web-1.0.0.zip` 与 `SHA256SUMS` 已基于 `f90cdda` 生成并通过校验，待推送打 tag） |
 
 ## 2. emulator 仓库（`../qemu`）
 
@@ -196,11 +196,11 @@
 | # | 工作项 | 阶段 | 落点（现状） | 验收标准 |
 | --- | --- | --- | --- | --- |
 | B1 | 数字键按键级拆分与枢轴置中 | P0 → P1 ✅ | `build_i518.py:744` / `:747` 合并网格在内存中按 12 个拓扑连通岛拆分；同步置中 `DpadRing` / `DpadOK` / `SoftkeyL` / `SoftkeyR` 枢轴，并归零 `Root_BBK_i518_Black` | 产出 12 个独立节点 `i518_{V}_Key_<id>_{Base,CrystalCap}`；三角面严格守恒（Base=752, Cap=3296, 单机=55996）；`Base` 与 `CrystalCap` 共用枢轴 |
-| B2 | 烘焙 | P0 → P2 ✅ | `export_web.py`（B2）：12 组字印/背图线性合成 BaseColor+Roughness、Noise 4D 环面无缝平铺 Roughness（256²）、AcousticMesh 2D Voronoi Diffuse+Normal（512²）、UV2 整机缝隙 AO（1024²，白底防渗漏） | 烘焙结果嵌入 `i518.glb` 为 36 张 PNG，像素尺寸全部写入 `manifest.json` 的 `textures`；`AcousticMesh` 冲孔对比度与法线梯度纳入 `verify_web_export.py` 防回归断言 |
+| B2 | 烘焙 | P0 → P2 ✅ | `export_web.py`（B2）：12 组字印/背图线性合成 BaseColor+Roughness（含 `1024²` `DpadOK` Roughness）、Noise 4D 环面无缝平铺 Roughness（256²）、AcousticMesh 2D Voronoi Diffuse+Normal（**`1024²` 紧凑 UV**）、UV2 整机双半径（`1.5 mm + 6.0 mm`）缝隙 AO（**`2048²`，压缩内面像素、白底防渗漏**） | 烘焙结果嵌入 `i518.glb` 为 36 张 PNG，像素尺寸全部写入 `manifest.json` 的 `textures`；`CreviceAO`/`AcousticMesh` 分辨率、冲孔对比度与法线梯度纳入 `verify_web_export.py` 防回归断言 |
 | B3 | 材质重建为 Principled BSDF + KHR 扩展 | P1 ✅ | `export_web.py`（B3）：替换 `LightPath` 节点组，经 `glTF Material Output` 绑定 UV2 `Occlusion`、`Thickness` 与 `Iridescence Factor`；`DarkMatte` 用 `Background` 触发 `KHR_materials_unlit`；**已去除 `FrontGlass`/`CrystalKeycap` 多余 `clearcoat` 并将 `FrontGlass` 粗糙度归零** | `extensionsUsed` 含 `clearcoat` / `transmission` / `ior` / `volume` / `emissive_strength` / `unlit`；`FrontGlass`/`CrystalKeycap` 无多余清漆且 `FrontGlass` `roughness=0` 已入 `verify_web_export.py` 防回归断言 |
 | B4 | `Anchor_*` 空物体 | P1 ✅ | 从 `build_i518.py` 直接导入 `USB_X/Y`、`JACK_X/Y`、`SPK_CX/CZ`、`EAR_CX/CZ`、`CAM_CX/CZ` 与 `back_surface_y`（`export_yup` 相似变换下校正直至 glTF 局部 `+Z` 朝外） | 每变体 5 个带前缀锚点 `i518_{V}_Anchor_{USB,Jack,Speaker,Earpiece,Camera}`，本地 `+Z` 轴朝外；`sd` 延后至可拆卸后盖/电池仓版本 |
-| B5 | `manifest.json` 与打包 | P1 ✅ | `export_web.py`（B5）：实测 `ScreenLCD` UV 方向与 PNG 尺寸，生成 `manifest.json`、署名与许可全文并打包 | 产出 `dist/bbk-i518-web-1.0.0.zip`（11 007 061 B，SHA256 `6b37dbd6...fb1a8f`）与 `dist/SHA256SUMS`；内含 `i518.glb`（7 814 828 B）、`manifest.json`、`LICENSE`、`LICENSES/`、`ATTRIBUTION.md`、`previews/` |
-| B6 | 对照验证 | P2 ✅ | 已用 Playwright + Chromium + `three@0.187.0`（线性 HDR 靶 + 后置 Blender 5.3 `AgX - Medium High Contrast` + `sigma=0` 暗场棚拍 PMREM + `FrontGlass` 菲涅耳覆写）完成 9 组同机位并排与 3 项契约验证 | 瓷釉质感与黑机深邃度恢复并与 Cycles 高度对齐，量化前后对比与可复用配方写入 [B6_THREEJS_COMPARISON.md](B6_THREEJS_COMPARISON.md)（闭环风险 R6） |
+| B5 | `manifest.json` 与打包 | P1 ✅ | `export_web.py`（B5）：实测 `ScreenLCD` UV 方向与 PNG 尺寸，生成 `manifest.json`、署名与许可全文并打包 | 产出 `dist/bbk-i518-web-1.0.0.zip`（12 130 028 B，SHA256 `6a1c721f...d3df5`）与 `dist/SHA256SUMS`；内含 `i518.glb`（8 952 520 B）、`manifest.json`、`LICENSE`、`LICENSES/`、`ATTRIBUTION.md`、`previews/` |
+| B6 | 对照验证 | P2 ✅ | 已用 Playwright + Chromium + `three@0.187.0`（`2×SSAA` 线性 HDR 靶 + 后置 `AgX - Medium High Contrast` + `16×` 各向异性 + 零 LOD 水晶键帽 + 直接光微缝 AO + `GTAOPass` + 暗场 PMREM + `FrontGlass` 菲涅耳覆写）完成 10 组对照与 3 项契约验证 | 锐度与微缝对比度反超或对齐 Cycles（含 2× 细节放大板 `b6_compare_detail_zoom.png`），量化前后对比与可复用配方写入 [B6_THREEJS_COMPARISON.md](B6_THREEJS_COMPARISON.md)（闭环风险 R6） |
 
 ### 3.2.1 坐标细节（已实测确认）
 
@@ -240,7 +240,7 @@
 | 脚本可运行 | `blender -b i518.blend --python-exit-code 1 --python scripts/export_web.py -- --out dist/web --version 1.0.0` | ✅ 已通过（Blender 5.3.0 实跑退出码 0，耗时约 81 s） |
 | 结构检查 | `python3 scripts/verify_web_export.py --dir dist/web --zip dist/bbk-i518-web-1.0.0.zip --sums dist/SHA256SUMS --blend i518.blend` | ✅ 已通过（36 PNG、16 按键条目、5 锚点/`+Z`、KHR 扩展、UV2 AO、zip 与 SHA256 全部校验） |
 | 几何一致 | 拆分后数字键三角面之和与原合并网格一致（Base=752, Cap=3296, 单机=55996） | ✅ 已通过（导出与校验双重断言） |
-| 渲染对照 | three.js 同一机位渲染，与 `docs/assets/` 的 Cycles 图并排 | ✅ 已完成（9 组机位 + 3 项契约验证；已完成 `AgX - Medium High Contrast` 与暗场棚拍校准，见 [B6_THREEJS_COMPARISON.md](B6_THREEJS_COMPARISON.md)） |
+| 渲染对照 | three.js 同一机位渲染，与 `docs/assets/` 的 Cycles 图并排 | ✅ 已完成（10 组对照含 2× 细节放大板 + 3 项契约验证；已完成贴图锐度、双层 AO 与瓷釉校准，见 [B6_THREEJS_COMPARISON.md](B6_THREEJS_COMPARISON.md)） |
 | 不影响原路径 | `render_validation.py` 17 机位 Cycles GPU 全量渲染与 `docs/assets/` 同步；`git status` 洁净 | ✅ 已在 `build_i518.py` 2D Voronoi 修复后完整重跑通过 |
 | 格式 | `git diff --check` | ✅ 已通过 |
 
@@ -292,7 +292,7 @@
 
 | # | 检查项 | 现状 | 证据 |
 | --- | --- | --- | --- |
-| C3.1 | 资产名 `bbk-i518-web-<ver>.zip` 加 `SHA256SUMS` | 🔧 本地已生成 `1.0.0`（待发布） | `dist/bbk-i518-web-1.0.0.zip` 与 `dist/SHA256SUMS` 已校验；待提交打 tag 后上传 Release |
+| C3.1 | 资产名 `bbk-i518-web-<ver>.zip` 加 `SHA256SUMS` | 🔧 本地已生成 `1.0.0`（待发布） | `dist/bbk-i518-web-1.0.0.zip` 与 `dist/SHA256SUMS` 已校验；待推送打 tag 后上传 Release |
 | C3.2 | 内含 `i518.glb`（原始版、PNG 贴图）、`manifest.json`、`LICENSE`、`LICENSES/`、`ATTRIBUTION.md`、`previews/` | 🔧 本地已生成并通过校验 | `verify_web_export.py` 解包与目录完整性校验 |
 | C3.3 | `manifestVersion: 1`；`keys`、`screen`、`anchors`（5 项）、`sourceCommit`、`blendSha256`、`textures` 齐全（§3.3） | ✅ 已落地并校验 | `dist/web/manifest.json` 与 `verify_web_export.py` |
 | C3.4 | manifest 里每个 `node` / `baseNode` / `material` 都能在 GLB 中找到 | ✅ 已通过校验 | `verify_web_export.py`（含三角面与 `+Z` 朝向） |
@@ -310,10 +310,10 @@
 | --- | --- | --- | --- |
 | 1 | emulator：E1 重构合入，全量 73 项测试不变红 | 无 | 窗口行为不变的 runner |
 | 2 | emulator：协议规范、fixtures、`server` 包（E2）合入 | 步 1 | 可在本地 `uv run` 启动的 sidecar |
-| 3 | blender：忽略 `dist/`，`export_web.py`（B1–B5）与 B6 对照（✅ 本地已提交至 `6e95748`） | 无，可与步 1–2 并行 | 本地可导出的 `dist/web/`、`1.0.0` 包与 B6 对照配方报告 |
+| 3 | blender：忽略 `dist/`，`export_web.py`（B1–B5）与 B6 对照（✅ 本地已提交至 `f90cdda`） | 无，可与步 1–2 并行 | 本地可导出的 `dist/web/`、`1.0.0` 包与 B6 对照配方报告 |
 | 4 | desktop：用 `upstreams.local.toml` 联调两个上游，完成 P0 技术验证 | 步 2、3 的分支版 | 方案 §15 的 P0 验收 |
 | 5 | emulator：E7 打包与 release CI，打首个 tag | 步 2 | 制品 + `SHA256SUMS` + `sidecar.json` |
-| 6 | blender：推送 `6e95748`、打首个 tag `v1.0.0` 并上传 `bbk-i518-web-1.0.0.zip` 与 `SHA256SUMS` | 步 3 | Release 资产包 + `SHA256SUMS` |
+| 6 | blender：推送 `f90cdda`、打首个 tag `v1.0.0` 并上传 `bbk-i518-web-1.0.0.zip` 与 `SHA256SUMS` | 步 3 | Release 资产包 + `SHA256SUMS` |
 | 7 | desktop：填写 `upstreams.toml` 的版本与 SHA256，契约测试通过后进入 P1 | 步 5、6 | 方案 §15 的 P1 起点 |
 | 8 | emulator：E3、E4；blender：B2、B3 打磨 | 步 7 | P2 所需的音频与相机 |
 
