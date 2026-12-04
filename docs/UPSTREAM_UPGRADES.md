@@ -7,7 +7,7 @@
 | 仓库 | 当前状态 | 方案中的目标版本¹ | 工作项 | 阻塞桌面壳 P1 的最小集合 |
 | --- | --- | --- | --- | --- |
 | emulator | `0.2.0`，无 tag，无 CI | `0.3.0` | E1–E10（方案 §10.2） | E1、E2、E7 |
-| blender | 无 tag，无 CI；B1–B6 本地完成并已升级 `2048²` 双尺度 AO、`1024²` 声学网与 Three.js 锐度/AO 校准（`f90cdda`，待推与打 tag） | `1.0.0` | B1–B6（本文 §3.2 展开） | B1–B5（本地已验证） |
+| blender | 已发布 `v1.0.0`（无 CI，手工上传 Release）；B1–B6 完成并已升级 `2048²` 双尺度 AO、`1024²` 声学网与 Three.js 锐度/AO 校准（`f90cdda`） | `1.0.0` | B1–B6（本文 §3.2 展开） | B1–B5（本地已验证） |
 
 ¹ 来自方案 §4.6 的 `upstreams.toml`（已同步为 `1.0.0`）。blender 仓库首个版本号已确认为 `1.0.0`（§7 Q5）。
 
@@ -37,13 +37,13 @@
 | 项 | 实测 |
 | --- | --- |
 | 远程 | `https://github.com/rainafter-labs/bbk-cappuccino-blender.git` |
-| 分支 / HEAD | `main` / `f90cdda`（本地领先 `origin/main` 8 个提交，工作区干净） |
-| 版本 / tag / CI | 目标首版 `1.0.0`，尚无 tag / CI（本地导出后手工上传 Release） |
+| 分支 / HEAD | `main` / `f90cdda`（已与 `origin/main` 同步并打 tag `v1.0.0`，工作区干净） |
+| 版本 / tag / CI | 已发布 `v1.0.0`（tag `v1.0.0`），尚无 CI（本地导出后手工上传 Release） |
 | 脚本 | `scripts/build_i518.py`（1607 行，含 2D Voronoi 冲孔修复）、`generate_textures.py`、`render_validation.py`、`export_web.py`、`verify_web_export.py` |
 | 运行环境 | Blender ≥ 5.3（实测 `5.3.0`） |
 | gitignore | 已忽略 `*.blend1`、`scratch/`、`validation/`、`assets/references/`、`dist/` |
 | 许可证 | 脚本 GPL-2.0-or-later；资产 CC-BY-SA-4.0 / GPL-2.0-or-later；字体 OFL-1.1；`LICENSES/` 含三份全文 |
-| 尚不存在 | 正式 GitHub Release（本地 `dist/web/`、`bbk-i518-web-1.0.0.zip` 与 `SHA256SUMS` 已基于 `f90cdda` 生成并通过校验，待推送打 tag） |
+| 尚不存在 | 自动化 Release CI（`v1.0.0` 正式 GitHub Release 已基于 `f90cdda` 手工发布，包含 `bbk-i518-web-1.0.0.zip` 与 `SHA256SUMS`） |
 
 ## 2. emulator 仓库（`../qemu`）
 
@@ -292,7 +292,7 @@
 
 | # | 检查项 | 现状 | 证据 |
 | --- | --- | --- | --- |
-| C3.1 | 资产名 `bbk-i518-web-<ver>.zip` 加 `SHA256SUMS` | 🔧 本地已生成 `1.0.0`（待发布） | `dist/bbk-i518-web-1.0.0.zip` 与 `dist/SHA256SUMS` 已校验；待推送打 tag 后上传 Release |
+| C3.1 | 资产名 `bbk-i518-web-<ver>.zip` 加 `SHA256SUMS` | ✅ 已发布 `v1.0.0` | GitHub Release `v1.0.0` 已上传 `bbk-i518-web-1.0.0.zip` 与 `SHA256SUMS`（SHA256 `6a1c721f...d3df5`） |
 | C3.2 | 内含 `i518.glb`（原始版、PNG 贴图）、`manifest.json`、`LICENSE`、`LICENSES/`、`ATTRIBUTION.md`、`previews/` | 🔧 本地已生成并通过校验 | `verify_web_export.py` 解包与目录完整性校验 |
 | C3.3 | `manifestVersion: 1`；`keys`、`screen`、`anchors`（5 项）、`sourceCommit`、`blendSha256`、`textures` 齐全（§3.3） | ✅ 已落地并校验 | `dist/web/manifest.json` 与 `verify_web_export.py` |
 | C3.4 | manifest 里每个 `node` / `baseNode` / `material` 都能在 GLB 中找到 | ✅ 已通过校验 | `verify_web_export.py`（含三角面与 `+Z` 朝向） |
@@ -313,7 +313,7 @@
 | 3 | blender：忽略 `dist/`，`export_web.py`（B1–B5）与 B6 对照（✅ 本地已提交至 `f90cdda`） | 无，可与步 1–2 并行 | 本地可导出的 `dist/web/`、`1.0.0` 包与 B6 对照配方报告 |
 | 4 | desktop：用 `upstreams.local.toml` 联调两个上游，完成 P0 技术验证 | 步 2、3 的分支版 | 方案 §15 的 P0 验收 |
 | 5 | emulator：E7 打包与 release CI，打首个 tag | 步 2 | 制品 + `SHA256SUMS` + `sidecar.json` |
-| 6 | blender：推送 `f90cdda`、打首个 tag `v1.0.0` 并上传 `bbk-i518-web-1.0.0.zip` 与 `SHA256SUMS` | 步 3 | Release 资产包 + `SHA256SUMS` |
+| 6 | blender：推送 `f90cdda`、打首个 tag `v1.0.0` 并上传 `bbk-i518-web-1.0.0.zip` 与 `SHA256SUMS`（✅ 已发布） | 步 3 | Release 资产包 + `SHA256SUMS` |
 | 7 | desktop：填写 `upstreams.toml` 的版本与 SHA256，契约测试通过后进入 P1 | 步 5、6 | 方案 §15 的 P1 起点 |
 | 8 | emulator：E3、E4；blender：B2、B3 打磨 | 步 7 | P2 所需的音频与相机 |
 
@@ -323,7 +323,7 @@
 | --- | --- | --- | --- | --- |
 | emulator 包 | `0.2.0` | `0.3.0`（E1、E2、E7） | E3、E4 → `0.4.0`（暂定） | 包版本与协议版本**分开**：包 `0.3.0` 对应协议 `1.0` |
 | sidecar 协议 | 无 | `1.0` | 只加字段、加消息升 MINOR；不兼容升 MAJOR | P4 前冻结 v1（方案 §15） |
-| blender 资产 | 无 tag | `1.0.0` | 节点改名或 manifest 不兼容变更升 MAJOR | 已确定首个版本用 `1.0.0`（Q5） |
+| blender 资产 | `v1.0.0` | `1.0.0` | 节点改名或 manifest 不兼容变更升 MAJOR | 已确定首个版本用 `1.0.0`（Q5） |
 | manifest | 无 | `manifestVersion: 1` | 同上 | 与 `assetVersion` 分开 |
 
 ### 5.3 在桌面壳里升级 `upstreams.toml`
