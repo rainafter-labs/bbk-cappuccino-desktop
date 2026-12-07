@@ -13,6 +13,7 @@
 | v1 | 2026-12-03 | 初版：可行性、选型对比、总体架构、路线图 |
 | v2 | 2026-12-04 | 纳入决策：接受 CEF 回退、确定 React、音频迁到 WebAudio 做空间化、场景定为“2009 年靠窗书桌 + 台灯”、**两个上游仓库保持独立**、不做网页版。新增：三仓库拓扑与跨仓库契约（§4）、场景美术设定（§7）、空间音频（§8）、CEF 切换方案（§11.2）、按仓库拆分的工作清单与路线图 |
 | v2.1 | 2026-12-04 | 对齐 blender 上游实测落地：首个资产版本号定为 `1.0.0`；`manifest` v1 纳入 `sourceCommit`、`blendSha256`、`coordinateSystem`、`textures`、按键 `baseNode`、`SOFTKEY_L/R`（`rocker_v`）与实测 `uvFlipY: false`；变体前缀锚点 `i518_{V}_Anchor_*`（`+Z` 外法线）；由实机照确认 TF 卡槽在电池仓内，v1 暂不导出 `sd` 锚点；补充 B6 Three.js 对照实测结论与材质覆盖建议 |
+| v2.2 | 2026-12-07 | 对齐 emulator 上游 E1–E10 本地落地：确认 `MachineRunner` 放 `core/runner.py`（`server/__init__.py` 重导出）、`boot` 前拒绝请求返回 `error(code="not_booted")`；因 PyPI `msgpack` 为 Apache-2.0 单许可与 `GPL-2.0-only` 冲突，采用内置零依赖 `_msgpack.py`（线协议兼容 Rust `rmp-serde` / TS `@msgpack/msgpack`）；实测 PyPI `av==19.0.2` 携带 `LGPL version 3 or later` (`--enable-version3`) FFmpeg，补入 fail-closed `probe_pyav_license()` 并在默认 `sidecar.spec` 排除；确认 `custom_cfg_gpio_set_level`（`device_state`）、`pmu_is_chr_det`/`bmt_set_chr_status`（`power_env`）与 E10 研究落点；Q10 定案为 emulator 仓库 5 平台 release CI 构建（`fail-fast: false`） |
 
 ## 决策记录（ADR 摘要）
 
@@ -165,20 +166,21 @@ flowchart LR
 
 ### 4.3 契约一：sidecar 协议（emulator 拥有，桌面壳消费）
 
-- **真源**：emulator 仓库的 `docs/protocol/README.md`（规范）、`src/mtk6235/server/protocol.py`（实现）和 `tests/fixtures/protocol/*.bin`（金标消息样本）。
-- **版本**：`protocol_version = "MAJOR.MINOR"`。MINOR 只做向后兼容的新增（新增消息或可选字段）；MAJOR 表示不兼容。
-- **协商**：`hello` 交换双方的版本范围。桌面壳在 `upstreams.toml` 中声明 `protocol = "^1.0"`，不匹配时拒绝启动，并提示用户更新。
-- **契约测试**：桌面壳的 `packages/protocol` 在 CI 中拉取对应版本的 fixtures，Rust 编解码器和 TS 类型都必须能**往返**（roundtrip）解析这些样本；emulator 仓库自己的测试也使用同一组样本。
+- **真源**：emulator 仓库的 `docs/protocol/README.md`（规范）、`src/mtk6235/server/protocol.py`（实现）、`src/mtk6235/server/_msgpack.py`（零依赖严格 MessagePack 编解码器）和 `tests/fixtures/protocol/v1/`（`20` 个金标消息样本 + `manifest.json` + `generate_fixtures.py`）。
+- **版本**：`protocol_version = "MAJOR.MINOR"`（当前 `"1.0"`）。MINOR 只做向后兼容的新增（新增消息或可选字段）；MAJOR 表示不兼容。
+- **协商**：`hello` 交换双方的版本范围；不匹配时 sidecar 返回 `error(code="incompatible_protocol", fatal=true)` 并退出。桌面壳在 `upstreams.toml` 中声明 `protocol = "^1.0"`，不匹配时拒绝启动，并提示用户更新。
+- **序列化与 GPL-2.0-only 合规**：PyPI `msgpack` 为 Apache-2.0 单许可（与 `GPL-2.0-only` 存在冲突风险），emulator 改用内置纯 Python `_msgpack.py`，线格式严格遵循标准 MessagePack，与 Rust 端 `rmp-serde`（MIT）及 TS 端 `@msgpack/msgpack`（ISC）完全互通；将来若用 Rust 重构 sidecar 或更换 MIT/BSD 许可库，线协议无需改动。
+- **契约测试**：桌面壳的 `packages/protocol` 在 CI 中拉取对应版本的 `tests/fixtures/protocol/v1/*.bin` 样本，Rust 编解码器和 TS 类型都必须能**往返**（roundtrip）解析；emulator 仓库 `tests/test_protocol.py` 已使用同组样本并通过校验。
 
 ### 4.4 契约二：sidecar 制品（emulator 发布）
 
 | 项 | 约定 |
 | --- | --- |
-| 资产名 | `mtk6235-sidecar-<ver>-<target-triple>.tar.zst`（onedir 结构），附带 `SHA256SUMS` |
-| 目标 | `x86_64-unknown-linux-gnu`、`aarch64-unknown-linux-gnu`、`x86_64-apple-darwin`、`aarch64-apple-darwin`、`x86_64-pc-windows-msvc` |
-| 入口 | `mtk6235-sidecar[.exe] --protocol stdio`，另有工具子命令 `sd create|export|import`、`firmware probe` |
-| 签名 | **上游不签名**，由桌面壳在打包时用自己的证书统一签名并公证（macOS 要求同一个 Team ID） |
-| 元数据 | `sidecar.json`：`{version, protocol, unicorn_archs, python, built_at, git_sha}` |
+| 资产名 | `mtk6235-sidecar-<ver>-<target-triple>.tar.zst`（onedir 结构），附带 `SHA256SUMS` 与 `<stem>.sidecar.json` |
+| 目标 | `x86_64-unknown-linux-gnu`、`aarch64-unknown-linux-gnu`、`x86_64-apple-darwin`、`aarch64-apple-darwin`、`x86_64-pc-windows-msvc`（`.github/workflows/release.yml` 五平台矩阵，`fail-fast: false`） |
+| 入口 | `mtk6235-sidecar[.exe] --protocol stdio`，另有工具子命令 `sd create\|export\|import`、`firmware probe` |
+| 签名与许可 | **上游不签名**，由桌面壳在打包时用自己的证书统一签名并公证（macOS 上需对 `_internal` 下每个 `.dylib`/`.so` 签名）。默认制品采用 `GPL-2.0-only`，打包脚本强制审计并排除 PyAV（`av` / `av.libs`）与固件/配置/镜像资产 |
+| 元数据 | `sidecar.json`：`{version, protocol, target_triple, unicorn_archs, python, built_at, git_sha}` |
 
 ### 4.5 契约三：Web 资产包（blender 发布）
 
@@ -305,27 +307,30 @@ sequenceDiagram
 
 ### 5.3 协议 v1
 
-**传输**：stdio。sidecar 启动时执行 `proto = os.fdopen(os.dup(1), "wb"); os.dup2(2, 1)`，零散的 `print` 会自动转到 stderr 日志。
-**帧格式**：`[u32 len][u8 kind][u32 seq][payload]`。控制消息使用 MessagePack；像素和音频使用定长头 + 原始字节。
+**传输**：stdio。sidecar 启动时执行 `StdioTransport.claim_stdio()`（`os.dup(0/1)` 保留协议句柄，再 `os.dup2(2, 1)` 并重定向 `sys.stdout` 到 `sys.stderr`；Windows 下设置 `msvcrt.setmode(..., os.O_BINARY)`），并将 `PYGAME_HIDE_SUPPORT_PROMPT=1` 与 `mtk6235/__init__.py` 延迟导入结合，杜绝 `pygame-ce` 横幅及 `print` 污染二进制帧。
+**帧格式**：`[u32 BE len][u8 kind][u32 BE seq][payload]`（`len = 5 + len(payload)`）。控制消息使用标准 MessagePack（内置 `_msgpack.py`，与 Rust `rmp-serde` 互通）；`frame` / `camera_frame` / `screenshot_data` / `audio_load` 使用定长头 + 原始字节；单包超限或载荷非法时**显式返回错误，不静默截断**。
 
 | 方向 | 消息 | 说明 |
 | --- | --- | --- |
-| 壳 → 模拟器 | `hello` | 版本范围与能力协商 |
-| | `boot` | 固件目录、NAND/SD 镜像、选项（net、virtual_sim、skip_boot_anim、`audio_sink: "protocol"`） |
-| | `key` / `key_release_all` | `{code, down}`；窗口失焦时发送全部释放，防止粘键 |
-| | `run_control` | `pause`、`resume`、`reset{cold}`、`speed` |
-| | `sd` | `insert{image}`、`eject` |
-| | `camera_frame` | `{w, h, rgb24}`，只在收到 `camera_request.active` 后发送 |
-| | `power_env` | `battery_pct`、`charger`、`headset` |
-| | `screenshot` / `shutdown` | |
-| 模拟器 → 壳 | `ready` / `stats` / `log` / `fatal` / `milestone` | |
-| | `frame` | `{seq, w, h, fmt, roi?}` + 像素数据 |
-| | `camera_request` | `{active, w, h}`：固件相机应用打开或关闭 |
-| | `storage` | SD 状态 |
-| | `audio_*` | 音频指令流，见 §8.2 |
-| | `device_state`（逐步实现） | 背光亮度、键盘灯、振动（对应 3D 场景中的自发光和机身震动） |
+| 壳 → 模拟器 | `hello` (`0x01`) | `{min_version, max_version, client?, capabilities?}` 版本范围与能力协商 |
+| | `boot` (`0x02`) | 固件目录、NAND/SD 镜像、`config_path`/`no_config`、net、virtual_sim、skip_boot_anim、`audio_sink`（`"protocol"\|"pygame"\|"none"`）、`camera_mode`（`"external"\|"host"\|"synthetic"\|"none"`） |
+| | `key` (`0x03`) / `key_release_all` (`0x04`) | `{code, down}`；窗口失焦时发送全部释放，防止粘键 |
+| | `run_control` (`0x05`) | `{op: "pause"\|"resume"\|"reset"\|"speed", cold?, speed?}`（`speed` 范围为 `(0, 20]`） |
+| | `sd` (`0x06`) | `{op: "insert"\|"eject", image?}`（冷切换，更新 `pending_sd_image` 并触发 `storage(requires_reset=true)`，下次 `reset` 生效） |
+| | `camera_frame` (`0x07`) | Binary `>HHB`（`w, h, fmt=0`）+ `rgb24`，仅建议在收到 `camera_request.active=true` 后发送 |
+| | `power_env` (`0x08`) | `{battery_pct?: int, charger?: bool, headset?: bool}`（驱动 AUXADC、PMU CHRDET、BMT ILM 与耳机音频路由） |
+| | `screenshot` (`0x09`) / `shutdown` (`0x0A`) | `{format?: "png"\|"rgb24"}`；`shutdown` 触发幂等 `machine.close()` 并刷盘 |
+| | `audio_has_reply` (`0x0B`) / `ping` (`0x0C`) | 回复 `audio_has` 缓存探测（读线程快速分发免死锁）；`ping{ts?}` 心跳探测 |
+| 模拟器 → 壳 | `hello_ack` (`0x81`) / `ready` (`0x82`) | 协商版本、能力集及就绪后的 `width`/`height`/`symbols_count`/`sd_mounted` 等 |
+| | `stats` (`0x83`) / `log` (`0x84`) / `milestone` (`0x87`) | 运行速率、结构化日志、启动里程碑 |
+| | `error` (`0x85`) / `fatal` (`0x86`) | `{code, message, ref_seq?, fatal}`（`boot` 完成前收到 `key`/`run_control` 等直接拒绝并返回 `code="not_booted"`）；`fatal` 为不可恢复故障 |
+| | `frame` (`0x88`) / `screenshot_data` (`0x8C`) | `frame` Binary `>HHHHB` + pixels；`screenshot_data` Binary `>HHB`（`rgb24\|png`）+ bytes |
+| | `camera_request` (`0x89`) / `storage` (`0x8A`) | 固件相机开关/尺寸变化；当前与待生效 SD 状态 |
+| | `device_state` (`0x8B`) | `{backlight, backlight_level, keypad_led, vibrator}`（经 `custom_cfg_gpio_set_level` 观测变化时推送） |
+| | `pong` (`0x8D`) / `shutdown_ack` (`0x8E`) | 心跳应答；`{flushed: true}` 刷盘确认 |
+| | `audio_*` (`0x90`–`0x97`) | 音频缓存询问与指令流，见 §8.2 |
 
-**背压**：帧只保留最新一帧；音频指令**不丢弃**（有序可靠传输）。
+**冷启动瞬态与背压**：协商前除 `hello`/`ping`/`shutdown` 外返回 `error(code="not_negotiated")`；`boot` 完成前收到运行时控制指令显式拒绝并返回 `error(code="not_booted", ref_seq=...)`。`frame` 只保留最新一帧；控制与 `audio_*` 队列有序可靠传输不丢弃。
 
 ---
 
@@ -487,13 +492,14 @@ emulator 现有的 `HostAudioBackend` 已经是“通道 + 声音对象”的模
 
 | 消息 | 载荷 | 说明 |
 | --- | --- | --- |
-| `audio_load` | `{id, format: wav, bytes}` | `id` 为内容哈希。前端按 LRU 缓存 `AudioBuffer`，按键音等重复声音不会重复传输（发送前先用 `audio_has` 查询） |
+| `audio_has` / `audio_has_reply` | `{id}` / `{id, has}` | 下发 WAV 前按 SHA-256 `id` 查询前端 LRU 缓存是否命中；`StdioTransport.set_fast_handler` 在读线程即时唤醒发送线程，避免阻塞切片循环 |
+| `audio_load` | Binary `>32sB`（`digest32`, `fmt=0`）+ `wav_bytes` | 下发解码后的 WAV（`id = digest32.hex()`）。前端按 LRU 缓存 `AudioBuffer`，按键音等重复声音不会重复传输 |
 | `audio_play` | `{ch, id, volume, loops, offset_ms}` | `offset_ms` 用于跳转和恢复播放 |
 | `audio_pause` / `audio_resume` / `audio_stop` | `{ch}` | WebAudio 的 `AudioBufferSourceNode` 无法暂停，需要记录 offset 后重新创建节点 |
-| `audio_volume` | `{ch, volume}` | |
-| `audio_route` | `{route: speaker \| earpiece \| headset}` | 由固件状态或 `power_env.headset` 决定 |
+| `audio_volume` | `{ch, volume}` | 运行中调整指定通道音量 |
+| `audio_route` | `{route: "speaker"\|"earpiece"\|"headset"}` | 由 `power_env.headset`（及后续 E10 扩展固件状态）驱动 |
 
-**时钟**：播放进度仍以 emulator 的 TDMA 时钟为准（`media_aud_get/set_progress_time` 逻辑不变）。模拟器暂停时发送 `audio_pause`；跳转时用 `stop` + `play(offset)` 重新同步，长音频的漂移控制在 ±50 ms 以内。
+**时钟**：播放进度仍以 emulator 的 TDMA 时钟为准（固件钩子 `media_aud_get/set_progress_time` 对应 Python 侧 `hle/audio/controller.py` 的 `get_media_progress_ms` / `set_media_progress_ms`，逻辑保持不变）。模拟器暂停时发送 `audio_pause`；跳转时用 `stop` + `play(offset)` 重新同步，长音频的漂移控制在 ±50 ms 以内。
 
 ### 8.3 WebAudio 处理图
 
@@ -609,57 +615,64 @@ flowchart LR
 
 全部遵守该仓库 `AGENTS.md` 的不变量：不注册全局 `UC_HOOK_CODE`；后台线程只通过 ILM 注入；外部工具缺失时优雅降级；维持现有的提交规范与测试门禁。
 
-### 10.1 新增模块
+### 10.1 已落地模块与文件结构（E1–E10 本地完成）
 
 ```text
 src/mtk6235/
+├── core/
+│   └── runner.py               # MachineRunner：从 run_sdl_loop 拆出的节拍、积压重置与切片边界队列
 ├── server/
-│   ├── __main__.py        # python -m mtk6235.server / mtk6235-sidecar
-│   ├── transport.py       # StdioTransport（fd 复制、长度前缀帧、读线程）
-│   ├── protocol.py        # v1 消息定义（真源）
-│   ├── runner.py          # MachineRunner：从 run_sdl_loop 拆出的节拍逻辑
-│   ├── bridges.py         # 帧、相机、存储、状态事件
-│   └── tools.py           # sd create/export/import、firmware probe 子命令
-├── hle/audio/sinks.py     # AudioSink 协议：PygameSink（默认）/ ProtocolSink
-├── hle/camera/external.py # ExternalFrameSource
-docs/protocol/README.md    # 协议规范
-tests/fixtures/protocol/   # 金标样本
-packaging/sidecar.spec     # PyInstaller onedir
-.github/workflows/release.yml
+│   ├── __init__.py             # 重导出 MachineRunner、ProtocolError、SidecarSession、StdioTransport
+│   ├── __main__.py             # python -m mtk6235.server / mtk6235-sidecar 入口
+│   ├── _msgpack.py             # 零依赖纯 Python 严格 MessagePack 编解码器（GPL-2.0-only 合规）
+│   ├── protocol.py             # v1 消息定义（实现真源）
+│   ├── transport.py            # StdioTransport（fd 复制、stdin 读线程、AUDIO_HAS_REPLY 快速分发）
+│   ├── bridges.py              # SidecarSession 状态机与帧/相机/存储/状态桥接
+│   └── tools.py                # sd create/export/import、firmware probe 离线子命令
+├── hle/audio/sinks.py          # AudioSink 协议：PygameSink（延迟导入）/ ProtocolSink / NullAudioSink
+├── hle/camera/external.py      # ExternalFrameSource
+docs/protocol/README.md         # 协议规范 v1
+docs/research/peripherals_and_savestate.md  # E10 逆向研究报告
+tests/fixtures/protocol/v1/     # 20 个金标样本 + manifest.json + generate_fixtures.py
+packaging/
+├── sidecar_entry.py            # PyInstaller 入口脚本（屏蔽 pygame 横幅，headless SDL）
+├── sidecar.spec                # PyInstaller onedir（显式排除 av / pytest / tests）
+└── build_sidecar.py            # 打包、sidecar.json 生成、黑名单审计、冷启动冒烟与 tar.zst/SHA256SUMS
+.github/workflows/release.yml   # 无固件纯单测门禁 + 5 平台发布矩阵（fail-fast: false）
 ```
 
-- `MachineRunner` 复用现有节拍逻辑（墙钟锚点、22 tick 积压上限、`had_key_event`、`IdleTask` 快进）；`ui/sdl_window.py` 改为调用 runner，两种模式行为一致。
-- 命令通过 `queue.Queue` 传入，**只在切片之间执行**。
+- `MachineRunner` 复用现有节拍逻辑（墙钟锚点、22 tick 积压上限、`had_key_event`、14 ms 帧预算、`speed` 与 `pause`/`resume`）；`ui/sdl_window.py` 已改为调用 runner，两种模式行为一致（`IdleTask` 钩子保留在 `MT6235Machine` 内部）。
+- 命令通过 `queue.Queue` 传入，**只在切片之间（或暂停循环中）执行**。
 
-### 10.2 工作项
+### 10.2 工作项（本地完成情况）
 
-| # | 工作项 | 优先级 | 说明 |
-| --- | --- | --- | --- |
-| E1 | 拆出 `MachineRunner` 并补测试 | P0 | 纯重构，SDL 窗口行为不变 |
-| E2 | `server` 包、协议 v1、fixtures | P0 | |
-| E3 | `AudioSink` 抽象 + `ProtocolSink` | P1 | `PygameSink` 保持默认，CLI 不受影响 |
-| E4 | `ExternalFrameSource` + `camera_request` 事件 | P1 | ffmpeg 采集保留为后备 |
-| E5 | `power_env` setter（AUXADC ch5 / ch6） | P2 | 充电检测中断需要研究 |
-| E6 | `tools` 子命令（SD 镜像的创建、导入、导出） | P2 | 复用 `storage/fat16.py`，桌面壳不重复实现 FAT |
-| E7 | 打包 spec 与三平台 release CI；可选 `UNICORN_ARCHS=arm` 自编译 | P0 | 产出 §4.4 约定的制品 |
-| E8 | 用 PyAV 替代 ffmpeg 解码（可选依赖组） | P2 | 制品中不再依赖外部 ffmpeg |
-| E9 | `device_state` 事件（背光、键盘灯、振动） | P2 | 跟踪 PWM / GPIO 写入 |
-| E10 | 研究：SD 热插拔、耳机检测、存档 | P3 | 不确定性高，单独立项 |
+| # | 工作项 | 优先级 | 状态 | 实测落点与验证说明 |
+| --- | --- | --- | --- | --- |
+| E1 | 拆出 `MachineRunner` 并补测试 | P0 | ✅ | `core/runner.py`（`server/__init__.py` 重导出）与 `ui/sdl_window.py`；`tests/test_runner.py` 6 项单测通过 |
+| E2 | `server` 包、协议 v1、fixtures | P0 | ✅ | `docs/protocol/README.md` + `server/*` + 20 组金标样本；`tests/test_protocol.py` + real firmware `tests/test_sidecar_integration.py` 通过 |
+| E3 | `AudioSink` 抽象 + `ProtocolSink` | P1 | ✅ | `hle/audio/sinks.py`（含 `set_channel_volume` / `set_route`），`PygameSink` 默认且延迟导入；`tests/test_audio_sinks.py` 通过 |
+| E4 | `ExternalFrameSource` + `camera_request` 事件 | P1 | ✅ | `hle/camera/external.py` + `imaging.py` + `controller.py`；`tests/test_camera_external.py` 通过 |
+| E5 | `power_env` setter（AUXADC + PMU + BMT ILM） | P2 | ✅ | 逆向确认 `pmu_is_chr_det`（`0x83010814` bit 11）与 `bmt_set_chr_status`（`0xF14755D4/5` + ILM `0x1EBB`）；`tests/test_power_and_device_state.py` 含真实固件插拔通过 |
+| E6 | `tools` 子命令（SD 镜像与固件探测） | P2 | ✅ | `storage/fat16.py` 几何探测/路径穿越防护导出 + `server/tools.py`；`tests/test_server_tools.py` 通过 |
+| E7 | 打包 spec 与 5 平台 release CI | P0 | 🔧 | `packaging/*` + `.github/workflows/release.yml` 已落地；Linux `x86_64` 已在本机完成 PyInstaller 打包、审计与 stdio 冷启动冒烟（29.17 MB `.tar.zst`）；5 平台远端 CI 待推 tag `v*` 实跑 |
+| E8 | PyAV 可选音频解码与 GPL 合规探测 | P2 | ✅ | `pyproject.toml` `[project.optional-dependencies].pyav` + `_decode_pyav_to_wav`（回退 ffmpeg）+ fail-closed `probe_pyav_license()`；已实测官方 `av==19.0.2` wheel 与 GPL-2.0-only 不兼容并排除出默认制品 |
+| E9 | `device_state` 事件（背光、键盘灯、振动） | P2 | ✅ | 在 `custom_cfg_gpio_set_level`（`0x001cd518`）挂载透传钩子观测 `dev_type=0/5/6`；单测与 stdio 真机集成已验证收到正背光事件 |
+| E10 | 研究：SD 热插拔、耳机检测、存档 | P3 | ✅ | 已完成固件符号与反汇编核查，写入 `docs/research/peripherals_and_savestate.md` |
 
 ### 10.3 pygame 解耦
 
-| 阶段 | LCD 合成 | 音频 |
+| 阶段 | LCD 合成 | 音频 / 图像导入隔离 |
 | --- | --- | --- |
-| P1 | 保留 `pygame.Surface`（`SDL_VIDEODRIVER=dummy`） | `ProtocolSink` 不依赖 pygame.mixer |
+| P1 | 保留 `pygame.Surface`（`SDL_VIDEODRIVER=dummy`） | ✅ `mtk6235/__init__.py`、`core/__init__.py` 改为 PEP 562 延迟导入，`PygameSink` 与 `camera/imaging.py` 改为方法内延迟 `import pygame`；`import mtk6235.server` 与 `ProtocolSink` 运行不再加载 `pygame` |
 | P3 | 改用 numpy / Pillow 合成（可选，用于缩小制品体积） | — |
 
 ### 10.4 外部依赖处理
 
-| 依赖 | 处理 |
+| 依赖 | 处理（实测结论） |
 | --- | --- |
-| ffmpeg（解码） | PyAV（wheel 内置 FFmpeg；构建配置需核实，LGPL 和 GPL 版本都兼容） |
-| ffmpeg（摄像头） | 主路径改为桌面壳的 `getUserMedia`；PyAV / ffmpeg 作为后备 |
-| fluidsynth | 可选内置 libfluidsynth + 小体积 SF2，或保持降级 |
+| PyAV / ffmpeg（解码） | ⚠️ **实测合规限制**：PyPI 官方 `av==19.0.2` wheel 的 `av._core.library_meta` 显示内置 7 个 FFmpeg 动态库均为 `LGPL version 3 or later`（`--enable-version3`），**与 `GPL-2.0-only` 不兼容**。已采用方案：`pyav` 作为 `[project.optional-dependencies]` 可选组、运行时通过 fail-closed `probe_pyav_license()` 检测、`sidecar.spec` 强制排除 `av`，默认 sidecar 仍保留系统 `ffmpeg` 优雅降级；仅当自编 LGPLv2.1 无 v3 FFmpeg 时才建议启用 PyAV |
+| ffmpeg（摄像头） | 主路径改为桌面壳 `getUserMedia` → `camera_frame`；外部 `ffmpeg` 采集及合成图仍保留为后备 |
+| fluidsynth | 保持系统工具探测 + 缺失时优雅降级（不影响 sidecar 启动） |
 | unrar / 7z | 固件向导优先接受 `.zip` 或已解压目录；`.rar` 依赖系统工具并给出提示（不内置 UnRAR） |
 
 ---
@@ -787,7 +800,10 @@ pnpm dev            # Tauri dev：前端热更新；sidecar 通过 uv run 从 ..
 > [!WARNING]
 > 桌面壳仓库同样采用 **GPL-2.0-only**，与 emulator 保持一致。Apache-2.0 单许可的依赖与 GPLv2 不兼容（例如 `nokhwa`）。
 
-- `cargo-deny` 与 `license-checker` 在 CI 中强制执行白名单（MIT、BSD、ISC、Zlib、MPL-2.0、LGPL、GPL-2.0）。Tauri 选择 MIT 分支；CEF 为 BSD ✅。
+- `cargo-deny` 与 `license-checker` 在 CI 中强制执行白名单（MIT、BSD、ISC、Zlib、MPL-2.0、LGPLv2.1、GPL-2.0）。Tauri 选择 MIT 分支；CEF 为 BSD ✅；桌面壳协议层 Rust 选用 `rmp-serde`（MIT）、TS 选用 `@msgpack/msgpack`（ISC），与 emulator 内置零依赖 `_msgpack.py`（`GPL-2.0-only`）线协议直接互通。
+- **emulator 上游实测避坑结论**（便于后续 Rust 重构或更换依赖时避雷）：
+  1. PyPI `msgpack` 为 Apache-2.0 单许可（与 `GPL-2.0-only` 冲突），已禁止进入 emulator 默认依赖与 sidecar 制品；
+  2. 官方 PyPI `av==19.0.2` wheel 的 FFmpeg 构建启用了 `--enable-version3`（`LGPL version 3 or later`），与 `GPL-2.0-only` 不兼容，已从默认 `sidecar.spec` 排除并接入 fail-closed `probe_pyav_license()`。
 - 手机资产：CC-BY-SA-4.0 / GPL-2.0-or-later，在“关于”页面署名，并链接回 blender 仓库。
 - 场景资产：只用 CC0 或自制；Sketchfab 资源仅限 CC0 / CC-BY 并署名；**禁止 NC / ND**。课本和台历使用自绘内容。
 - 固件：不内置、不下载；向导中保留与 emulator README 一致的合规声明。
@@ -827,7 +843,7 @@ pnpm dev            # Tauri dev：前端热更新；sidecar 通过 uv run 从 ..
 ## 17. 剩余待决问题
 
 1. **桌面壳仓库名**：建议使用 `rainafter-labs/bbk-cappuccino-desktop`，与两个上游仓库的命名一致，并直接用本地的 `web/` 目录初始化。
-2. **sidecar 制品由谁构建**：建议由 emulator 仓库的 CI 构建并发布（§4.4）；另一种做法是桌面壳 CI 从锁定的源码提交自行构建（这样 emulator 仓库不需要维护打包 CI，但桌面壳的 CI 会变重）。
+2. **sidecar 制品由谁构建**：✅ **已定案**：由 emulator 仓库 `.github/workflows/release.yml` 构建并发布（五平台矩阵，`fail-fast: false`，附 `SHA256SUMS` 与 `sidecar.json`）。
 3. **最低系统版本**：建议 Windows 10 22H2 及以上、macOS 12 及以上、Ubuntu 22.04 / Fedora 38 及以上（glibc 2.35 / webkit2gtk-4.1）。
 4. **实机 TF 卡槽位置**：✅ 已确认位于后盖内电池仓右下方（`details/10.jpg`），v1 暂不导出 `sd` 锚点，后期连同可拆卸后盖与电池仓结构一并补齐（§9.3）。
 5. **默认语言**：中文优先，同时提供英文。是否需要繁体中文？

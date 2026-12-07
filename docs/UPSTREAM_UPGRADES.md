@@ -1,12 +1,12 @@
 # 上游仓库升级清单
 
-> 核对日期：2026-12-04，依据 [architecture-plan.md](architecture-plan.md)（v2）。本文只列两个上游仓库**各自要做的改动**；桌面壳自身的工作见方案 §11–§15。文中的 `文件:行号` 均取自 §1 的基线提交。
+> 核对日期：2026-12-07，依据 [architecture-plan.md](architecture-plan.md)（v2.2）。本文只列两个上游仓库**各自要做的改动**；桌面壳自身的工作见方案 §11–§15。文中的 `文件:行号` 在未另行注明时取自各仓库对应基线（`qemu` 基线起点 `dd6f360`、当前本地落地 `8e11c0b`；`BBK-i518` 为 `f90cdda`）。
 
 ## 0. 总览
 
 | 仓库 | 当前状态 | 方案中的目标版本¹ | 工作项 | 阻塞桌面壳 P1 的最小集合 |
 | --- | --- | --- | --- | --- |
-| emulator | `0.2.0`，无 tag，无 CI | `0.3.0` | E1–E10（方案 §10.2） | E1、E2、E7 |
+| emulator | E1–E10 已在本地 `main` 完成实现与验证（`8e11c0b`，领先 `origin/main` 16 个提交；`pyproject.toml` 仍为 `0.2.0`，待维护者升版、推送并打 tag 触发发布 CI） | `0.3.0` | E1–E10（✅ E1–E6、E8–E10 已本地验证；🔧 E7 已本机完成 Linux `x86_64` 打包冒烟，待五平台 CI 实跑） | E1、E2（✅ 本地完成）、E7（🔧 待发版） |
 | blender | 已发布 `v1.0.0`（无 CI，手工上传 Release）；B1–B6 完成并已升级 `2048²` 双尺度 AO、`1024²` 声学网与 Three.js 锐度/AO 校准（`f90cdda`） | `1.0.0` | B1–B6（本文 §3.2 展开） | B1–B5（本地已验证） |
 
 ¹ 来自方案 §4.6 的 `upstreams.toml`（已同步为 `1.0.0`）。blender 仓库首个版本号已确认为 `1.0.0`（§7 Q5）。
@@ -17,20 +17,19 @@
 2. **先契约后实现**。协议规范、金标样本、manifest 格式随各自仓库的 PR 一起提交，桌面壳只依赖已发布的版本。
 3. **改动落在上游已声明的职责内**。emulator 本来就是模拟器，blender 本来就只维护手机外观；书桌场景不进 blender 仓库（方案 §7.4）。
 
-## 1. 基线（2026-12-04 实测）
+## 1. 基线（2026-12-07 实测）
 
 ### 1.1 emulator
 
 | 项 | 实测 |
 | --- | --- |
 | 远程 | `https://github.com/rainafter-labs/BBK-Cappuccino-Emulator.git` |
-| 分支 / HEAD | `main` / `dd6f360`（工作区干净） |
-| 版本 | `pyproject.toml`：`mtk6235-emu 0.2.0`，`requires-python >=3.13` |
-| tag / CI | 都没有（无 `.github/`） |
-| 测试 | `tests/` 下 10 个 `test_*.py` 加 `conftest.py`，没有 `fixtures/` 目录。AGENTS.md 记载全量 73 项约 2 分钟，且需要本地固件 |
-| 不入库 | `emulator.toml`、`/data/`、`dist/`（`.gitignore`） |
-| 最近相关提交 | `b29aa4a` 新增基于 TDMA 时钟的媒体播放进度追踪；`33e8b3b` 优化 ILM 跳板调度并接入主循环时钟同步 |
-| 尚不存在 | `src/mtk6235/server/`、`docs/protocol/`、`tests/fixtures/protocol/`、`packaging/`、`hle/audio/sinks.py`、`hle/camera/external.py` |
+| 分支 / HEAD | `main` / `8e11c0b`（工作区干净；本地领先 `origin/main` `dd6f360` 16 个提交，尚未 push / tag） |
+| 版本 | `pyproject.toml`：`mtk6235-emu 0.2.0`（待发版时升 `0.3.0`），`requires-python >=3.13`，新增 `[project.optional-dependencies]`（`pyav` / `packaging`） |
+| tag / CI | 本地未打 tag；已新增 `.github/workflows/release.yml`（无固件纯单测门禁 + 5 平台构建 + Release 发布） |
+| 测试 | `tests/` 下共 19 个 `test_*.py` 与 `tests/fixtures/protocol/v1/`（20 个 `.bin` + `manifest.json` + `generate_fixtures.py`）。2026-12-07 实测：无固件门禁 **57 passed**（`4.55 s`），全量 **115 passed**（`136.39 s`，含既有 73 项与新增真实固件集成） |
+| 不入库 | `emulator.toml`、`/data/`、`dist/`、`build/`（`.gitignore`） |
+| 本地落地模块 | `src/mtk6235/core/runner.py`、`src/mtk6235/server/`（`__init__.py`、`__main__.py`、`_msgpack.py`、`protocol.py`、`transport.py`、`bridges.py`、`tools.py`）、`src/mtk6235/hle/audio/sinks.py`、`src/mtk6235/hle/camera/external.py`、`docs/protocol/README.md`、`docs/research/peripherals_and_savestate.md`、`packaging/` |
 
 ### 1.2 blender
 
@@ -63,27 +62,27 @@
 
 提交与门禁：
 
-- 提交标题格式 `type(scope): emoji 中文描述`。现有 scope 白名单**没有** `server`、`packaging`、`ci`：新包建议先在 AGENTS.md 增补 `server`（用 `docs` scope 单独提交），打包与 CI 暂用 `chore(dev-workflow)`。登记在 §7。
-- 纯单元门禁：`uv run pytest tests/test_config.py tests/test_firmware_loader.py tests/test_cross_platform.py tests/test_storage.py -v`；全量 73 项约 2 分钟且需要本地固件。协议编解码与 runner 命令队列的测试**应写成不依赖固件的纯单元测试**。
+- 提交标题格式 `type(scope): emoji 中文描述`。已在 `AGENTS.md`（提交 `8f1aaa1`）增补 `server` scope 与模块路由表；打包与 CI 继续沿用 `chore(dev-workflow)`（Q1 已闭环）。
+- 无固件纯单元门禁：`MTK6235_FIRMWARE_DIR=/nonexistent uv run --frozen pytest tests/test_config.py tests/test_firmware_loader.py tests/test_cross_platform.py tests/test_storage.py tests/test_runner.py tests/test_protocol.py tests/test_audio_sinks.py tests/test_audio_pyav.py tests/test_camera_external.py tests/test_power_and_device_state.py tests/test_server_tools.py tests/test_packaging.py -k "not test_build_nand_fat_image_and_virtual_disk and not real_firmware" -v`（2026-12-07 实测 **57 passed** in `4.55 s`）；全量含真实固件共 **115 passed** in `136.39 s`。
 - 交付前执行 `git diff --check`，报告区分已验证项、未执行项及原因、剩余风险。
 
 
 ### 2.2 工作项
 
-编号、优先级沿用方案 §10.2。「落点」列的 `文件:行号` 取自 `dd6f360`，是改动的起点，不是改动范围的上限。
+编号、优先级沿用方案 §10.2。下表汇总基于 `8e11c0b` 的实际落点、状态与实测验证。
 
-| # | 工作项 | 优先级 | 落点（现状） | 依赖 | 验收标准 |
+| # | 工作项 | 优先级 | 落点与状态（2026-12-07） | 依赖 | 验收标准与实测结果 |
 | --- | --- | --- | --- | --- | --- |
-| E1 | 拆出 `MachineRunner` | P0 | `ui/sdl_window.py:110` `run_sdl_loop`：墙钟锚点 `wall_anchor` / `tick_anchor`，积压上限 `target_ticks - machine.tdma_ticks > 22` 后重置锚点，`had_key_event` 时不等待，每帧预留 14 ms，`machine._rtos_started` 之前不限速。键盘事件处理在 `process_sdl_event(ev, machine.keypad, pressed_keys)` | 无 | SDL 窗口改为调用 runner，行为与拆分前一致；runner 不 import pygame；节拍与积压逻辑有不依赖固件的单元测试 |
-| E2 | `server` 包、协议 v1、fixtures | P0 | 新增（§2.3）。帧输入用 `MT6235Machine(on_frame=...)`（`core/machine.py:91`），回调收到 `bytes(self.framebuffer)`（`mmio/lcd.py:347`）；按键用 `KeypadDevice.press/release/release_all`（`mmio/keypad.py:81/88/95`） | E1 | `hello` 协商成功；`boot` 后能收到 `ready` 与持续的 `frame`；`key` 往返；命令只在切片之间执行；协议规范、实现、fixtures 同一 PR |
-| E3 | `AudioSink` 抽象 + `ProtocolSink` | P1 | `hle/audio/backend.py:15` `HostAudioBackend`：`play_pcm`(55)、`play_media_bytes_async`(68)、`pause_channel`(110)、`unpause_channel`(119)、`stop_channel`(128) | E2 | `PygameSink` 仍是默认，CLI 无变化；`ProtocolSink` 不依赖 `pygame.mixer`；八个通道的指令流与方案 §8.2 一致 |
-| E4 | `ExternalFrameSource` + `camera_request` | P1 | `hle/camera/capture.py:209` `HostCameraSource`，内部 `_latest_rgb`（`:230`，在 `:432` 赋值） | E2 | 固件打开 / 关闭相机时发出 `camera_request`；收到 `camera_frame` 后固件能取到画面；ffmpeg 采集保留为后备 |
-| E5 | `power_env` setter | P2 | `mmio/system.py:69` `AuxAdcDevice`：ch5 `0x0024 = 0x02DA`（VBAT 约 4.0 V），ch6 `0x0028 = 0x0000`（VCHARGER 未接） | E2 | 运行中改电量与充电器，固件显示随之变化；充电检测中断是否需要另行处理，先做研究 |
-| E6 | `tools` 子命令 | P2 | `storage/fat16.py`、`storage/mkdisk.py`、`storage/images.py`、`storage/disks.py` | 无 | `sd create / export / import` 可脱离固件运行；桌面壳不重复实现 FAT |
-| E7 | 打包 spec 与三平台 release CI | P0 | 仓库没有 `.github/`、`packaging/`；`.gitignore` 已含 `dist/` | E2 | 按方案 §4.4 产出 `mtk6235-sidecar-<ver>-<triple>.tar.zst`、`SHA256SUMS`、`sidecar.json`；`--protocol stdio` 可启动；各平台冷启动冒烟通过 |
-| E8 | 用 PyAV 替代外部 ffmpeg 解码 | P2 | `hle/audio/decoders.py`；探测走 `platform.py` | E7 | 制品内不依赖系统 ffmpeg；可选依赖组不影响默认安装 |
-| E9 | `device_state` 事件 | P2 | 现状没有背光、键盘灯、振动的观测点，需先找到对应的 PWM / GPIO 写入 | E2 | 背光亮度变化能在协议里观测到 |
-| E10 | 研究：SD 热插拔、耳机检测、存档 | P3 | — | E5、E6 | 结论写进文档，不要求实现 |
+| E1 | 拆出 `MachineRunner` | P0 ✅ | `src/mtk6235/core/runner.py`（`server/__init__.py` 重导出）；`ui/sdl_window.py` 委托 `MachineRunner` 执行墙钟锚点、22-tick 积压重置、`had_key_event`、14 ms 预算与切片边界命令队列 | 无 | SDL 窗口行为不变；runner 不 import pygame；`tests/test_runner.py` 6 项单测通过 |
+| E2 | `server` 包、协议 v1、fixtures | P0 ✅ | `docs/protocol/README.md`、`src/mtk6235/server/{_msgpack,protocol,transport,bridges,__main__}.py`、`tests/fixtures/protocol/v1/`（20 个 `.bin` + `manifest.json`） | E1 | `hello` 协商、`not_booted` 拒绝、240×320 RGB24 / 16 MiB 边界往返、IO 取消安全与真实固件 stdio 子进程全链路（`test_sidecar_integration.py`）均通过 |
+| E3 | `AudioSink` 抽象 + `ProtocolSink` | P1 ✅ | `hle/audio/sinks.py`（`PygameSink` / `ProtocolSink` / `NullAudioSink`）、`backend.py`、`controller.py`（新增 `set_channel_volume`/`set_route`，保留 TDMA 进度跟踪） | E2 | `PygameSink` 保持默认且延迟导入 pygame；`ProtocolSink` 零 pygame 依赖，8 通道、`audio_has` 快速分发、SHA-256 去重与音量/路由在 `test_audio_sinks.py` 通过 |
+| E4 | `ExternalFrameSource` + `camera_request` | P1 ✅ | `hle/camera/external.py`、`imaging.py`、`capture.py`、`controller.py`、`bridges.py` | E2 | 相机开关与分辨率变更发出 `camera_request`；收到 `camera_frame` 后转 RGB565 写入帧存；`test_camera_external.py` 3 项通过 |
+| E5 | `power_env` setter | P2 ✅ | `mmio/system.py`（`AuxAdcDevice` setter + 新增 `PmuDevice @ 0x83010000` bit 11 `CHRDET`）与 `machine.py:set_power_env`（同步 `0xF14755D4/5` 并投递 `MOD_BMT` ILM `0x1EBB`） | E2 | 真实固件测试验证充电插拔可触发 `MOD_BMT` 并清零防抖位，且切换 `headset`/`speaker` 路由（`test_power_and_device_state.py` 5 项全绿） |
+| E6 | `tools` 子命令 | P2 ✅ | `storage/fat16.py`（`Fat16Geometry`、`detect_fat16_geometry`、`choose_fat16_spc`、`list_fat16_entries`、`export_fat16_tree` 含路径穿越校验）与 `server/tools.py` | 无 | 脱离固件运行 `sd create/export/import`（含中文 LFN 与原地更新）及 `firmware probe`；`test_server_tools.py` 5 项全绿 |
+| E7 | 打包 spec 与五平台 release CI | P0 🔧 | `packaging/{sidecar_entry.py,sidecar.spec,build_sidecar.py}`、`.github/workflows/release.yml` | E2 | 本机 Linux `x86_64` 已实跑 PyInstaller 打包、黑名单审计与 stdio 冷启动冒烟（29.17 MB `.tar.zst`）；五平台远端 Actions CI 待推 tag `v*` 实跑 |
+| E8 | PyAV 可选音频解码与合规探测 | P2 ✅ | `pyproject.toml` `[project.optional-dependencies].pyav`、`hle/audio/decoders.py`（`_decode_pyav_to_wav` 回退 ffmpeg + fail-closed `probe_pyav_license()`） | E7 | 单测通过；实测官方 PyPI `av==19.0.2` 的 `av._core.library_meta` 显示 7 个 FFmpeg 库均启用 `--enable-version3`（`LGPL version 3 or later`），确与 `GPL-2.0-only` 不兼容，已从默认 `sidecar.spec` 排除 |
+| E9 | `device_state` 事件 | P2 ✅ | `machine.py` 对 `custom_cfg_gpio_set_level @ 0x001cd518` 挂载透传钩子观测 `dev_type=0/5/6`（背光/键盘灯/振动）并去重推送 | E2 | 单测与真实固件 stdio 子进程均实测观测到 `backlight > 0` 的 `DEVICE_STATE` 事件 |
+| E10 | 研究：SD 热插拔、耳机检测、存档 | P3 ✅ | `docs/research/peripherals_and_savestate.md` | E5、E6 | 已完成固件符号与反汇编核查并形成设计文档 |
 
 ### 2.2.1 E1 要点：哪些要进 runner，哪些留在 SDL
 
@@ -109,68 +108,63 @@
 播放进度仍以 TDMA 时钟为准：`hle/audio/controller.py:87` `get_media_progress_ms`、`:96` `set_media_progress_ms`，对应固件钩子 `media_aud_get_progress_time`（`:454` 附近注册）。方案 §8.2 把这套逻辑写成「不变」，ProtocolSink 不得绕开它。
 
 
-### 2.3 新增文件与目录
-
-清单取自方案 §10.1。当前这些路径全部不存在。
+### 2.3 已落地新增文件与目录
 
 | 路径 | 作用 | 对应工作项 |
 | --- | --- | --- |
-| `src/mtk6235/server/__main__.py` | `python -m mtk6235.server` 与 `mtk6235-sidecar` 入口 | E2 |
-| `src/mtk6235/server/transport.py` | `StdioTransport`：复制 fd、长度前缀帧、读线程 | E2 |
-| `src/mtk6235/server/protocol.py` | v1 消息定义（实现层的真源） | E2 |
-| `src/mtk6235/server/runner.py` | `MachineRunner`：从 `run_sdl_loop` 拆出的节拍逻辑 | E1 |
-| `src/mtk6235/server/bridges.py` | 帧、相机、存储、状态事件 | E2、E4 |
-| `src/mtk6235/server/tools.py` | `sd create / export / import`、`firmware probe` | E6 |
-| `src/mtk6235/hle/audio/sinks.py` | `AudioSink` 协议：`PygameSink`（默认）/ `ProtocolSink` | E3 |
-| `src/mtk6235/hle/camera/external.py` | `ExternalFrameSource` | E4 |
-| `docs/protocol/README.md` | 协议规范（契约一的真源） | E2 |
-| `tests/fixtures/protocol/*.bin` | 金标消息样本 | E2 |
-| `packaging/sidecar.spec` | PyInstaller onedir | E7 |
-| `.github/workflows/release.yml` | 三平台构建与发布 | E7 |
+| `src/mtk6235/core/runner.py` | `MachineRunner`：从 `run_sdl_loop` 拆出的节拍逻辑（`server/__init__.py` 重导出） | E1 |
+| `src/mtk6235/server/__init__.py` | 包导出（`MachineRunner`、`SidecarSession`、`StdioTransport`、`ProtocolError`） | E1、E2 |
+| `src/mtk6235/server/__main__.py` | `python -m mtk6235.server` 与 `mtk6235-sidecar` 入口 | E2、E6 |
+| `src/mtk6235/server/_msgpack.py` | 零依赖纯 Python 严格 MessagePack 编解码器（`GPL-2.0-only` 合规） | E2 |
+| `src/mtk6235/server/protocol.py` | v1 消息定义与严格边界检查（实现层的真源） | E2 |
+| `src/mtk6235/server/transport.py` | `StdioTransport`：复制 fd、长度前缀帧、读线程与快速回调分发 | E2、E3 |
+| `src/mtk6235/server/bridges.py` | `SidecarSession` 状态机：帧、音频、相机、存储、电源、状态事件 | E2、E4、E5、E9 |
+| `src/mtk6235/server/tools.py` | `sd create / export / import`、`firmware probe` 离线命令 | E6 |
+| `src/mtk6235/hle/audio/sinks.py` | `AudioSink` 协议：`PygameSink`（默认）/ `ProtocolSink` / `NullAudioSink` | E3 |
+| `src/mtk6235/hle/camera/external.py` | `ExternalFrameSource`（`imaging.py` 复用合成图生成并延迟导入 pygame） | E4 |
+| `docs/protocol/README.md` | 协议规范 v1（契约一的真源） | E2 |
+| `docs/research/peripherals_and_savestate.md` | SD 热插拔、耳机检测与存档机制研究报告 | E10 |
+| `tests/fixtures/protocol/v1/` | 20 个合成金标 `.bin` 样本 + `manifest.json` + `generate_fixtures.py` | E2 |
+| `packaging/sidecar_entry.py`、`packaging/sidecar.spec`、`packaging/build_sidecar.py` | PyInstaller onedir 打包入口、排除配置、审计/冒烟与 `.tar.zst` 生成 | E7 |
+| `.github/workflows/release.yml` | 无固件纯单测门禁 + 五平台构建矩阵（`fail-fast: false`）与 Release 发布 | E7 |
 
-注意：
+注：
 
-- emulator 仓库的 `docs/` 下目前只有 `assets/`（README 配图），没有 `docs/protocol/`。
-- `MachineRunner` 放在 `server/` 下，但 `ui/sdl_window.py` 也要依赖它。包依赖方向是 `ui → server.runner`，因此 `runner.py` 不能 import 同包里依赖 pygame 的模块。如果评审时觉得不合适，可以改放 `core/runner.py`，对协议没有影响。登记在 §7。
-- stdout 重定向：sidecar 启动时用 `os.dup(1)` 保留协议通道，再 `os.dup2(2, 1)`，使任何 `print` 都转到 stderr（方案 §5.3）。`platform.py` 里对子进程和控制台的处理不应往 stdout 写内容，需要在 E2 中过一遍。
+- 原 Q2 已确定将 `MachineRunner` 置于 `src/mtk6235/core/runner.py` 并在 `server/__init__.py` 重导出，彻底避免 `ui → server` 反向依赖。
+- 为防止 `pygame-ce` 在 `import` 时向 stdout 打印版本横幅污染协议帧，`mtk6235/__init__.py`、`core/__init__.py` 已改为 PEP 562 延迟导入，`PygameSink` 与 `camera/imaging.py` 改为延迟 `import pygame`，并在 `server/__main__.py` 与 `packaging/sidecar_entry.py` 顶部设置 `PYGAME_HIDE_SUPPORT_PROMPT=1` 及调用 `StdioTransport.claim_stdio()`。
 
 ### 2.4 测试与门禁
 
-分层沿用 AGENTS.md：
+分层与 2026-12-07 实测结果：
 
-| 层 | 内容 | 是否需要固件 |
-| --- | --- | --- |
-| 纯单元 | 协议编解码往返（fixtures）、帧格式、`hello` 版本协商、命令队列「只在切片之间执行」、`MachineRunner` 的锚点与积压逻辑（用假的 machine） | 否 |
-| 纯单元 | `AudioSink` 的指令序列（假的后端）、哈希去重、`audio_has` 查询 | 否 |
-| 纯单元 | `sd create / export / import` 的往返 | 否 |
-| 集成 | 子进程方式启动 sidecar，走 stdio 完成 `hello → boot → frame → key → shutdown` | 是 |
-| 回归 | `uv run pytest -v` 全量 73 项不得变红；`run_sdl_loop` 改为调用 runner 后，行为不变 | 是 |
+| 层 | 内容 | 是否需要固件 | 2026-12-07 实测结果 |
+| --- | --- | --- | --- |
+| 无固件纯单测门禁 | runner、`server/protocol`（20 个 v1 金标样本与 240×320 RGB24 / 16 MiB 音频边界往返、超限拒绝、`not_booted`、`shutdown`/EOF IO 取消安全）、`AudioSink` 8 通道与去重、`PyAV` 解码与许可探测、`ExternalFrameSource`、`sd create/export/import` 与 `firmware probe`、`sidecar.json`/审计/`tar.zst` | 否 | ✅ `MTK6235_FIRMWARE_DIR=/nonexistent` 下 **57 passed**（`4.55 s`） |
+| 集成测试 | 子进程 `python -m mtk6235.server --protocol stdio` 真实固件跑通 `hello → boot → ready → milestone → frame(240×320 RGB24) → device_state(backlight>0) → key → screenshot(png) → shutdown_ack`；真实固件下 `power_env` 触发 `MOD_BMT` ILM | 是 | ✅ `test_sidecar_integration.py` + `test_power_and_device_state.py` 全部通过 |
+| 全量回归 | `uv run --frozen pytest -v`（原 73 项 + 新增 42 项） | 是 | ✅ **115 passed in 136.39 s** |
 
-测试设计要求（来自维护者的既有测试规则）：
+### 2.5 实际本地提交记录（`emulator` `main`，领先 `origin/main` `dd6f360` 共 16 个提交）
 
-1. **协议往返要用最大边界状态**：帧用满 240×320 RGB24（230 400 字节），音频用允许的最大块，长度字段取上限；编码后再解码并逐字节比较。不能只喂小样本，也不能只测 decode。超过上限必须**显式拒绝**，不得静默截断。
-2. **冷启动瞬态**：`boot` 完成前收到 `key` / `run_control` 的行为要有测试（排队、拒绝或忽略，三选一并写进规范）。
-3. **取消安全**：`shutdown` 与 stdin EOF 发生在 IO 进行中（比如正在写帧、正在 `audio_load`）时，要验证 `machine.close()` 被调用且虚拟磁盘已刷盘。用真实的 runner 装配，不用单线程假执行器抹平时间窗。
-4. **协议版本漂移**：fixtures 带版本号；桌面壳 CI 拉取同版本样本跑往返（方案 §4.3）。
-5. **跨模块影响**：改了 `run_sdl_loop` 就跑全量；改了 `pyproject.toml` 的版本号，要确认没有测试或文档引用旧版本。
+| 序 | 提交 SHA | 提交信息 | 对应项 |
+| --- | --- | --- | --- |
+| 1 | `8f1aaa1` | `docs(docs): 📝 在 AGENTS.md 中增补 server 模块路由与提交 scope 白名单` | Q1 |
+| 2 | `9e5fd5f` | `refactor(core): ♻️ 拆出 MachineRunner 复用 SDL 主循环节拍与切片边界调度` | E1 |
+| 3 | `4805755` | `test(test): ✅ 补充 MachineRunner 节拍锚点、积压上限与命令队列单元测试` | E1 |
+| 4 | `1e60249` | `docs(docs): 📝 新增 sidecar 二进制协议 v1 规范` | E2 契约 |
+| 5 | `f5f6637` | `feat(server): ✨ 新增内置 MessagePack 编解码、协议 v1 与 stdio 传输层` | E2 |
+| 6 | `9aad3a5` | `feat(server): ✨ 接入 sidecar 桥接、生命周期控制与入口命令` | E2 |
+| 7 | `dfe1761` | `feat(server): ✨ 为 StdioTransport 补充读线程快速分发回调` | E2/E3 |
+| 8 | `31e6252` | `test(test): ✅ 新增协议 v1 金标样本、边界往返与 sidecar 集成测试` | E2 |
+| 9 | `dc62006` | `feat(audio): ✨ 新增 AudioSink 抽象、ProtocolSink 与运行中音量控制` | E3 |
+| 10 | `d367cbd` | `feat(camera): ✨ 新增 ExternalFrameSource 与 camera_request 协议事件` | E4 |
+| 11 | `848cf01` | `feat(mmio): ✨ 新增电源环境 setter 与 PMU 充电检测寄存器模拟` | E5 |
+| 12 | `e7bfe63` | `feat(hle): ✨ 完善并验证背光、键盘灯与振动设备状态观测事件` | E9 |
+| 13 | `1a65523` | `feat(storage): ✨ 新增 SD 镜像管理与固件探测 tools 子命令` | E6 |
+| 14 | `546cc47` | `feat(audio): ✨ 新增 PyAV 可选音频解码后端与 GPL-2.0-only 合规探测` | E8 |
+| 15 | `fb3119c` | `chore(dev-workflow): 🔨 新增 sidecar PyInstaller 打包配置与五平台发布工作流` | E7 |
+| 16 | `8e11c0b` | `docs(docs): 📝 新增 SD 热插拔、耳机检测与存档机制固件逆向研究报告` | E10 |
 
-### 2.5 提交范围
-
-一件事一个提交。以下是建议的切分，顺序即依赖顺序：
-
-| 序 | 提交（草案） | 说明 |
-| --- | --- | --- |
-| 1 | `refactor(ui): ♻️ 拆出 MachineRunner 复用 SDL 主循环节拍逻辑` | E1，只搬代码不改行为 |
-| 2 | `test(test): ✅ 补充 MachineRunner 节拍与积压上限单元测试` | E1 |
-| 3 | `docs(docs): 📝 新增 sidecar 协议 v1 规范` | E2，规范先于实现 |
-| 4 | `test(test): ✅ 新增协议金标样本与往返测试` | E2，边界状态往返 |
-| 5 | `feat(cli): ✨ 新增 stdio sidecar 入口与协议传输层` | E2 |
-| 6 | `feat(hle): ✨ 接入帧回调与按键命令到 sidecar` | E2 |
-| 7 | `chore(dev-workflow): 🔨 新增 sidecar 打包 spec 与发布工作流` | E7 |
-| 8 | `feat(audio): ✨ 新增 AudioSink 抽象与 ProtocolSink` | E3 |
-| 9 | `feat(camera): ✨ 新增 ExternalFrameSource 与 camera_request 事件` | E4 |
-
-`feat(cli)` 里的 `server` 暂用 `cli` scope，待 AGENTS.md 增补 `server` 后再改。`pyproject.toml` 版本号升到 `0.3.0` 单独一个 `chore(deps)` 提交，放在发布前最后。
+注：`pyproject.toml` 版本号仍保留 `0.2.0`，待维护者发版时再单独提交 `chore(deps)` 升至 `0.3.0`、推送并打 tag `v0.3.0`。
 
 ## 3. blender 仓库（`../model/BBK-i518`）
 
@@ -268,11 +262,11 @@
 
 | # | 检查项 | 责任方 | 现状 | 证据 |
 | --- | --- | --- | --- | --- |
-| C1.1 | `docs/protocol/README.md`：版本号、消息表、背压规则、`boot` 前收到命令的处理方式 | emulator | ✗ | 文件存在且与实现同一 PR |
-| C1.2 | `protocol.py` 常量 `protocol_version = "1.0"`，MAJOR.MINOR 语义写入规范 | emulator | ✗ | 规范与代码一致 |
-| C1.3 | `hello` 交换双方版本范围；不匹配时 sidecar 返回明确错误并退出 | emulator | ✗ | 单元测试覆盖匹配、MINOR 差异、MAJOR 不兼容 |
-| C1.4 | `tests/fixtures/protocol/*.bin` 金标样本，只含合成画面与合成音频，不含固件内容 | emulator | ✗ | 样本进 git，附生成脚本 |
-| C1.5 | 往返测试用最大边界状态（满帧 230 400 字节、音频块上限、长度字段上限），超限显式拒绝 | emulator | ✗ | 见 §2.4 第 1 条 |
+| C1.1 | `docs/protocol/README.md`：版本号、消息表、背压规则、`boot` 前收到命令的处理方式 | emulator | ✅ 已落地（`1e60249`） | 规范、`_msgpack.py`、`protocol.py` 与 `bridges.py`（`not_booted` 拒绝）严格一致 |
+| C1.2 | `protocol.py` 常量 `protocol_version = "1.0"`，MAJOR.MINOR 语义写入规范 | emulator | ✅ 已落地（`f5f6637`） | `PROTOCOL_VERSION = "1.0"` 与规范及测试一致 |
+| C1.3 | `hello` 交换双方版本范围；不匹配时 sidecar 返回明确错误并退出 | emulator | ✅ 已落地并验证 | `test_protocol.py::test_hello_version_negotiation_and_rejection` 与 `test_session_incompatible_hello_and_cold_start_not_booted` 通过 |
+| C1.4 | `tests/fixtures/protocol/v1/*.bin` 金标样本，只含合成画面与合成音频，不含固件内容 | emulator | ✅ 已落地（`31e6252`） | 20 个 `.bin` + `manifest.json` + `generate_fixtures.py` 入库，逐字节往返通过 |
+| C1.5 | 往返测试用最大边界状态（满帧 230 400 字节、16 MiB 音频块上限、长度上限），超限显式拒绝 | emulator | ✅ 已落地并验证 | `test_protocol.py` 边界与取消安全全部通过 |
 | C1.6 | 桌面壳 `packages/protocol` 拉取同版本 fixtures，Rust 与 TS 两端都往返解析 | desktop | 仓库尚未建立 | 桌面壳 CI |
 | C1.7 | `upstreams.toml` 声明 `protocol = "^1.0"`，启动时校验 | desktop | 仓库尚未建立 | 启动日志 |
 
@@ -280,13 +274,13 @@
 
 | # | 检查项 | 现状 | 证据 |
 | --- | --- | --- | --- |
-| C2.1 | 资产名 `mtk6235-sidecar-<ver>-<target-triple>.tar.zst`，onedir 结构 | ✗ | GitHub Release 附件 |
-| C2.2 | 五个目标：`x86_64-unknown-linux-gnu`、`aarch64-unknown-linux-gnu`、`x86_64-apple-darwin`、`aarch64-apple-darwin`、`x86_64-pc-windows-msvc` | ✗ | release 工作流矩阵；P0 至少先通过三个桌面主平台 |
-| C2.3 | 每个发布附 `SHA256SUMS` | ✗ | 桌面壳按它填 `upstreams.toml` |
-| C2.4 | `sidecar.json`：`version`、`protocol`、`unicorn_archs`、`python`、`built_at`、`git_sha` | ✗ | 解包后可读 |
-| C2.5 | 入口 `mtk6235-sidecar[.exe] --protocol stdio`；工具子命令 `sd create|export|import`、`firmware probe` | ✗ | 冒烟测试：执行 `hello` 并收到应答 |
-| C2.6 | 上游**不签名**；桌面壳统一签名并公证，macOS 上 sidecar 内每个 dylib 都要签 | 由 desktop 负责 | 方案 §13 |
-| C2.7 | 制品不含固件、不含 `emulator.toml`、不含 `data/` 下的内容 | ✗ | 打包后解包检查文件清单 |
+| C2.1 | 资产名 `mtk6235-sidecar-<ver>-<target-triple>.tar.zst`，onedir 结构 | 🔧 脚本/配置已落地；Linux `x86_64` 已本机实测产出 | `packaging/build_sidecar.py` 本机打包实测产出 `29,172,826 B`（`SHA256: 1dc9053b7881cfa723d2431826c5ef5c800205ff7bb22706544911f677f226b8`）；待打 tag `v*` 生成正式 Release 附件 |
+| C2.2 | 五个目标：`x86_64-unknown-linux-gnu`、`aarch64-unknown-linux-gnu`、`x86_64-apple-darwin`、`aarch64-apple-darwin`、`x86_64-pc-windows-msvc` | 🔧 已写入 CI 矩阵（`fb3119c`） | `.github/workflows/release.yml` 五平台矩阵（`fail-fast: false`）；`test_packaging.py` 校验通过，待远端 Actions 实跑 |
+| C2.3 | 每个发布附 `SHA256SUMS` | 🔧 已落地 | `build_sidecar.py` 生成单平台 `SHA256SUMS`，`release` job 合并生成总 `SHA256SUMS` |
+| C2.4 | `sidecar.json`：`version`、`protocol`、`target_triple`、`unicorn_archs`、`python`、`built_at`、`git_sha` | ✅ 已落地并实测 | 本机 Linux 构建产物内含且解包可读，字段齐全 |
+| C2.5 | 入口 `mtk6235-sidecar[.exe] --protocol stdio`；工具子命令 `sd create\|export\|import`、`firmware probe` | ✅ 本机已验证 | 本机打包二进制实跑 `--protocol stdio`（`HELLO_ACK` + `SHUTDOWN_ACK`）及 `sd --help` / `firmware probe --help` 通过 |
+| C2.6 | 上游**不签名**；桌面壳统一签名并公证，macOS 上 sidecar 内每个 dylib 都要签 | 由 desktop 负责 | 方案 §13；CI 发布说明明确标注 unsigned |
+| C2.7 | 制品不含固件、不含 `emulator.toml`、不含 `data/` 下的内容，且不含 `av` | ✅ 已落地并实测 | `packaging/sidecar.spec` 显式排除 `av`/`pytest`/`tests`；`audit_bundle_dir` 在打包前自动递归拦截，`test_packaging.py` + 本机真包解包验证通过 |
 
 ### 4.3 契约三：Web 资产包（blender 发布）
 
@@ -308,20 +302,20 @@
 
 | 步 | 动作 | 前置 | 产出 |
 | --- | --- | --- | --- |
-| 1 | emulator：E1 重构合入，全量 73 项测试不变红 | 无 | 窗口行为不变的 runner |
-| 2 | emulator：协议规范、fixtures、`server` 包（E2）合入 | 步 1 | 可在本地 `uv run` 启动的 sidecar |
+| 1 | emulator：E1 重构本地合入并验证（✅ 已提交至 `4805755`） | 无 | 窗口行为不变的 `MachineRunner` |
+| 2 | emulator：协议规范、fixtures、`server` 包（E2）及 E3–E6、E8–E10 本地合入并验证（✅ 已提交至 `8e11c0b`） | 步 1 | 本地 `uv run` 与单测/真机集成全绿（115/115） |
 | 3 | blender：忽略 `dist/`，`export_web.py`（B1–B5）与 B6 对照（✅ 本地已提交至 `f90cdda`） | 无，可与步 1–2 并行 | 本地可导出的 `dist/web/`、`1.0.0` 包与 B6 对照配方报告 |
 | 4 | desktop：用 `upstreams.local.toml` 联调两个上游，完成 P0 技术验证 | 步 2、3 的分支版 | 方案 §15 的 P0 验收 |
-| 5 | emulator：E7 打包与 release CI，打首个 tag | 步 2 | 制品 + `SHA256SUMS` + `sidecar.json` |
+| 5 | emulator：E7 打包配置（✅ 本地提交 `fb3119c` 并通过 Linux 冒烟），维护者升 `0.3.0`、推送并打首个 tag `v0.3.0` | 步 2 | 五平台 Release 制品 + `SHA256SUMS` + `sidecar.json` |
 | 6 | blender：推送 `f90cdda`、打首个 tag `v1.0.0` 并上传 `bbk-i518-web-1.0.0.zip` 与 `SHA256SUMS`（✅ 已发布） | 步 3 | Release 资产包 + `SHA256SUMS` |
 | 7 | desktop：填写 `upstreams.toml` 的版本与 SHA256，契约测试通过后进入 P1 | 步 5、6 | 方案 §15 的 P1 起点 |
-| 8 | emulator：E3、E4；blender：B2、B3 打磨 | 步 7 | P2 所需的音频与相机 |
+| 8 | emulator：E3–E6、E8–E10 已随本地主分支提前落地（仅剩桌面壳侧消费联调）；blender：按需微调 | 步 7 | P2/P3 外设与音频闭环 |
 
 ### 5.2 版本规划
 
 | 仓库 | 当前 | 首个发布 | 之后 | 说明 |
 | --- | --- | --- | --- | --- |
-| emulator 包 | `0.2.0` | `0.3.0`（E1、E2、E7） | E3、E4 → `0.4.0`（暂定） | 包版本与协议版本**分开**：包 `0.3.0` 对应协议 `1.0` |
+| emulator 包 | `0.2.0`（本地含 E1–E10，待升版发包） | `0.3.0`（可一次携带 E1–E10 本地全部能力与 E7 制品） | 增量修补 → `0.4.0`（暂定） | 包版本与协议版本**分开**：当前包先停在 `0.2.0`，待维护者发版时升 `0.3.0`，对应协议 `1.0` |
 | sidecar 协议 | 无 | `1.0` | 只加字段、加消息升 MINOR；不兼容升 MAJOR | P4 前冻结 v1（方案 §15） |
 | blender 资产 | `v1.0.0` | `1.0.0` | 节点改名或 manifest 不兼容变更升 MAJOR | 已确定首个版本用 `1.0.0`（Q5） |
 | manifest | 无 | `manifestVersion: 1` | 同上 | 与 `assetVersion` 分开 |
@@ -354,18 +348,22 @@
 | D8 | 本地覆盖读取 blender 的 `dist/web/`（§4.6） | blender 原 `.gitignore` 没有 `dist/` | ✅ 已将 `dist/` 加入 `.gitignore` |
 | D9 | `upstreams.toml` 示例版本为 emulator `0.3.0`、blender `1.1.0`（§4.6） | 两个仓库都没有 tag | ✅ 已定案 blender 首版为 `1.0.0` 并同步修改方案 §4.6 / §4.7 / §9.3 / §15 |
 | D10 | 仓库名统一写作 `bbk-cappuccino-emulator`（§1.2） | 远程地址为 `BBK-Cappuccino-Emulator` | GitHub 不区分大小写，`upstreams.toml` 用小写即可；Release 下载地址落地时实测一次 |
+| D11 | P1 假设通过 `PYGAME_HIDE_SUPPORT_PROMPT=1` + `os.dup2` 即可避免污染 stdout（§5.3、§10.3） | 实测 `import mtk6235` 时原顶层 `__init__.py` 会直接导入 `core/machine.py → mmio/lcd.py → pygame`，使 `pygame-ce` 打印横幅并在导入阶段占用资源 | ✅ 已落地：`mtk6235/__init__.py`、`core/__init__.py` 改为 PEP 562 延迟导入，`hle/audio/sinks.py` 与 `hle/camera/imaging.py` 延迟 `import pygame`，配合 `StdioTransport.claim_stdio()` 保持 stdio 零污染 |
+| D12 | 方案默认在 Python sidecar 选用常用 MessagePack 库（§5.3） | PyPI `msgpack` 采用 Apache-2.0 单许可，与 emulator `GPL-2.0-only` 存在许可证冲突 | ✅ 已落地：新增内置零依赖纯 Python 严格编解码器 `src/mtk6235/server/_msgpack.py`；其线格式与 Rust `rmp-serde`（MIT）及 TS `@msgpack/msgpack`（ISC）完全互通，后续 Rust 重构可直接替换 |
+| D13 | 方案假设 PyAV 内置 FFmpeg 在 GPL/LGPL 下均可直接打入 sidecar（§10.4） | 2026-12-07 实测 PyPI `av==19.0.2` wheel 的 `av._core.library_meta` 显示 7 个 FFmpeg 库均启用 `--enable-version3`（`LGPL version 3 or later`），与 `GPL-2.0-only` 不兼容 | ✅ 已落地：`av` 放入 `[project.optional-dependencies].pyav`，新增 fail-closed `probe_pyav_license()` 探测，并在 `packaging/sidecar.spec` 與 `audit_bundle_dir` 中强行排除 `av`，默认仍由系统 `ffmpeg` 优雅降级 |
+| D14 | E5 与 E9 需调研充电中断与背光/键盘灯/振动 GPIO 观测点（§10.2） | 本地固件实测反汇编证实：`pmu_is_chr_det @ 0x002b8604` 读 `0x83010814` bit 11，`bmt_set_chr_status @ 0x001bac2c` 写 `0xF14755D4/5` 并向 `MOD_BMT` 发送 ILM `0x1EBB`；`custom_cfg_gpio_set_level @ 0x001cd518` 统一分派 `dev_type=0/5/6` | ✅ 已落地：新增 `PmuDevice`、`set_power_env` 与透传观测钩子 `_install_device_state_hooks`，真机验证全部通过 |
 
 ## 7. 待决事项
 
-| # | 事项 | 由谁定 | 建议 |
+| # | 事项 | 由谁定 | 建议与状态 |
 | --- | --- | --- | --- |
-| Q1 | emulator AGENTS.md 的 scope 白名单是否增补 `server`（以及 `packaging` / `ci`） | emulator 维护者 | 增补 `server`；打包与 CI 继续用 `dev-workflow` |
-| Q2 | `MachineRunner` 放 `server/runner.py` 还是 `core/runner.py` | emulator 维护者 | `core/runner.py`，避免 `ui` 反向依赖 `server` 包 |
-| Q3 | `boot` 完成前收到 `key` / `run_control` 怎么处理：排队、拒绝还是忽略 | emulator 维护者 | 拒绝并返回错误码，语义最清楚，也便于测试 |
+| Q1 | emulator AGENTS.md 的 scope 白名单是否增补 `server`（以及 `packaging` / `ci`） | emulator 维护者 | ✅ 已定案：在 `AGENTS.md`（提交 `8f1aaa1`）增补 `server`，打包与 CI 继续沿用 `dev-workflow` |
+| Q2 | `MachineRunner` 放 `server/runner.py` 还是 `core/runner.py` | emulator 维护者 | ✅ 已定案：放在 `src/mtk6235/core/runner.py` 并在 `server/__init__.py` 重导出，避免 `ui` 反向依赖 `server` |
+| Q3 | `boot` 完成前收到 `key` / `run_control` 怎么处理：排队、拒绝还是忽略 | emulator 维护者 | ✅ 已定案：显式拒绝并返回 `error(code="not_booted", ref_seq=...)`，已写入 `docs/protocol/README.md` 与 `test_protocol.py` |
 | Q4 | blender 工作区里 `README.md`、`i518.blend` 的未提交改动是否属于首个发布版 | blender 维护者 | ✅ 已闭环：开工前基线已干净，导出只读 `.blend` |
 | Q5 | blender 首个 tag 用 `1.0.0` 还是方案示例的 `1.1.0` | blender 维护者 | ✅ 已定案：`1.0.0`，已回写方案 §4.6 / §9.3 / §15 |
 | Q6 | 听筒、SD 位置是否作为常量写进 `build_i518.py` | blender 维护者 | ✅ 已定案：`EAR_CX/CZ` 已在 `build_i518.py:52` 存在，无需改动构建脚本；SD 卡槽已确认在后盖内电池仓，v1 暂不导出 `sd`，延后至电池仓/后盖版本 |
 | Q7 | 数字键拆分走连通岛还是边界（§6 D1） | blender 维护者 | ✅ 已定案：按连通岛拆分已在 Blender 5.3.0 实测通过 |
 | Q8 | `Anchor_*` 是否带变体前缀 | blender 与 desktop 共同决定 | ✅ 已定案：`i518_{v}_Anchor_*`（5 个），且统一约定局部 `+Z` 轴为外法线方向 |
 | Q9 | manifest 新增 `sourceCommit`、`blendSha256` 是否纳入 v1 | blender 与 desktop 共同决定 | ✅ 已定案：纳入 `sourceCommit`、`blendSha256`、`coordinateSystem` 与 `textures` 清单，并已回写方案 §9.3 |
-| Q10 | sidecar 制品由 emulator CI 构建，还是由桌面壳 CI 从锁定的提交构建（方案 §17 第 2 问） | 三个仓库共同决定 | 按方案建议，由 emulator CI 构建 |
+| Q10 | sidecar 制品由 emulator CI 构建，还是由桌面壳 CI 从锁定的提交构建（方案 §17 第 2 问） | 三个仓库共同决定 | ✅ 已定案：由 emulator 仓库 `.github/workflows/release.yml` 五平台矩阵构建发布（`fail-fast: false`） |

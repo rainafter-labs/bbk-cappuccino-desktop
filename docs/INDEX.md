@@ -1,6 +1,6 @@
 # BBK Cappuccino 3D 桌面模拟器 · 文档索引
 
-> 核对日期：2026-12-04。设计依据只有一份：[architecture-plan.md](architecture-plan.md)（v2）。本索引与 [UPSTREAM_UPGRADES.md](UPSTREAM_UPGRADES.md) 都由它派生，并已对照两个上游仓库的实际源码；若与方案冲突，以方案为准，差异登记在升级清单 §6。
+> 核对日期：2026-12-07。设计依据只有一份：[architecture-plan.md](architecture-plan.md)（v2.2）。本索引与 [UPSTREAM_UPGRADES.md](UPSTREAM_UPGRADES.md) 都由它派生，并已对照两个上游仓库的实际源码与落地提交；若与方案冲突，以方案为准，差异登记在升级清单 §6。
 
 ## 1. 项目与三个仓库
 
@@ -65,17 +65,17 @@
 | D7 | 模拟器以 sidecar 子进程集成，走 stdio 二进制协议 |
 | D8 | 控制面板为 uikit 3D 面板 + DOM 表单，FLIP 交接 |
 
-## 6. 上游基线快照（2026-12-04 实测）
+## 6. 上游基线快照（2026-12-07 实测）
 
 | 项 | emulator | blender |
 | --- | --- | --- |
 | 远程 | `rainafter-labs/BBK-Cappuccino-Emulator` | `rainafter-labs/bbk-cappuccino-blender` |
-| 分支 / HEAD | `main` / `dd6f360` | `main` / `dbc224d` |
-| 版本 | `pyproject.toml` 为 `0.2.0` | 无版本号 |
-| tag | 无 | 无 |
-| 工作区 | 干净 | `README.md`、`i518.blend` 有未提交改动 |
-| 许可证 | GPL-2.0-only | 脚本 GPL-2.0-or-later；资产 CC-BY-SA-4.0 / GPL-2.0-or-later；字体 OFL-1.1 |
-| 尚不存在 | `src/mtk6235/server/`、`docs/protocol/`、协议 fixtures、`packaging/` | `scripts/export_web.py`、manifest、发布流程 |
+| 分支 / HEAD | `main` / `8e11c0b`（本地领先 `origin/main` `dd6f360` 16 个提交，尚未 push） | `main` / `f90cdda`（已与 `origin/main` 同步） |
+| 版本 | `pyproject.toml` 仍为 `0.2.0`（待发版升 `0.3.0`） | `1.0.0` |
+| tag | 本地暂未打 tag（待升版发布） | `v1.0.0`（GitHub Release 已发布） |
+| 工作区 | 干净 | 干净 |
+| 许可证 | GPL-2.0-only（内置 `_msgpack.py` 并排除 GPLv3/LGPLv3 PyAV） | 脚本 GPL-2.0-or-later；资产 CC-BY-SA-4.0 / GPL-2.0-or-later；字体 OFL-1.1 |
+| 落地情况 | E1–E10 本地实现与 115 项测试通过（含 `core/runner.py`、`server/`、`docs/protocol/`、`tests/fixtures/protocol/v1/`、`packaging/`、`.github/workflows/release.yml` 与 Linux `x86_64` 打包冒烟） | B1–B6 已全部完成，`bbk-i518-web-1.0.0.zip` 与 `SHA256SUMS` 已发布 |
 
 ## 7. 维护约定
 
