@@ -1,11 +1,16 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
+  areRenderOptionsEqual,
+  getDefaultRenderOptions,
+  hasOffscreenPostPipeline,
+  installSmoothPcfShadowPatch,
   KEY_PRESS_DEPTH_METERS,
   KEY_PRESS_TILT_RAD,
   LCD_HEIGHT,
   LCD_WIDTH,
   LcdTextureController,
+  resolveEffectiveDpr,
   resolveSemanticKeyFromHit,
   stepKeyAnimations,
   type KeyTarget,
@@ -94,5 +99,48 @@ describe('@bbk-cappuccino/scene core interaction & LCD texture', () => {
     expect(ctrl.rgbaBuffer[0]).toBe(8);
     expect(ctrl.rgbaBuffer[offset]).toBe(8);
     ctrl.dispose();
+  });
+
+  it('derives independent render options presets and clamps effective DPR', () => {
+    const low = getDefaultRenderOptions('low');
+    const high = getDefaultRenderOptions('high');
+    const ultra = getDefaultRenderOptions('ultra');
+
+    expect(low).toEqual({
+      hdrOffscreen: false,
+      msaa: false,
+      gtao: false,
+      smaa: false,
+      agxOutput: true,
+      bloom: false,
+      supersample: '1x',
+    });
+    expect(high.hdrOffscreen && high.msaa && high.gtao && high.smaa && high.bloom).toBe(true);
+    expect(ultra.supersample).toBe('1.5x');
+    expect(areRenderOptionsEqual(high, { ...high })).toBe(true);
+    expect(areRenderOptionsEqual(high, ultra)).toBe(false);
+
+    expect(hasOffscreenPostPipeline(low)).toBe(false);
+    expect(hasOffscreenPostPipeline({ ...low, bloom: true })).toBe(true);
+    expect(hasOffscreenPostPipeline({ ...low, gtao: true })).toBe(true);
+
+    expect(resolveEffectiveDpr('high', '1x', 2)).toBe(1);
+    expect(resolveEffectiveDpr('low', '1.25x', 1)).toBe(1.25);
+    expect(resolveEffectiveDpr('low', '1.5x', 1)).toBe(1.5);
+    expect(resolveEffectiveDpr('ultra', 'auto', 1)).toBe(1.5);
+    expect(resolveEffectiveDpr('ultra', 'auto', 3)).toBe(2);
+  });
+});
+
+describe('16 点 Vogel Disk PCF 软影着色器补丁', () => {
+  it('installSmoothPcfShadowPatch 应将 5 点 PCF 幂等替换为 16 点循环采样', () => {
+    installSmoothPcfShadowPatch();
+    const first = THREE.ShaderChunk.shadowmap_pars_fragment;
+    expect(first).toContain('vogelDiskSample( pcfIdx, 16, phi )');
+    expect(first).toContain('shadow = pcfSum * 0.0625;');
+    expect(first).not.toContain('vogelDiskSample( 0, 5, phi )');
+
+    installSmoothPcfShadowPatch();
+    expect(THREE.ShaderChunk.shadowmap_pars_fragment).toBe(first);
   });
 });

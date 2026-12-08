@@ -78,3 +78,35 @@ export function installZeroLodTransmissionPatch(): void {
   }
   transmissionPatched = true;
 }
+
+let smoothPcfPatched = false;
+
+const PCF_FIVE_TAP_SNIPPET =
+  '\t\t\t\tshadow = (\n' +
+  '\t\t\t\t\ttexture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( 0, 5, phi ) * radius, shadowCoord.z ) ) +\n' +
+  '\t\t\t\t\ttexture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( 1, 5, phi ) * radius, shadowCoord.z ) ) +\n' +
+  '\t\t\t\t\ttexture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( 2, 5, phi ) * radius, shadowCoord.z ) ) +\n' +
+  '\t\t\t\t\ttexture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( 3, 5, phi ) * radius, shadowCoord.z ) ) +\n' +
+  '\t\t\t\t\ttexture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( 4, 5, phi ) * radius, shadowCoord.z ) )\n' +
+  '\t\t\t\t) * 0.2;';
+
+const PCF_SIXTEEN_TAP_SNIPPET =
+  '\t\t\t\tfloat pcfSum = 0.0;\n' +
+  '\t\t\t\tfor ( int pcfIdx = 0; pcfIdx < 16; pcfIdx ++ ) {\n' +
+  '\t\t\t\t\tpcfSum += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( pcfIdx, 16, phi ) * radius, shadowCoord.z ) );\n' +
+  '\t\t\t\t}\n' +
+  '\t\t\t\tshadow = pcfSum * 0.0625;';
+
+/**
+ * 将 `THREE.ShaderChunk.shadowmap_pars_fragment` 中的 5 点 Vogel Disk PCF 阴影采样升级为 16 点循环采样，
+ * 消除 `PCFShadowMap` 在大 `radius` 下的阶梯状颗粒条纹。
+ * // Why: Three.js 0.187.0 默认仅做 5 点 Vogel 采样（* 0.2），半影边缘只有 6 级离散量化；升级为 16 点后可获得平滑柔和的自然阴影过渡。
+ */
+export function installSmoothPcfShadowPatch(): void {
+  if (smoothPcfPatched) return;
+  const chunk = THREE.ShaderChunk.shadowmap_pars_fragment;
+  if (chunk.includes(PCF_FIVE_TAP_SNIPPET)) {
+    THREE.ShaderChunk.shadowmap_pars_fragment = chunk.replace(PCF_FIVE_TAP_SNIPPET, PCF_SIXTEEN_TAP_SNIPPET);
+  }
+  smoothPcfPatched = true;
+}

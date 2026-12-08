@@ -23,7 +23,7 @@ function createFrontGlassMaterial(): THREE.MeshPhysicalMaterial {
   const mat = new THREE.MeshPhysicalMaterial({
     name: 'M_i518_FrontGlass_Fresnel',
     color: new THREE.Color(0x000000),
-    roughness: 0.015,
+    roughness: 0.025,
     metalness: 0.0,
     ior: 1.49,
     transmission: 0.0,
@@ -50,20 +50,79 @@ function createFrontGlassMaterial(): THREE.MeshPhysicalMaterial {
   return mat;
 }
 
-function createThinKeycapMaterial(name: string): THREE.MeshPhysicalMaterial {
-  return new THREE.MeshPhysicalMaterial({
+const CRYSTAL_BEVEL_COMPUTE_GLSL = /* glsl */ `
+      vec3 keyLn = normalize( vKeyLocalNormal );
+      float frontFaceMask = smoothstep( -0.1, 0.15, keyLn.z );
+      float xySlope = length( keyLn.xy );
+      // Why: append_pillowed_dome 外圈 0.5–1.0 mm 弧面斜边倾角在 10°~43°（xySlope ≈ 0.17~0.68），
+      // 用局部法线坡度代替高次 ndotv 菲涅尔，使键帽中央平坦区保持全透、外圈厚斜边清晰呈现迎光亮棱与背光暗槽折射带。
+      float bevel = smoothstep( 0.05, 0.52, xySlope ) * frontFaceMask;
+      vec2 bevelDir = xySlope > 1e-4 ? ( keyLn.xy / xySlope ) : vec2( 0.0, 1.0 );
+      float lightAlign = dot( bevelDir, normalize( vec2( -0.34, 0.94 ) ) );
+      float shadowSide = smoothstep( 0.25, -0.75, lightAlign );
+      float litSide = smoothstep( -0.10, 0.85, lightAlign );
+      float darkCavity = bevel * ( 0.26 + 0.74 * shadowSide );
+`;
+
+function patchCrystalBevelShader(material: THREE.MeshPhysicalMaterial, mode: 'thin' | 'ultra', isWhite: boolean): void {
+  const prevCompile = material.onBeforeCompile;
+  const litR = isWhite ? (mode === 'thin' ? '0.13' : '0.11') : mode === 'thin' ? '0.09' : '0.08';
+  const litG = isWhite ? (mode === 'thin' ? '0.135' : '0.115') : mode === 'thin' ? '0.092' : '0.082';
+  const litB = isWhite ? (mode === 'thin' ? '0.14' : '0.12') : mode === 'thin' ? '0.095' : '0.085';
+
+  const fragmentTail =
+    mode === 'thin'
+      ? /* glsl */ `
+      #include <opaque_fragment>
+${CRYSTAL_BEVEL_COMPUTE_GLSL}
+      float ndotv = clamp( abs( dot( normalize( normal ), normalize( vViewPosition ) ) ), 0.0, 1.0 );
+      float fresnelRim = pow( 1.0 - ndotv, 3.0 );
+      gl_FragColor.rgb += vec3( ${litR}, ${litG}, ${litB} ) * ( bevel * litSide * ( 1.0 - 0.5 * fresnelRim ) );
+      gl_FragColor.a = clamp( 0.02 + 0.34 * darkCavity + 0.18 * fresnelRim, 0.02, 0.50 );
+      `
+      : /* glsl */ `
+      #include <opaque_fragment>
+${CRYSTAL_BEVEL_COMPUTE_GLSL}
+      gl_FragColor.rgb *= mix( 1.0, 0.64, darkCavity );
+      gl_FragColor.rgb += vec3( ${litR}, ${litG}, ${litB} ) * ( bevel * litSide );
+      `;
+
+  material.onBeforeCompile = (shader, renderer) => {
+    prevCompile?.call(material, shader, renderer);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vKeyLocalNormal;')
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvKeyLocalNormal = objectNormal;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vKeyLocalNormal;')
+      .replace('#include <opaque_fragment>', fragmentTail);
+  };
+  const versionTag = mode === 'thin' ? 'v4' : 'v2';
+  material.customProgramCacheKey = () => `bbk_crystal_keycap_${mode}_bevel_${isWhite ? 'w' : 'b'}_${versionTag}`;
+  material.needsUpdate = true;
+}
+
+function createThinKeycapMaterial(name: string, isWhite: boolean): THREE.MeshPhysicalMaterial {
+  // Why: 使用单峰受控高光与 CustomBlending(One, OneMinusSrcAlpha) 菲涅尔透明水晶键帽，
+  // 叠加 3D 枕形斜边折射暗槽与迎光亮棱，兼顾中央字符全透与真机厚亚克力立体边缘。
+  const mat = new THREE.MeshPhysicalMaterial({
     name,
-    color: new THREE.Color(0xf8fbff),
-    roughness: 0.035,
+    color: new THREE.Color(0x000000),
+    roughness: 0.025,
     metalness: 0.0,
     ior: 1.49,
     transmission: 0.0,
-    clearcoat: 0.0,
+    clearcoat: 0.35,
+    clearcoatRoughness: 0.045,
+    envMapIntensity: 1.15,
     transparent: true,
-    opacity: 0.18,
     depthWrite: false,
     side: THREE.FrontSide,
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.OneMinusSrcAlphaFactor,
   });
+  patchCrystalBevelShader(mat, 'thin', isWhite);
+  return mat;
 }
 
 function setTextureAnisotropy(mat: THREE.Material, anisotropy: number): void {
@@ -149,11 +208,19 @@ export function calibrateI518Materials(
     }
 
     if (matName.includes('CrystalKeycap') || objName.includes('CrystalCap')) {
+      const isWhite = objName.includes('_White_') || matName.includes('White');
       const ultraMat = (obj.userData.bbkUltraMaterial as THREE.Material | undefined) ?? mat;
+      if (ultraMat instanceof THREE.MeshPhysicalMaterial && !ultraMat.userData.bbkCrystalCalibrated) {
+        ultraMat.clearcoat = 0.35;
+        ultraMat.clearcoatRoughness = 0.045;
+        ultraMat.envMapIntensity = 1.15;
+        patchCrystalBevelShader(ultraMat, 'ultra', isWhite);
+        ultraMat.userData.bbkCrystalCalibrated = true;
+      }
       obj.userData.bbkUltraMaterial = ultraMat;
       const thinMat =
         (obj.userData.bbkThinMaterial as THREE.Material | undefined) ??
-        createThinKeycapMaterial(`${ultraMat.name || 'CrystalKeycap'}_Thin`);
+        createThinKeycapMaterial(`${ultraMat.name || 'CrystalKeycap'}_Thin`, isWhite);
       obj.userData.bbkThinMaterial = thinMat;
       setTextureAnisotropy(ultraMat, maxAniso);
       obj.castShadow = false;
@@ -199,6 +266,21 @@ export function calibrateI518Materials(
         obj.material = cloned;
         activeMat = cloned;
       }
+    }
+
+    if (
+      matName.includes('White_Accent') &&
+      activeMat instanceof THREE.MeshStandardMaterial &&
+      !activeMat.userData.bbkAccentCalibrated
+    ) {
+      // Why: 白机键盘三条金属分隔条与软键金属条在正向白色灯箱下易反射发浅，深化金属基色以还原真机古铜质感。
+      activeMat.color.multiplyScalar(0.72);
+      activeMat.roughness = 0.2;
+      activeMat.userData.bbkAccentCalibrated = true;
+      activeMat.needsUpdate = true;
+    }
+    if (activeMat instanceof THREE.MeshStandardMaterial && activeMat.aoMap) {
+      activeMat.aoMapIntensity = 1.15;
     }
 
     setTextureAnisotropy(activeMat, maxAniso);
@@ -258,14 +340,14 @@ export function buildStudioEnvironmentMap(renderer: THREE.WebGLRenderer): THREE.
     scale: [number, number, number];
     color: number;
   }> = [
-    // 左上方主柔光灯箱
-    { pos: [-2.4, 2.1, 2.2], look: [0, 0, 0], scale: [2.4, 1.8, 1], color: 0xffffff },
+    // 左上方主柔光灯箱（抬高并移出正面直射区，减轻金属条正面泛白反光）
+    { pos: [-2.6, 2.9, 1.35], look: [0, 0, 0], scale: [2.2, 1.6, 1], color: 0xffffff },
     // 右侧轮廓高光板
     { pos: [2.8, 1.4, -1.6], look: [0, 0, 0], scale: [1.6, 2.4, 1], color: 0xffe4cc },
     // 顶部冷色窗光反射
     { pos: [0.0, 2.8, -2.5], look: [0, 0, 0], scale: [3.2, 1.2, 1], color: 0xcfe2ff },
-    // 正面弱补光条
-    { pos: [0.4, -0.8, 3.0], look: [0, 0, 0], scale: [2.8, 0.9, 1], color: 0x566070 },
+    // 正面压暗补光条（避免压平金属条与键槽反差）
+    { pos: [0.4, -0.8, 3.0], look: [0, 0, 0], scale: [2.8, 0.9, 1], color: 0x20242c },
   ];
 
   for (const p of panels) {

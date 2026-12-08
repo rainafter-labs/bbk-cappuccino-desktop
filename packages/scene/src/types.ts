@@ -2,6 +2,7 @@ import type * as THREE from 'three';
 import type { I518InspectPreset, I518KeyId, I518ManifestV1, I518Variant } from '@bbk-cappuccino/device-i518';
 import type { EmuFrameEvent } from '@bbk-cappuccino/emu-client';
 import type { QualityTier } from '@/materials/i518Materials';
+import type { RenderOptions } from '@/renderOptions';
 
 /** 镜头交互模式：正对使用（Use）与 360° 自由检视（Inspect） */
 export type CameraInteractionMode = 'use' | 'inspect';
@@ -27,6 +28,7 @@ export interface PhoneBenchSceneProps {
   manifest: I518ManifestV1;
   variant: I518Variant;
   quality: QualityTier;
+  renderOptions?: RenderOptions;
   backlight: number;
   keypadLed?: number;
   vibrator?: boolean;

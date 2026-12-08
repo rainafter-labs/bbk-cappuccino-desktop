@@ -1,4 +1,5 @@
 export * from '@/PhoneBenchScene';
+export * from '@/renderOptions';
 export * from '@/types';
 export * from '@/camera/PhoneCameraRig';
 export * from '@/materials/agxToneMapping';

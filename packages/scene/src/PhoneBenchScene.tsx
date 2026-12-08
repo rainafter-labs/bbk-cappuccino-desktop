@@ -5,8 +5,13 @@ import { I518_CAMERA_PRESETS } from '@bbk-cappuccino/device-i518';
 import { PhoneCameraRig } from '@/camera/PhoneCameraRig';
 import { LoadedPhoneContainer } from '@/components/LoadedPhoneContainer';
 import { ScenePostPipeline } from '@/components/ScenePostPipeline';
-import { installAgxMediumHighContrastToneMapping, installZeroLodTransmissionPatch } from '@/materials/agxToneMapping';
+import {
+  installAgxMediumHighContrastToneMapping,
+  installSmoothPcfShadowPatch,
+  installZeroLodTransmissionPatch,
+} from '@/materials/agxToneMapping';
 import { buildStudioEnvironmentMap } from '@/materials/i518Materials';
+import { getDefaultRenderOptions, hasOffscreenPostPipeline, resolveEffectiveDpr } from '@/renderOptions';
 import type { LightingPreset, PhoneBenchSceneProps } from '@/types';
 import type { QualityTier } from '@/materials/i518Materials';
 
@@ -35,27 +40,36 @@ function createSoftShadowTexture(): THREE.CanvasTexture | null {
 interface SceneEnvironmentAndLightsProps {
   quality: QualityTier;
   lightingPreset: LightingPreset;
+  agxOutput: boolean;
 }
 
 /**
- * 管理暗室环境贴图、精细阴影视锥主方向光及补光阵列。
+ * 管理暗室环境贴图、精细阴影视锥主方向光及补光阵列，并实时同步色调映射开关。
  * // Why: 将环境贴图与阴影矩阵更新放在 Canvas 内部生命周期中，可安全耐受 React 19 StrictMode 双重挂载，
  * // 并将 4.7×11.3 cm 机身的阴影正交视锥收紧至 ±0.09 m，彻底消除默认 10 m 视锥引起的斜向自阴影条纹。
  */
-function SceneEnvironmentAndLights({ quality, lightingPreset }: SceneEnvironmentAndLightsProps) {
+function SceneEnvironmentAndLights({ quality, lightingPreset, agxOutput }: SceneEnvironmentAndLightsProps) {
   const store = useStore();
   const keyLightRef = useRef<THREE.DirectionalLight>(null);
   const shadowMatRef = useRef<THREE.MeshBasicMaterial>(null);
 
   const isWarm = lightingPreset === 'warm';
   const castShadow = quality !== 'low';
-  const shadowSize = quality === 'ultra' ? 2048 : 1024;
+  // Why: HIGH 与 ULTRA 均采用 2048 级联精度，保证 0.44 mm 金属分隔条阴影在 0.066 mm/texel 密度下清晰不糊散。
+  const shadowSize = 2048;
+
+  useEffect(() => {
+    const { gl, invalidate } = store.getState();
+    gl.toneMapping = agxOutput ? THREE.CustomToneMapping : THREE.NoToneMapping;
+    invalidate();
+  }, [agxOutput, store]);
 
   useEffect(() => {
     const { gl, scene, invalidate } = store.getState();
     const envMap = buildStudioEnvironmentMap(gl);
     scene.environment = envMap;
-    scene.environmentIntensity = 1.0;
+    // Why: 适度保持通透柔润的棚拍环境反射，在保留金属分隔条与键槽阴影层次的同时避免形成过硬聚光灯反差。
+    scene.environmentIntensity = 0.78;
     invalidate();
     return () => {
       if (scene.environment === envMap) {
@@ -98,36 +112,43 @@ function SceneEnvironmentAndLights({ quality, lightingPreset }: SceneEnvironment
   return (
     <>
       <color attach="background" args={[isWarm ? '#1b1613' : '#151821']} />
-      <ambientLight intensity={isWarm ? 0.24 : 0.28} color={isWarm ? '#ffebd6' : '#ffffff'} />
+      <ambientLight intensity={isWarm ? 0.13 : 0.14} color={isWarm ? '#ffebd6' : '#ffffff'} />
+      {/* Why: 将主光从近 65° 极端侧掠角回拉至柔和棚拍顶前倾角，配合 0.14 mm normalBias 与 16 点 PCF 消除机身自阴影条纹并柔化边缘。 */}
       <directionalLight
         ref={keyLightRef}
-        position={isWarm ? [0.32, 0.42, 0.46] : [0.35, 0.45, 0.5]}
-        intensity={isWarm ? 2.5 : 2.35}
+        position={isWarm ? [-0.2, 0.48, 0.48] : [-0.22, 0.52, 0.5]}
+        intensity={isWarm ? 2.75 : 2.65}
         color={isWarm ? '#ffdfba' : '#fff6eb'}
         castShadow={castShadow}
         shadow-mapSize={[shadowSize, shadowSize]}
-        shadow-camera-left={-0.09}
-        shadow-camera-right={0.09}
-        shadow-camera-top={0.09}
-        shadow-camera-bottom={-0.09}
-        shadow-camera-near={0.45}
-        shadow-camera-far={1.05}
-        shadow-bias={-0.00015}
-        shadow-normalBias={0.00045}
-        shadow-radius={2.5}
+        shadow-camera-left={-0.068}
+        shadow-camera-right={0.068}
+        shadow-camera-top={0.068}
+        shadow-camera-bottom={-0.068}
+        shadow-camera-near={0.52}
+        shadow-camera-far={0.92}
+        shadow-bias={-0.00008}
+        shadow-normalBias={0.00014}
+        shadow-radius={2.6}
+        shadow-intensity={0.68}
       />
       <directionalLight
-        position={[-0.4, 0.25, -0.35]}
-        intensity={isWarm ? 0.9 : 1.15}
+        position={[0.42, 0.25, -0.32]}
+        intensity={isWarm ? 0.85 : 1.0}
         color={isWarm ? '#b3c9f0' : '#bfd8ff'}
       />
       <directionalLight
         position={[0.15, -0.35, 0.25]}
-        intensity={isWarm ? 0.65 : 0.52}
+        intensity={isWarm ? 0.16 : 0.14}
         color={isWarm ? '#ffc794' : '#ffd8b8'}
       />
 
-      <mesh position={[0, -0.0585, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[0.14, 0.09, 1]}>
+      <mesh
+        position={[0, -0.0585, 0]}
+        rotation={[-Math.PI / 2, 0, 0]}
+        scale={[0.14, 0.09, 1]}
+        userData={{ bbkExcludeFromGtao: true }}
+      >
         <planeGeometry args={[1, 1]} />
         <meshBasicMaterial ref={shadowMatRef} transparent opacity={isWarm ? 0.58 : 0.46} depthWrite={false} />
       </mesh>
@@ -144,22 +165,19 @@ export function PhoneBenchScene(props: PhoneBenchSceneProps) {
   const [pointerLockedByKey, setPointerLockedByKey] = useState(false);
 
   const nativeDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-  // Why: 在 1× 缩放显示器下为 High/Ultra 提供 1.25×/1.5× 轻度超采样，结合离屏 4× MSAA + SMAA 消除斜面与金属边缘锯齿。
-  const dpr =
-    props.quality === 'ultra'
-      ? Math.min(2, Math.max(1.5, nativeDpr))
-      : props.quality === 'high'
-        ? Math.min(2, Math.max(1.25, nativeDpr))
-        : 1;
+  const resolvedRenderOptions = props.renderOptions ?? getDefaultRenderOptions(props.quality);
+  const dpr = resolveEffectiveDpr(props.quality, resolvedRenderOptions.supersample, nativeDpr);
+  const usePostPipeline = hasOffscreenPostPipeline(resolvedRenderOptions);
   const cameraMode = props.cameraMode ?? (props.benchmarkSpin ? 'inspect' : 'use');
   const lightingPreset = props.lightingPreset ?? 'studio';
   const initialCam = cameraMode === 'use' ? I518_CAMERA_PRESETS.use : I518_CAMERA_PRESETS.inspect;
 
-  // Why: 在 Canvas `onCreated` 中一次性初始化 AgX-MHC 曲线、Zero-LOD 补丁与 PCFShadowMap，隔离 R3F 命令式状态变更。
+  // Why: 在 Canvas `onCreated` 中一次性初始化 AgX-MHC 曲线、Zero-LOD 与 16 点 PCF 补丁，隔离 R3F 命令式状态变更。
   const handleCanvasCreated = (state: RootState) => {
     installAgxMediumHighContrastToneMapping();
     installZeroLodTransmissionPatch();
-    state.gl.toneMapping = THREE.CustomToneMapping;
+    installSmoothPcfShadowPatch();
+    state.gl.toneMapping = resolvedRenderOptions.agxOutput ? THREE.CustomToneMapping : THREE.NoToneMapping;
     state.gl.toneMappingExposure = 1.0;
     state.gl.outputColorSpace = THREE.SRGBColorSpace;
     state.gl.shadowMap.type = THREE.PCFShadowMap;
@@ -183,7 +201,11 @@ export function PhoneBenchScene(props: PhoneBenchSceneProps) {
         alpha: false,
       }}
     >
-      <SceneEnvironmentAndLights quality={props.quality} lightingPreset={lightingPreset} />
+      <SceneEnvironmentAndLights
+        quality={props.quality}
+        lightingPreset={lightingPreset}
+        agxOutput={resolvedRenderOptions.agxOutput}
+      />
 
       <LoadedPhoneContainer
         {...props}
@@ -200,7 +222,15 @@ export function PhoneBenchScene(props: PhoneBenchSceneProps) {
         onCameraModeChange={props.onCameraModeChange}
       />
 
-      {props.quality !== 'low' && <ScenePostPipeline />}
+      {usePostPipeline && (
+        <ScenePostPipeline
+          hdrOffscreen={resolvedRenderOptions.hdrOffscreen}
+          msaa={resolvedRenderOptions.msaa}
+          gtao={resolvedRenderOptions.gtao}
+          smaa={resolvedRenderOptions.smaa}
+          bloom={resolvedRenderOptions.bloom}
+        />
+      )}
     </Canvas>
   );
 }
