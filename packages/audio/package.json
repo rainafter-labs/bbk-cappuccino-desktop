@@ -1,0 +1,30 @@
+{
+  "name": "@bbk-cappuccino/audio",
+  "version": "0.1.0",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && tsc-alias -p tsconfig.build.json --resolve-full-paths",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@bbk-cappuccino/emu-client": "workspace:*",
+    "@bbk-cappuccino/protocol": "workspace:*"
+  },
+  "devDependencies": {
+    "@bbk-cappuccino/config": "workspace:*",
+    "@types/node": "^22.0.0",
+    "tsc-alias": "^1.9.12",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.2"
+  }
+}
