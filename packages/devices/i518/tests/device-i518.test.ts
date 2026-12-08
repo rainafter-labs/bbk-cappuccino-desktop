@@ -2,13 +2,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  buildPrimaryKeyBindings,
   DEFAULT_CODE_KEY_MAP,
+  detectKeymapConflicts,
   expandVariantManifest,
+  formatPhysicalKeyLabel,
+  I518_KEYMAP_PRESETS,
   I518_REQUIRED_ANCHORS,
   I518_REQUIRED_KEY_IDS,
   I518_SEMANTIC_KEYS,
   ManifestValidationError,
   mapKeyboardEvent,
+  resolveKeymap,
   validateI518Manifest,
 } from '@/index';
 
@@ -49,5 +54,23 @@ describe('@bbk-cappuccino/device-i518', () => {
     expect(mapKeyboardEvent({ code: 'KeyQ', ctrlKey: true })).toBeNull();
     expect(mapKeyboardEvent({ code: 'F4', altKey: true })).toBeNull();
     expect(mapKeyboardEvent({ code: 'KeyQ', metaKey: true })).toBeNull();
+  });
+
+  it('resolves multi-keymap presets, detects conflicts, and formats physical key labels', () => {
+    expect(I518_KEYMAP_PRESETS.length).toBe(3);
+
+    const wasd = resolveKeymap('wasd', { KeyH: 'OK' });
+    expect(wasd.KeyW).toBe('UP');
+    expect(wasd.KeyH).toBe('OK');
+
+    const conflictReport = detectKeymapConflicts(wasd, { Enter: 'UP' });
+    expect(conflictReport.duplicateCodes.some((d) => d.code === 'Enter')).toBe(true);
+    expect(conflictReport.unboundSemanticKeys).toEqual([]);
+
+    const bindings = buildPrimaryKeyBindings(wasd);
+    expect(bindings.UP).toContain('KeyW');
+    expect(formatPhysicalKeyLabel('KeyQ')).toBe('Q');
+    expect(formatPhysicalKeyLabel('ArrowUp')).toBe('↑');
+    expect(formatPhysicalKeyLabel('Numpad5')).toBe('Num5');
   });
 });
