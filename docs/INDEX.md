@@ -77,7 +77,7 @@
 | tag | `v0.2.0`（GitHub Release 已发布 5 平台制品） | `v1.0.0`（GitHub Release 已发布） |
 | 工作区 | 干净 | 干净 |
 | 许可证 | GPL-2.0-only（内置 `_msgpack.py` 并排除 GPLv3/LGPLv3 PyAV） | 脚本 GPL-2.0-or-later；资产 CC-BY-SA-4.0 / GPL-2.0-or-later；字体 OFL-1.1 |
-| 落地情况 | E1–E10 全部完成并随 `v0.2.0` 发布 5 平台 `mtk6235-sidecar` 制品与 `SHA256SUMS` | B1–B6 已全部完成，`bbk-i518-web-1.0.0.zip` 与 `SHA256SUMS` 已发布 |
+| 落地情况 | E1–E10 全部完成并随 `v0.2.0` 发布 5 平台 `mtk6235-sidecar` 制品与 `SHA256SUMS` | B1–B6 已随 `v1.0.0` 发布；**B7+B8 已在本地 `1.0.1` 落地并通过 `assets-i518` 校验**（远端仍锁 `v1.0.0` 直至上游发布 Release） |
 
 ## 7. 维护约定
 

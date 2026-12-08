@@ -7,7 +7,7 @@
 | 仓库 | 当前状态 | 方案中的目标版本¹ | 工作项 | 阻塞桌面壳 P1 的最小集合 |
 | --- | --- | --- | --- | --- |
 | emulator | 已发布 `v0.2.0`（`3d6b809`，含 E1–E10 及后续 4 项修复；已上传 5 平台 sidecar `.tar.zst` 与 `SHA256SUMS`） | `0.2.0` | E1–E10（✅ 全部落地并随 `v0.2.0` 完成 5 平台 CI 发布） | E1、E2、E7（✅ 已发布 `v0.2.0`） |
-| blender | 已发布 `v1.0.0`（无 CI，手工上传 Release）；B1–B6 完成并已升级 `2048²` 双尺度 AO、`1024²` 声学网与 Three.js 锐度/AO 校准（`f90cdda`） | `1.0.0` | B1–B6（本文 §3.2 展开） | B1–B5（本地已验证） |
+| blender | 已发布 `v1.0.0`（无 CI）；本地已基于新提交落地 **B7+B8（`1.0.1` 本地包）**：非全贴合屏幕黑色内腔与四周窄黑边、透明亚克力前盖边框统一，唯一 PNG 34→32，单机三角面 `56156` | `1.0.0`（远端）/ `1.0.1`（本地联调） | B1–B8（本文 §3.2 展开） | B1–B5（已发布 `v1.0.0`），B7–B8（本地 `1.0.1` 已验证） |
 
 ¹ 来自方案 §4.6 的 `upstreams.toml`（已同步为 `1.0.0`）。blender 仓库首个版本号已确认为 `1.0.0`（§7 Q5）。
 
@@ -195,7 +195,8 @@
 | B4 | `Anchor_*` 空物体 | P1 ✅ | 从 `build_i518.py` 直接导入 `USB_X/Y`、`JACK_X/Y`、`SPK_CX/CZ`、`EAR_CX/CZ`、`CAM_CX/CZ` 与 `back_surface_y`（`export_yup` 相似变换下校正直至 glTF 局部 `+Z` 朝外） | 每变体 5 个带前缀锚点 `i518_{V}_Anchor_{USB,Jack,Speaker,Earpiece,Camera}`，本地 `+Z` 轴朝外；`sd` 延后至可拆卸后盖/电池仓版本 |
 | B5 | `manifest.json` 与打包 | P1 ✅ | `export_web.py`（B5）：实测 `ScreenLCD` UV 方向与 PNG 尺寸，生成 `manifest.json`、署名与许可全文并打包 | 产出 `dist/bbk-i518-web-1.0.0.zip`（12 130 028 B，SHA256 `6a1c721f...d3df5`）与 `dist/SHA256SUMS`；内含 `i518.glb`（8 952 520 B）、`manifest.json`、`LICENSE`、`LICENSES/`、`ATTRIBUTION.md`、`previews/` |
 | B6 | 对照验证 | P2 ✅ | 已用 Playwright + Chromium + `three@0.187.0`（`2×SSAA` 线性 HDR 靶 + 后置 `AgX - Medium High Contrast` + `16×` 各向异性 + 零 LOD 水晶键帽 + 直接光微缝 AO + `GTAOPass` + 暗场 PMREM + `FrontGlass` 菲涅耳覆写）完成 10 组对照与 3 项契约验证 | 锐度与微缝对比度反超或对齐 Cycles（含 2× 细节放大板 `b6_compare_detail_zoom.png`），量化前后对比与可复用配方写入 [B6_THREEJS_COMPARISON.md](B6_THREEJS_COMPARISON.md)（闭环风险 R6） |
-| B7 | 非全贴合屏幕黑色内腔与四周窄黑边 | 独立迭代 📋 | 规划见 [BLENDER_SCREEN_RECESS_PLAN.md](BLENDER_SCREEN_RECESS_PLAN.md)（`../model/BBK-i518/scripts/build_i518.py` 后续处理） | 加深 `Y_LCD_FRONT` 下沉至约 `-5.64 mm`，恢复白/黑双变体深黑内腔壁 `{prefix}_ScreenInnerBezel`，斜视可见真实黑色非全贴合空气层侧壁且不露白壳内壁，保持 `manifestVersion: 1` 公开 API 不变 |
+| B7 | 非全贴合屏幕黑色内腔与四周窄黑边 | 已落地本地 `1.0.1` ✅ | 见 [BLENDER_SCREEN_RECESS_PLAN.md](BLENDER_SCREEN_RECESS_PLAN.md)（`../model/BBK-i518/scripts/build_i518.py`） | 已将 `Y_LCD_FRONT` 下沉至 `-5.64 mm`，新增 `{prefix}_ScreenInnerBezel` 哑光深黑内腔壁（`M_i518_{v}_ScreenBezel`），斜视可见真实黑色非全贴合空气层侧壁且保持 `manifestVersion: 1` 不变 |
+| B8 | 前盖整圈边框统一为光学透明亚克力 | 已落地本地 `1.0.1` ✅ | 方案 A：`../model/BBK-i518/scripts/build_i518.py` 与 `export_web.py` | 保留 `{prefix}_FrontTrimRim` 0.18 mm 倒角几何，材质改为 `M_i518_{v}_FrontGlass` 透明亚克力并禁用自阴影；移除多余 `TrimRim_Roughness`（唯一 PNG 34→32），单机三角面 `56156` 通过校验 |
 
 ### 3.2.1 坐标细节（已实测确认）
 
