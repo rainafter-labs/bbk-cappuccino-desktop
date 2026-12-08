@@ -20,6 +20,9 @@ importers:
 
   apps/desktop:
     dependencies:
+      '@bbk-cappuccino/audio':
+        specifier: workspace:*
+        version: link:../../packages/audio
       '@bbk-cappuccino/device-i518':
         specifier: workspace:*
         version: link:../../packages/devices/i518
@@ -32,6 +35,9 @@ importers:
       '@bbk-cappuccino/scene':
         specifier: workspace:*
         version: link:../../packages/scene
+      '@bbk-cappuccino/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       '@tauri-apps/api':
         specifier: ^2.13.0
         version: 2.13.0
@@ -50,6 +56,9 @@ importers:
       three:
         specifier: ^0.187.0
         version: 0.187.0
+      zustand:
+        specifier: ^5.1.0
+        version: 5.1.0(@types/react@19.3.3)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
     devDependencies:
       '@bbk-cappuccino/config':
         specifier: workspace:*
@@ -75,6 +84,9 @@ importers:
       vite:
         specifier: ^8.4.1
         version: 8.4.1(@types/node@22.20.7)
+      vitest:
+        specifier: ^4.1.2
+        version: 4.1.12(@types/node@22.20.7)(vite@8.4.1(@types/node@22.20.7))
 
   packages/assets-i518:
     dependencies:
@@ -97,6 +109,31 @@ importers:
       meshoptimizer:
         specifier: ^1.3.0
         version: 1.3.0
+      vitest:
+        specifier: ^4.1.2
+        version: 4.1.12(@types/node@22.20.7)(vite@8.4.1(@types/node@22.20.7))
+
+  packages/audio:
+    dependencies:
+      '@bbk-cappuccino/emu-client':
+        specifier: workspace:*
+        version: link:../emu-client
+      '@bbk-cappuccino/protocol':
+        specifier: workspace:*
+        version: link:../protocol
+    devDependencies:
+      '@bbk-cappuccino/config':
+        specifier: workspace:*
+        version: link:../config
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.7
+      tsc-alias:
+        specifier: ^1.9.12
+        version: 1.9.12
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
       vitest:
         specifier: ^4.1.2
         version: 4.1.12(@types/node@22.20.7)(vite@8.4.1(@types/node@22.20.7))
@@ -198,6 +235,9 @@ importers:
       '@bbk-cappuccino/config':
         specifier: workspace:*
         version: link:../config
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.7
       '@types/react':
         specifier: ^19.0.0
         version: 19.3.3
@@ -213,6 +253,27 @@ importers:
       react-dom:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
+      tsc-alias:
+        specifier: ^1.9.12
+        version: 1.9.12
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.2
+        version: 4.1.12(@types/node@22.20.7)(vite@8.4.1(@types/node@22.20.7))
+
+  packages/ui:
+    devDependencies:
+      '@bbk-cappuccino/config':
+        specifier: workspace:*
+        version: link:../config
+      '@types/react':
+        specifier: ^19.0.0
+        version: 19.3.3
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
       tsc-alias:
         specifier: ^1.9.12
         version: 1.9.12

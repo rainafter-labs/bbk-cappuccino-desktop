@@ -4,6 +4,7 @@ import type { I518ManifestV1 } from '@bbk-cappuccino/device-i518';
 import { MockTransport, TauriTransport } from '@bbk-cappuccino/emu-client';
 import type { QualityTier, SceneBenchmarkMetrics } from '@bbk-cappuccino/scene';
 import { runGetUserMediaSmoke, runWebAudioSpatialSmoke } from '@/diagnostics';
+import { useAppStore } from '@/stores/useAppStore';
 import type { RuntimeInfo } from '@/types';
 import { roundNumber, sleep } from '@/utils/timing';
 
@@ -13,7 +14,6 @@ export interface UseP0AutoBenchOptions {
   manifest: I518ManifestV1 | null;
   metrics: SceneBenchmarkMetrics | null;
   metricsRef: React.RefObject<SceneBenchmarkMetrics | null>;
-  setPanelOpen: (open: boolean) => void;
   setBenchmarkSpin: (spinning: boolean) => void;
   setQuality: (tier: QualityTier) => void;
 }
@@ -72,7 +72,6 @@ export function useP0AutoBench({
   manifest,
   metrics,
   metricsRef,
-  setPanelOpen,
   setBenchmarkSpin,
   setQuality,
 }: UseP0AutoBenchOptions): void {
@@ -88,8 +87,12 @@ export function useP0AutoBench({
     benchRanRef.current = true;
 
     void (async () => {
-      // Why: 先收起右侧控制面板以保证 3D 视口按全窗口面积满载采样 FPS，避免侧栏挤压画布失真。
-      setPanelOpen(false);
+      // Why: 先收起所有弹窗与诊断抽屉并切到 Inspect 视角，保证 3D 视口全窗口满载采样与过往基准可比性。
+      const app = useAppStore.getState();
+      app.setWizardOpen(false);
+      app.setSettingsOpen(false);
+      app.setDiagnosticsOpen(false);
+      app.jumpCameraPreset('inspect');
       await sleep(250);
 
       const tierResults: Record<string, unknown> = {};
@@ -110,7 +113,6 @@ export function useP0AutoBench({
       }
       setBenchmarkSpin(false);
 
-      // 在 Mock 模式下测量合成按键至下一动画帧的响应延迟
       const mock = new MockTransport({ frameIntervalMs: 100 });
       const unsub = mock.onFrame(() => {});
       await mock.connect();
@@ -148,5 +150,5 @@ export function useP0AutoBench({
         await invoke('report_p0_benchmark', { report });
       }
     })();
-  }, [manifest, metrics, isTauriEnv, runtimeInfo, metricsRef, setPanelOpen, setBenchmarkSpin, setQuality]);
+  }, [manifest, metrics, isTauriEnv, runtimeInfo, metricsRef, setBenchmarkSpin, setQuality]);
 }

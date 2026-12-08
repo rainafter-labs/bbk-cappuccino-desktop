@@ -20,3 +20,20 @@ export interface RuntimeInfo {
 
 /** 前端传输通道模式 */
 export type TransportMode = 'mock' | 'tauri';
+
+/** 模拟器生命周期阶段 */
+export type EmulatorPhase = 'idle' | 'connecting' | 'booting' | 'running' | 'paused' | 'crashed' | 'error';
+
+/** 持久化启动偏好 */
+export interface BootPreferencesState {
+  skipBootAnim: boolean;
+  virtualSim: boolean;
+  enableNet: boolean;
+  sdImg: string | null;
+}
+
+/** 轻量悬浮通知 */
+export interface ToastNotice {
+  text: string;
+  tone: 'info' | 'ok' | 'warn' | 'danger';
+}

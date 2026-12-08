@@ -38,7 +38,7 @@ export interface DiagnosticsPanelProps {
   onRunControl: (op: 'pause' | 'resume' | 'reset') => void;
 }
 
-/** 桌面验证台右侧调试与诊断边栏面板 */
+/** 桌面壳右侧高级诊断抽屉（默认收起，保留 P0 帧率基准、Sidecar 调试与冒烟入口） */
 export function DiagnosticsPanel({
   locale,
   t,
