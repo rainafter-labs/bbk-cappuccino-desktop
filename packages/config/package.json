@@ -1,0 +1,11 @@
+{
+  "name": "@bbk-cappuccino/config",
+  "version": "0.1.0",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "files": [
+    "tsconfig.base.json",
+    "tsconfig.react.json",
+    "tsconfig.node.json"
+  ]
+}

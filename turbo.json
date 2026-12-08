@@ -1,0 +1,31 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "tasks": {
+    "@bbk-cappuccino/upstreams#fetch": {
+      "inputs": ["$TURBO_ROOT$/upstreams.toml", "$TURBO_ROOT$/upstreams.local.toml"],
+      "outputs": ["$TURBO_ROOT$/vendor/**"]
+    },
+    "@bbk-cappuccino/assets-i518#optimize": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_ROOT$/vendor/blender/i518/**", "scripts/**", "package.json"],
+      "outputs": ["dist/**"]
+    },
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**"]
+    },
+    "test": {
+      "dependsOn": ["^build"]
+    },
+    "typecheck": {
+      "dependsOn": ["^build"]
+    },
+    "lint": {
+      "dependsOn": ["^build"]
+    },
+    "dev": {
+      "cache": false,
+      "persistent": true
+    }
+  }
+}

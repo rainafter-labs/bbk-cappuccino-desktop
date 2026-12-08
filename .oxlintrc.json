@@ -1,0 +1,30 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "react", "vitest", "oxc"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn"
+  },
+  "ignorePatterns": [
+    "**/dist/**",
+    "**/node_modules/**",
+    "target/**",
+    "vendor/**",
+    ".turbo/**",
+    "apps/desktop/src/bindings.ts"
+  ],
+  "rules": {
+    "no-restricted-imports": [
+      "error",
+      {
+        "patterns": [
+          {
+            "group": ["../*"],
+            "message": "请使用 @/* 路径别名替代 ../ 相对父路径"
+          }
+        ]
+      }
+    ],
+    "react/react-in-jsx-scope": "off"
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "name": "bbk-cappuccino-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "scripts": {
+    "upstreams:fetch": "pnpm --filter @bbk-cappuccino/upstreams run fetch",
+    "upstreams:verify": "pnpm --filter @bbk-cappuccino/upstreams run verify",
+    "assets:optimize": "pnpm --filter @bbk-cappuccino/assets-i518 run optimize",
+    "build": "turbo run build",
+    "dev": "pnpm --filter @bbk-cappuccino/desktop tauri dev",
+    "test": "turbo run test",
+    "typecheck": "turbo run typecheck",
+    "lint": "oxlint",
+    "fmt": "oxfmt --write .",
+    "fmt:check": "oxfmt --check .",
+    "license:check": "cargo deny check licenses"
+  },
+  "devDependencies": {
+    "oxfmt": "^0.82.0",
+    "oxlint": "^1.97.0",
+    "tsc-alias": "^1.9.12"
+  },
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=10.0.0"
+  },
+  "packageManager": "pnpm@11.7.0"
+}

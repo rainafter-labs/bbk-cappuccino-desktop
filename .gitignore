@@ -1,0 +1,21 @@
+# Dependencies & build caches
+node_modules/
+.pnpm-store/
+.turbo/
+*.tsbuildinfo
+
+# Outputs & local vendor artifacts
+dist/
+vendor/
+target/
+apps/desktop/src-tauri/gen/
+apps/desktop/src-tauri/binaries/
+
+# Local upstream override (points to sibling ../qemu and ../model/BBK-i518)
+upstreams.local.toml
+*.local
+
+# Logs & OS artifacts
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,24 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 120,
+  "singleQuote": true,
+  "ignorePatterns": [
+    "**/dist/**",
+    "**/node_modules/**",
+    "target/**",
+    "vendor/**",
+    ".turbo/**",
+    "apps/desktop/src/bindings.ts",
+    "pnpm-workspace.yaml",
+    "pnpm-lock.yaml",
+    "Cargo.toml",
+    "Cargo.lock",
+    "deny.toml",
+    "upstreams.toml",
+    "upstreams.local.toml",
+    "upstreams.local.toml.example",
+    "apps/desktop/src-tauri/Cargo.toml",
+    "packages/protocol/rust/Cargo.toml",
+    "docs/**"
+  ]
+}
