@@ -1,12 +1,12 @@
 # 上游仓库升级清单
 
-> 核对日期：2026-12-07，依据 [architecture-plan.md](architecture-plan.md)（v2.2）。本文只列两个上游仓库**各自要做的改动**；桌面壳自身的工作见方案 §11–§15。文中的 `文件:行号` 在未另行注明时取自各仓库对应基线（`qemu` 基线起点 `dd6f360`、当前本地落地 `8e11c0b`；`BBK-i518` 为 `f90cdda`）。
+> 核对日期：2026-12-08，依据 [architecture-plan.md](architecture-plan.md)（v2.3）。本文只列两个上游仓库**各自要做的改动**；桌面壳自身的工作见方案 §11–§15。文中的 `文件:行号` 在未另行注明时取自各仓库对应基线（`qemu` 基线起点 `dd6f360`、E1–E10 落地 `8e11c0b`、正式发版 `3d6b809`；`BBK-i518` 为 `f90cdda`）。
 
 ## 0. 总览
 
 | 仓库 | 当前状态 | 方案中的目标版本¹ | 工作项 | 阻塞桌面壳 P1 的最小集合 |
 | --- | --- | --- | --- | --- |
-| emulator | E1–E10 已在本地 `main` 完成实现与验证（`8e11c0b`，领先 `origin/main` 16 个提交；`pyproject.toml` 仍为 `0.2.0`，待维护者升版、推送并打 tag 触发发布 CI） | `0.3.0` | E1–E10（✅ E1–E6、E8–E10 已本地验证；🔧 E7 已本机完成 Linux `x86_64` 打包冒烟，待五平台 CI 实跑） | E1、E2（✅ 本地完成）、E7（🔧 待发版） |
+| emulator | 已发布 `v0.2.0`（`3d6b809`，含 E1–E10 及后续 4 项修复；已上传 5 平台 sidecar `.tar.zst` 与 `SHA256SUMS`） | `0.2.0` | E1–E10（✅ 全部落地并随 `v0.2.0` 完成 5 平台 CI 发布） | E1、E2、E7（✅ 已发布 `v0.2.0`） |
 | blender | 已发布 `v1.0.0`（无 CI，手工上传 Release）；B1–B6 完成并已升级 `2048²` 双尺度 AO、`1024²` 声学网与 Three.js 锐度/AO 校准（`f90cdda`） | `1.0.0` | B1–B6（本文 §3.2 展开） | B1–B5（本地已验证） |
 
 ¹ 来自方案 §4.6 的 `upstreams.toml`（已同步为 `1.0.0`）。blender 仓库首个版本号已确认为 `1.0.0`（§7 Q5）。
@@ -24,9 +24,9 @@
 | 项 | 实测 |
 | --- | --- |
 | 远程 | `https://github.com/rainafter-labs/BBK-Cappuccino-Emulator.git` |
-| 分支 / HEAD | `main` / `8e11c0b`（工作区干净；本地领先 `origin/main` `dd6f360` 16 个提交，尚未 push / tag） |
-| 版本 | `pyproject.toml`：`mtk6235-emu 0.2.0`（待发版时升 `0.3.0`），`requires-python >=3.13`，新增 `[project.optional-dependencies]`（`pyav` / `packaging`） |
-| tag / CI | 本地未打 tag；已新增 `.github/workflows/release.yml`（无固件纯单测门禁 + 5 平台构建 + Release 发布） |
+| 分支 / HEAD | `main` / `3d6b809`（工作区干净；已同步 `origin/main` 并打 tag `v0.2.0`） |
+| 版本 | `pyproject.toml`：`mtk6235-emu 0.2.0`，`requires-python >=3.13`，新增 `[project.optional-dependencies]`（`pyav` / `packaging`） |
+| tag / CI | 已打 `v0.2.0` 并通过 `.github/workflows/release.yml` 完成 5 平台构建与 Release 发布 |
 | 测试 | `tests/` 下共 19 个 `test_*.py` 与 `tests/fixtures/protocol/v1/`（20 个 `.bin` + `manifest.json` + `generate_fixtures.py`）。2026-12-07 实测：无固件门禁 **57 passed**（`4.55 s`），全量 **115 passed**（`136.39 s`，含既有 73 项与新增真实固件集成） |
 | 不入库 | `emulator.toml`、`/data/`、`dist/`、`build/`（`.gitignore`） |
 | 本地落地模块 | `src/mtk6235/core/runner.py`、`src/mtk6235/server/`（`__init__.py`、`__main__.py`、`_msgpack.py`、`protocol.py`、`transport.py`、`bridges.py`、`tools.py`）、`src/mtk6235/hle/audio/sinks.py`、`src/mtk6235/hle/camera/external.py`、`docs/protocol/README.md`、`docs/research/peripherals_and_savestate.md`、`packaging/` |
@@ -164,7 +164,7 @@
 | 15 | `fb3119c` | `chore(dev-workflow): 🔨 新增 sidecar PyInstaller 打包配置与五平台发布工作流` | E7 |
 | 16 | `8e11c0b` | `docs(docs): 📝 新增 SD 热插拔、耳机检测与存档机制固件逆向研究报告` | E10 |
 
-注：`pyproject.toml` 版本号仍保留 `0.2.0`，待维护者发版时再单独提交 `chore(deps)` 升至 `0.3.0`、推送并打 tag `v0.3.0`。
+注：`v0.2.0`（`3d6b809`）已在此基础上合入 4 项修复提交（`4e04fb5`、`de0162c`、`f41a6dd`、`3d6b809`）并完成 5 平台 Release 发布。
 
 ## 3. blender 仓库（`../model/BBK-i518`）
 
@@ -306,7 +306,7 @@
 | 2 | emulator：协议规范、fixtures、`server` 包（E2）及 E3–E6、E8–E10 本地合入并验证（✅ 已提交至 `8e11c0b`） | 步 1 | 本地 `uv run` 与单测/真机集成全绿（115/115） |
 | 3 | blender：忽略 `dist/`，`export_web.py`（B1–B5）与 B6 对照（✅ 本地已提交至 `f90cdda`） | 无，可与步 1–2 并行 | 本地可导出的 `dist/web/`、`1.0.0` 包与 B6 对照配方报告 |
 | 4 | desktop：用 `upstreams.local.toml` 联调两个上游，完成 P0 技术验证 | 步 2、3 的分支版 | 方案 §15 的 P0 验收 |
-| 5 | emulator：E7 打包配置（✅ 本地提交 `fb3119c` 并通过 Linux 冒烟），维护者升 `0.3.0`、推送并打首个 tag `v0.3.0` | 步 2 | 五平台 Release 制品 + `SHA256SUMS` + `sidecar.json` |
+| 5 | emulator：E7 打包配置与修复合入并打 tag `v0.2.0`（✅ `3d6b809` 已发布） | 步 2 | 五平台 Release 制品 + `SHA256SUMS` + `sidecar.json` |
 | 6 | blender：推送 `f90cdda`、打首个 tag `v1.0.0` 并上传 `bbk-i518-web-1.0.0.zip` 与 `SHA256SUMS`（✅ 已发布） | 步 3 | Release 资产包 + `SHA256SUMS` |
 | 7 | desktop：填写 `upstreams.toml` 的版本与 SHA256，契约测试通过后进入 P1 | 步 5、6 | 方案 §15 的 P1 起点 |
 | 8 | emulator：E3–E6、E8–E10 已随本地主分支提前落地（仅剩桌面壳侧消费联调）；blender：按需微调 | 步 7 | P2/P3 外设与音频闭环 |
@@ -315,7 +315,7 @@
 
 | 仓库 | 当前 | 首个发布 | 之后 | 说明 |
 | --- | --- | --- | --- | --- |
-| emulator 包 | `0.2.0`（本地含 E1–E10，待升版发包） | `0.3.0`（可一次携带 E1–E10 本地全部能力与 E7 制品） | 增量修补 → `0.4.0`（暂定） | 包版本与协议版本**分开**：当前包先停在 `0.2.0`，待维护者发版时升 `0.3.0`，对应协议 `1.0` |
+| emulator 包 | `0.2.0`（已随 `v0.2.0` 发布） | `0.2.0`（含 E1–E10 全部能力与 E7 5 平台制品） | 增量修补 → `0.3.0`（暂定） | 包版本与协议版本**分开**：`0.2.0` 对应协议 `1.0` |
 | sidecar 协议 | 无 | `1.0` | 只加字段、加消息升 MINOR；不兼容升 MAJOR | P4 前冻结 v1（方案 §15） |
 | blender 资产 | `v1.0.0` | `1.0.0` | 节点改名或 manifest 不兼容变更升 MAJOR | 已确定首个版本用 `1.0.0`（Q5） |
 | manifest | 无 | `manifestVersion: 1` | 同上 | 与 `assetVersion` 分开 |
@@ -346,7 +346,7 @@
 | D6 | 进度逻辑写作 `media_aud_get/set_progress_time`（§8.2） | 这是固件钩子名；Python 侧方法是 `get_media_progress_ms` / `set_media_progress_ms`（`hle/audio/controller.py:87/96`） | 协议规范里两种名字都写，避免混淆 |
 | D7 | P1 只保留 LCD 的 `pygame.Surface`（§10.3） | 实际 import pygame 的有 4 个文件：`mmio/lcd.py`、`hle/audio/backend.py`、`hle/camera/imaging.py`、`ui/sdl_window.py` | P1 的 sidecar 制品仍然打包 pygame-ce，并设 `SDL_VIDEODRIVER=dummy`。要让 `ProtocolSink` 真正不依赖 mixer，`backend.py` 的 pygame import 要改为延迟导入或可选导入；相机路径同理 |
 | D8 | 本地覆盖读取 blender 的 `dist/web/`（§4.6） | blender 原 `.gitignore` 没有 `dist/` | ✅ 已将 `dist/` 加入 `.gitignore` |
-| D9 | `upstreams.toml` 示例版本为 emulator `0.3.0`、blender `1.1.0`（§4.6） | 两个仓库都没有 tag | ✅ 已定案 blender 首版为 `1.0.0` 并同步修改方案 §4.6 / §4.7 / §9.3 / §15 |
+| D9 | `upstreams.toml` 示例版本为 emulator `0.3.0`、blender `1.1.0`（§4.6） | 上游实际首版为 emulator `0.2.0`、blender `1.0.0` | ✅ 已同步为 emulator `0.2.0`、blender `1.0.0` 并更新方案 §4.6 / §4.7 / §15 |
 | D10 | 仓库名统一写作 `bbk-cappuccino-emulator`（§1.2） | 远程地址为 `BBK-Cappuccino-Emulator` | GitHub 不区分大小写，`upstreams.toml` 用小写即可；Release 下载地址落地时实测一次 |
 | D11 | P1 假设通过 `PYGAME_HIDE_SUPPORT_PROMPT=1` + `os.dup2` 即可避免污染 stdout（§5.3、§10.3） | 实测 `import mtk6235` 时原顶层 `__init__.py` 会直接导入 `core/machine.py → mmio/lcd.py → pygame`，使 `pygame-ce` 打印横幅并在导入阶段占用资源 | ✅ 已落地：`mtk6235/__init__.py`、`core/__init__.py` 改为 PEP 562 延迟导入，`hle/audio/sinks.py` 与 `hle/camera/imaging.py` 延迟 `import pygame`，配合 `StdioTransport.claim_stdio()` 保持 stdio 零污染 |
 | D12 | 方案默认在 Python sidecar 选用常用 MessagePack 库（§5.3） | PyPI `msgpack` 采用 Apache-2.0 单许可，与 emulator `GPL-2.0-only` 存在许可证冲突 | ✅ 已落地：新增内置零依赖纯 Python 严格编解码器 `src/mtk6235/server/_msgpack.py`；其线格式与 Rust `rmp-serde`（MIT）及 TS `@msgpack/msgpack`（ISC）完全互通，后续 Rust 重构可直接替换 |

@@ -1,0 +1,7 @@
+# 版本兼容矩阵（`compat.md`）
+
+> 依据 [architecture-plan.md](architecture-plan.md) §13 与 [UPSTREAM_UPGRADES.md](UPSTREAM_UPGRADES.md) §5.3 维护。每次更新 [upstreams.toml](../upstreams.toml) 后须在此追加或核对记录。
+
+| Desktop 版本 | Emulator 版本（Tag / Commit） | Sidecar 协议版本 | Blender 资产包版本（Tag / Commit） | Asset Manifest 版本 | 状态与说明 |
+| --- | --- | --- | --- | --- | --- |
+| `0.1.0-dev`（P0 基线，`GPL-3.0-or-later`） | `0.2.0`（`v0.2.0` / `3d6b809`，`GPL-2.0-only`） | `1.0`（兼容 `^1.0`） | `1.0.0`（`v1.0.0` / `f90cdda`） | `1`（兼容 `^1`） | 首个跨仓库契约锁定基线；含 5 平台 sidecar Release 与 20 组 v1 金标样本 |

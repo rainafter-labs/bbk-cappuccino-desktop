@@ -14,6 +14,8 @@
 | v2 | 2026-12-04 | 纳入决策：接受 CEF 回退、确定 React、音频迁到 WebAudio 做空间化、场景定为“2009 年靠窗书桌 + 台灯”、**两个上游仓库保持独立**、不做网页版。新增：三仓库拓扑与跨仓库契约（§4）、场景美术设定（§7）、空间音频（§8）、CEF 切换方案（§11.2）、按仓库拆分的工作清单与路线图 |
 | v2.1 | 2026-12-04 | 对齐 blender 上游实测落地：首个资产版本号定为 `1.0.0`；`manifest` v1 纳入 `sourceCommit`、`blendSha256`、`coordinateSystem`、`textures`、按键 `baseNode`、`SOFTKEY_L/R`（`rocker_v`）与实测 `uvFlipY: false`；变体前缀锚点 `i518_{V}_Anchor_*`（`+Z` 外法线）；由实机照确认 TF 卡槽在电池仓内，v1 暂不导出 `sd` 锚点；补充 B6 Three.js 对照实测结论与材质覆盖建议 |
 | v2.2 | 2026-12-07 | 对齐 emulator 上游 E1–E10 本地落地：确认 `MachineRunner` 放 `core/runner.py`（`server/__init__.py` 重导出）、`boot` 前拒绝请求返回 `error(code="not_booted")`；因 PyPI `msgpack` 为 Apache-2.0 单许可与 `GPL-2.0-only` 冲突，采用内置零依赖 `_msgpack.py`（线协议兼容 Rust `rmp-serde` / TS `@msgpack/msgpack`）；实测 PyPI `av==19.0.2` 携带 `LGPL version 3 or later` (`--enable-version3`) FFmpeg，补入 fail-closed `probe_pyav_license()` 并在默认 `sidecar.spec` 排除；确认 `custom_cfg_gpio_set_level`（`device_state`）、`pmu_is_chr_det`/`bmt_set_chr_status`（`power_env`）与 E10 研究落点；Q10 定案为 emulator 仓库 5 平台 release CI 构建（`fail-fast: false`） |
+| v2.3 | 2026-12-08 | 对齐 emulator 首个正式发布 **`v0.2.0`**（commit `3d6b809`，已上传 5 平台 sidecar 制品与 `SHA256SUMS`）；同步修正 §4.6、§4.7、§15 中原预估的 `0.3.0` 版本号 |
+| v2.4 | 2026-12-08 | 实测 `cargo deny check licenses` 确认 Tauri v2 窗口生态强制传递依赖纯 `Apache-2.0` 的 `tao` / `sync_wrapper` 与 `Apache-2.0 AND MIT` 的 `dpi`；桌面壳仓库改用 `GPL-3.0-or-later`（兼容 `Apache-2.0` 与 blender `GPL-2.0-or-later` / `CC-BY-SA-4.0`，且与独立子进程 `bbk-cappuccino-emulator` 隔离） |
 
 ## 决策记录（ADR 摘要）
 
@@ -196,7 +198,7 @@ flowchart LR
 ```toml
 [emulator]
 repo     = "rainafter-labs/bbk-cappuccino-emulator"
-version  = "0.3.0"
+version  = "0.2.0"
 protocol = "^1.0"
 
 [emulator.artifacts]
@@ -230,7 +232,7 @@ sequenceDiagram
     participant BL as blender 仓库
     participant BOT as 升级机器人（GitHub Action）
     participant DS as desktop 仓库
-    EM->>EM: 打 tag v0.3.0，CI 三平台构建 sidecar 并上传 Release
+    EM->>EM: 打 tag v0.2.0，CI 五平台构建 sidecar 并上传 Release
     EM->>BOT: repository_dispatch（版本、SHA256SUMS）
     BL->>BL: 维护者本地运行 Blender 导出，打 tag v1.0.0 并上传 Release
     BL->>BOT: repository_dispatch
@@ -797,10 +799,12 @@ pnpm dev            # Tauri dev：前端热更新；sidecar 通过 uv run 从 ..
 
 ## 14. 许可证与合规
 
-> [!WARNING]
-> 桌面壳仓库同样采用 **GPL-2.0-only**，与 emulator 保持一致。Apache-2.0 单许可的依赖与 GPLv2 不兼容（例如 `nokhwa`）。
+> [!NOTE]
+> 桌面壳仓库（`bbk-cappuccino-desktop`）采用 **`GPL-3.0-or-later`**。`bbk-cappuccino-emulator` 因直接链接 Unicorn（QEMU TCG）维持 **`GPL-2.0-only`**，两者保持独立仓库与独立子进程 stdio 通信（D5 / D7），在整体分发包中各自随附完整许可证与源码说明。
 
-- `cargo-deny` 与 `license-checker` 在 CI 中强制执行白名单（MIT、BSD、ISC、Zlib、MPL-2.0、LGPLv2.1、GPL-2.0）。Tauri 选择 MIT 分支；CEF 为 BSD ✅；桌面壳协议层 Rust 选用 `rmp-serde`（MIT）、TS 选用 `@msgpack/msgpack`（ISC），与 emulator 内置零依赖 `_msgpack.py`（`GPL-2.0-only`）线协议直接互通。
+- **为什么桌面壳选用 `GPL-3.0-or-later`**：2026-12-08 在 `apps/desktop/src-tauri` 实测 `cargo deny check licenses` 证实，Tauri v2 自身虽为 `Apache-2.0 OR MIT`，但其底层窗口库 `tao v0.38.0`（以及 CEF 运行时依赖的 `winit`/`tauri-winit`）与 HTTP 底层 `sync_wrapper v1.0.3` 为纯 `Apache-2.0`，`dpi v0.1.2` 为 `Apache-2.0 AND MIT`。`GPL-3.0-or-later` 与 `Apache-2.0`、MIT/BSD/ISC 及 blender 资产（`GPL-2.0-or-later`、`CC-BY-SA-4.0`、`OFL-1.1`）均完全兼容。
+- `cargo-deny` 与 JS 许可检查在 CI 中强制执行开源白名单，严禁专有、未知、`NC`/`ND` 依赖。桌面壳协议层 Rust 选用 `rmp-serde`（MIT）、TS 选用 `@msgpack/msgpack`（ISC），与 emulator 内置零依赖 `_msgpack.py`（`GPL-2.0-only`）线协议直接互通。
+- **资产与编码策略实测**：`packages/assets-i518` 默认采用 MIT 许可的 `meshopt` + 34 张去重无损 PNG（`4.17 MiB`，比实验 UASTC+Zstd KTX2 的 `4.81 MiB` 更小且无需额外 `basis_transcoder.wasm`）。
 - **emulator 上游实测避坑结论**（便于后续 Rust 重构或更换依赖时避雷）：
   1. PyPI `msgpack` 为 Apache-2.0 单许可（与 `GPL-2.0-only` 冲突），已禁止进入 emulator 默认依赖与 sidecar 制品；
   2. 官方 PyPI `av==19.0.2` wheel 的 FFmpeg 构建启用了 `--enable-version3`（`LGPL version 3 or later`），与 `GPL-2.0-only` 不兼容，已从默认 `sidecar.spec` 排除并接入 fail-closed `probe_pyav_license()`。
@@ -815,7 +819,7 @@ pnpm dev            # Tauri dev：前端热更新；sidecar 通过 uv run 从 ..
 | 阶段 | 周期 | desktop 仓库 | emulator 仓库 | blender 仓库 | 验收标准 |
 | --- | --- | --- | --- | --- | --- |
 | **P0 技术验证** | 1–2 周 | Tauri 骨架（wry + CEF 两个 feature）；GLB 渲染基准测试；`getUserMedia` 与 WebAudio 冒烟 | E1、E2 原型（分支）；E7 在 macOS 上签名测试 | `export_web.py` 原型（拆键 + 粗略材质） | High 档 ≥ 45 fps（Intel 核显 1080p）；按键到画面 ≤ 120 ms；三平台 sidecar 可运行；**确定 Linux 用 wry 还是 CEF** |
-| **P1 可玩 MVP** | 3–4 周 | 仓库初始化、upstreams 工具链、固件向导、Use / Inspect 镜头、可点击按键、LCD 纹理、基础光照 | E1、E2、E7 正式发布 v0.3.0 | 资产包 v1.0.0（manifest v1 + 5 锚点） | 从冷启动到待机桌面，菜单和游戏可以正常操作 |
+| **P1 可玩 MVP** | 3–4 周 | 仓库初始化、upstreams 工具链、固件向导、Use / Inspect 镜头、可点击按键、LCD 纹理、基础光照 | E1、E2、E7 正式发布 v0.2.0 | 资产包 v1.0.0（manifest v1 + 5 锚点） | 从冷启动到待机桌面，菜单和游戏可以正常操作 |
 | **P2 场景与面板** | 5–7 周 | 书桌场景资产、时间光照、台灯、亚克力展示牌（uikit）、镜头状态机、FLIP、键位方案、画质分档、Classic2D | E3（ProtocolSink）、E4 | 烘焙质量打磨 | 镜头过渡稳定在 60 fps；面板操作期间模拟器不中断 |
 | **P3 外设与音频** | 4–6 周 | WebAudio 空间化与路由、环境声、SD 管理、摄像头、电源、截图与录屏 | E5、E6、E8、E9 | — | 平放与拿起时遮挡音效明显不同；拍照能写入相册；切换 SD 镜像后音乐播放器能读到新曲目 |
 | **P4 发布** | 2–3 周 | 签名、公证、updater、中英文 i18n、文档、兼容矩阵、可选雨天 | 协议 v1 冻结 | — | 在全新系统上安装并通过冒烟测试 |
