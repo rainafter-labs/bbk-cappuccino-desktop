@@ -1,15 +1,20 @@
 //! Tauri IPC 命令路由、全局应用状态与 TypeScript 绑定生成器。
 
 pub mod dto;
+pub mod firmware;
+pub mod settings;
 pub mod sidecar;
 
 pub use dto::*;
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use tauri::State;
 
 use crate::bridge::BridgeHub;
+use crate::firmware::FirmwareVault;
+use crate::settings::SettingsStore;
 use crate::sidecar::SidecarSupervisor;
 use crate::upstream::UpstreamConfig;
 
@@ -18,20 +23,27 @@ pub struct AppState {
     pub upstream: UpstreamConfig,
     pub supervisor: SidecarSupervisor,
     pub bridge: BridgeHub,
+    pub settings: SettingsStore,
+    pub vault: FirmwareVault,
     // Why: 通过 Notify 解耦自动基准测试退出信号与泛型 `R: tauri::Runtime` 窗口句柄，
     // 避免在泛型 `specta_builder<R>` 内定义泛型命令触发 Rust E0401。
     pub exit_notify: Arc<tokio::sync::Notify>,
 }
 
 impl AppState {
-    pub fn new(upstream: UpstreamConfig) -> Result<Self, String> {
+    pub fn new(upstream: UpstreamConfig, data_dir: PathBuf) -> Result<Self, String> {
         let spec = upstream.launch_spec().map_err(|e| e.to_string())?;
+        let tool_spec = upstream.tool_launch_spec().map_err(|e| e.to_string())?;
         let bridge = BridgeHub::new();
         let supervisor = SidecarSupervisor::new(spec, bridge.clone());
+        let settings = SettingsStore::new(data_dir.clone());
+        let vault = FirmwareVault::new(data_dir, tool_spec);
         Ok(Self {
             upstream,
             supervisor,
             bridge,
+            settings,
+            vault,
             exit_notify: Arc::new(tokio::sync::Notify::new()),
         })
     }
@@ -79,6 +91,14 @@ pub fn specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
         .dangerously_cast_bigints_to_number()
         .commands(tauri_specta::collect_commands![
             get_runtime_info,
+            settings::settings_get,
+            settings::settings_update,
+            firmware::firmware_probe,
+            firmware::firmware_list,
+            firmware::firmware_import_dir,
+            firmware::firmware_import_zip,
+            firmware::firmware_remove,
+            firmware::firmware_detect_local_default,
             sidecar::sidecar_start,
             sidecar::sidecar_boot,
             sidecar::sidecar_stop,
@@ -95,6 +115,7 @@ pub fn specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             sidecar::subscribe_frames,
             sidecar::subscribe_events,
             sidecar::subscribe_audio,
+            sidecar::save_screenshot_file,
             report_p0_benchmark,
         ])
 }
@@ -103,7 +124,6 @@ pub fn specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
 mod tests {
     use super::*;
     use specta_typescript::Typescript;
-    use std::path::PathBuf;
 
     #[test]
     fn export_specta_bindings() {

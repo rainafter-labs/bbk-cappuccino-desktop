@@ -6,6 +6,14 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 /** Commands */
 export const commands = {
 	getRuntimeInfo: (options?: InvokeOptions) => __TAURI_INVOKE<RuntimeInfoDto_Serialize>("get_runtime_info", undefined, options),
+	settingsGet: (options?: InvokeOptions) => __TAURI_INVOKE<AppSettings_Serialize>("settings_get", undefined, options),
+	settingsUpdate: (settings: AppSettings_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<AppSettings_Serialize>("settings_update", { settings }, options),
+	firmwareProbe: (dir: string, options?: InvokeOptions) => __TAURI_INVOKE<FirmwareProbeResultDto_Serialize>("firmware_probe", { dir }, options),
+	firmwareList: (options?: InvokeOptions) => __TAURI_INVOKE<FirmwareProfileDto_Serialize[]>("firmware_list", undefined, options),
+	firmwareImportDir: (dir: string, label: string | null, options?: InvokeOptions) => __TAURI_INVOKE<FirmwareProfileDto_Serialize>("firmware_import_dir", { dir, label }, options),
+	firmwareImportZip: (zipPath: string, label: string | null, options?: InvokeOptions) => __TAURI_INVOKE<FirmwareProfileDto_Serialize>("firmware_import_zip", { zipPath, label }, options),
+	firmwareRemove: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("firmware_remove", { id }, options),
+	firmwareDetectLocalDefault: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("firmware_detect_local_default", undefined, options),
 	sidecarStart: (options?: InvokeOptions) => __TAURI_INVOKE<HelloAckDto>("sidecar_start", undefined, options),
 	sidecarBoot: (params: BootParamsDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("sidecar_boot", { params }, options),
 	sidecarStop: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("sidecar_stop", undefined, options),
@@ -21,11 +29,44 @@ export const commands = {
 	sidecarPing: (ts: number | null, options?: InvokeOptions) => __TAURI_INVOKE<PingResultDto_Serialize>("sidecar_ping", { ts }, options),
 	subscribeFrames: (channel: Channel<TAURI_RESPONSE>, options?: InvokeOptions) => __TAURI_INVOKE<null>("subscribe_frames", { channel }, options),
 	subscribeEvents: (channel: Channel<Value>, options?: InvokeOptions) => __TAURI_INVOKE<null>("subscribe_events", { channel }, options),
-	subscribeAudio: (channel: Channel<Value>, options?: InvokeOptions) => __TAURI_INVOKE<null>("subscribe_audio", { channel }, options),
+	subscribeAudio: (channel: Channel<TAURI_RESPONSE>, options?: InvokeOptions) => __TAURI_INVOKE<null>("subscribe_audio", { channel }, options),
+	/**  将模拟器回传的 PNG 截图字节保存至用户指定文件路径 */
+	saveScreenshotFile: (path: string, pngBytes: number[], options?: InvokeOptions) => __TAURI_INVOKE<null>("save_screenshot_file", { path, pngBytes }, options),
 	reportP0Benchmark: (report: P0BenchmarkReportDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("report_p0_benchmark", { report }, options),
 };
 
 /* Types */
+/**  持久化桌面壳应用设置 DTO（与前端 `useAppStore` 双向同步） */
+export type AppSettings = AppSettings_Serialize | AppSettings_Deserialize;
+
+/**  持久化桌面壳应用设置 DTO（与前端 `useAppStore` 双向同步） */
+export type AppSettings_Deserialize = {
+	complianceAccepted?: boolean,
+	activeFirmwareId?: string | null,
+	variant?: string,
+	quality?: string,
+	cameraMode?: string,
+	lightingPreset?: string,
+	locale?: string,
+	masterVolume?: number | null,
+	muted?: boolean,
+	bootOptions?: BootPreferences_Deserialize,
+};
+
+/**  持久化桌面壳应用设置 DTO（与前端 `useAppStore` 双向同步） */
+export type AppSettings_Serialize = {
+	complianceAccepted: boolean,
+	activeFirmwareId: string | null,
+	variant: string,
+	quality: string,
+	cameraMode: string,
+	lightingPreset: string,
+	locale: string,
+	masterVolume: number | null,
+	muted: boolean,
+	bootOptions: BootPreferences_Serialize,
+};
+
 /**  模拟器启动参数 DTO */
 export type BootParamsDto = BootParamsDto_Serialize | BootParamsDto_Deserialize;
 
@@ -59,6 +100,103 @@ export type BootParamsDto_Serialize = {
 	slice_size: number | null,
 	audio_sink: string | null,
 	camera_mode: string | null,
+};
+
+/**  默认开机引导选项偏好 */
+export type BootPreferences = BootPreferences_Serialize | BootPreferences_Deserialize;
+
+/**  默认开机引导选项偏好 */
+export type BootPreferences_Deserialize = {
+	skipBootAnim?: boolean,
+	virtualSim?: boolean,
+	enableNet?: boolean,
+	sdImg?: string | null,
+};
+
+/**  默认开机引导选项偏好 */
+export type BootPreferences_Serialize = {
+	skipBootAnim: boolean,
+	virtualSim: boolean,
+	enableNet: boolean,
+	sdImg: string | null,
+};
+
+/**  单个固件镜像文件的校验摘要 */
+export type FirmwareImageDigestDto = {
+	name: string,
+	bytes: number,
+	sha256: string,
+};
+
+/**  调用 `firmware probe --json` 返回的结构化探测结果 */
+export type FirmwareProbeResultDto = FirmwareProbeResultDto_Serialize | FirmwareProbeResultDto_Deserialize;
+
+/**  调用 `firmware probe --json` 返回的结构化探测结果 */
+export type FirmwareProbeResultDto_Deserialize = {
+	firmwareDir: string,
+	secondaryRomOffset: string,
+	ramSize: number,
+	demandPagingSize: number,
+	rom: FirmwareImageDigestDto,
+	secondaryRom: FirmwareImageDigestDto,
+	demandPagingRom0: FirmwareImageDigestDto,
+	symbols: FirmwareSymbolsDigestDto,
+	factoryArchive?: string | null,
+	milestones: { [key in string]: string | null },
+};
+
+/**  调用 `firmware probe --json` 返回的结构化探测结果 */
+export type FirmwareProbeResultDto_Serialize = {
+	firmwareDir: string,
+	secondaryRomOffset: string,
+	ramSize: number,
+	demandPagingSize: number,
+	rom: FirmwareImageDigestDto,
+	secondaryRom: FirmwareImageDigestDto,
+	demandPagingRom0: FirmwareImageDigestDto,
+	symbols: FirmwareSymbolsDigestDto,
+	factoryArchive: string | null,
+	milestones: { [key in string]: string | null },
+};
+
+/**  持久化在固件保险库中的已验证固件档案 */
+export type FirmwareProfileDto = FirmwareProfileDto_Serialize | FirmwareProfileDto_Deserialize;
+
+/**  持久化在固件保险库中的已验证固件档案 */
+export type FirmwareProfileDto_Deserialize = {
+	id: string,
+	label: string,
+	firmwareDir: string,
+	sourceKind: FirmwareSourceKind,
+	fingerprintSha256: string,
+	symbolsCount: number,
+	factoryArchive?: string | null,
+	importedAtMs: number,
+	validOnDisk: boolean,
+};
+
+/**  持久化在固件保险库中的已验证固件档案 */
+export type FirmwareProfileDto_Serialize = {
+	id: string,
+	label: string,
+	firmwareDir: string,
+	sourceKind: FirmwareSourceKind,
+	fingerprintSha256: string,
+	symbolsCount: number,
+	factoryArchive: string | null,
+	importedAtMs: number,
+	validOnDisk: boolean,
+};
+
+/**  固件档案来源类型（目录原位引用 / ZIP 归档托管解压） */
+export type FirmwareSourceKind = "directory" | "zip";
+
+/**  固件 `.sym` 符号表文件的校验摘要 */
+export type FirmwareSymbolsDigestDto = {
+	name: string,
+	bytes: number,
+	sha256: string,
+	count: number,
 };
 
 /**

@@ -1,10 +1,12 @@
 //! Sidecar 进程控制与 IPC 流订阅 Tauri 命令实现。
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use bbk_protocol::{
     AudioHasReplyPayload, BootPayload, CameraFramePayload, EmptyPayload, HostMessage, KeyPayload,
-    PowerEnvPayload, RunControlPayload, ScreenshotReqPayload, SdPayload, PIXEL_FMT_RGB24,
+    PowerEnvPayload, RunControlPayload, ScreenshotReqPayload, SdPayload,
+    MAX_SCREENSHOT_PAYLOAD_BYTES, PIXEL_FMT_RGB24,
 };
 use bytes::Bytes;
 use tauri::ipc::{Channel, Response};
@@ -239,8 +241,35 @@ pub async fn subscribe_events(
 #[specta::specta]
 pub async fn subscribe_audio(
     state: State<'_, Arc<AppState>>,
-    channel: Channel<serde_json::Value>,
+    channel: Channel<Response>,
 ) -> Result<(), String> {
     state.bridge.bind_audio_channel(channel).await;
+    Ok(())
+}
+
+/// 将模拟器回传的 PNG 截图字节保存至用户指定文件路径
+#[tauri::command]
+#[specta::specta]
+pub async fn save_screenshot_file(path: String, png_bytes: Vec<u8>) -> Result<(), String> {
+    if png_bytes.is_empty() {
+        return Err("截图载荷为空".to_string());
+    }
+    if png_bytes.len() > MAX_SCREENSHOT_PAYLOAD_BYTES {
+        return Err(format!(
+            "截图载荷大小 ({}) 超出上限 ({MAX_SCREENSHOT_PAYLOAD_BYTES})",
+            png_bytes.len()
+        ));
+    }
+    let out_path = PathBuf::from(&path);
+    if let Some(parent) = out_path.parent() {
+        if !parent.as_os_str().is_empty() {
+            tokio::fs::create_dir_all(parent)
+                .await
+                .map_err(|e| format!("创建截图输出目录失败: {e}"))?;
+        }
+    }
+    tokio::fs::write(&out_path, &png_bytes)
+        .await
+        .map_err(|e| format!("保存截图文件失败: {e}"))?;
     Ok(())
 }

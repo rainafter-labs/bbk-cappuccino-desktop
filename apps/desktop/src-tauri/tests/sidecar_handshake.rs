@@ -1,9 +1,12 @@
 use bbk_cappuccino_desktop::bridge::BridgeHub;
+use bbk_cappuccino_desktop::firmware::FirmwareVault;
 use bbk_cappuccino_desktop::sidecar::{SidecarError, SidecarSupervisor};
 use bbk_cappuccino_desktop::upstream::UpstreamConfig;
-use bbk_protocol::{HostMessage, KeyPayload};
+use bbk_protocol::{
+    AudioHasReplyPayload, BootPayload, HostMessage, KeyPayload, ScreenshotReqPayload,
+};
 use serde_json::Value;
-use tauri::ipc::Channel;
+use tauri::ipc::{Channel, InvokeResponseBody};
 use tokio::sync::mpsc;
 
 #[tokio::test]
@@ -84,4 +87,278 @@ async fn real_sidecar_handshake_ping_not_booted_and_shutdown() {
         .await
         .expect_err("expected NotRunning after stop");
     assert!(matches!(err, SidecarError::NotRunning));
+}
+
+#[tokio::test]
+async fn unexpected_sidecar_exit_clears_session_and_emits_fatal() {
+    let upstream = UpstreamConfig::load_default().expect("load upstream config");
+    let mut spec = upstream.launch_spec().expect("build launch spec");
+    let tool = upstream.tool_launch_spec().expect("tool spec");
+    spec.program = tool.program;
+    // 保留 `uv run --directory <emu> python`，剥离 `-m mtk6235.server` 以运行内联崩溃测试脚本
+    spec.args = tool
+        .base_args
+        .into_iter()
+        .take_while(|a| a != "-m")
+        .collect();
+    // 用内联 Python 脚本完成一次 HELLO/HELLO_ACK 握手后立即以退出码 42 异常退出，验证会话清理与崩溃恢复能力
+    spec.args.extend([
+        "-c".to_string(),
+        r#"
+import os, sys, time
+from mtk6235.server.transport import StdioTransport
+from mtk6235.server.protocol import MsgKind, PROTOCOL_VERSION
+tr = StdioTransport.claim_stdio()
+tr.start()
+while True:
+    fr = tr.recv(timeout=0.5)
+    if fr is None:
+        continue
+    if fr.kind == MsgKind.HELLO:
+        tr.send_control(MsgKind.HELLO_ACK, {"protocol_version": PROTOCOL_VERSION, "package_version": "0.2.0-crash-test", "capabilities": []})
+        break
+print("crash-sentinel-stderr", file=sys.stderr, flush=True)
+time.sleep(0.15)
+os._exit(42)
+"#
+        .to_string(),
+    ]);
+    spec.working_dir = tool.working_dir;
+
+    let bridge = BridgeHub::new();
+    let (ev_tx, mut ev_rx) = mpsc::unbounded_channel::<Value>();
+    bridge
+        .bind_event_channel(Channel::new(move |body| {
+            if let tauri::ipc::InvokeResponseBody::Json(s) = body {
+                if let Ok(v) = serde_json::from_str::<Value>(&s) {
+                    let _ = ev_tx.send(v);
+                }
+            }
+            Ok(())
+        }))
+        .await;
+
+    let supervisor = SidecarSupervisor::new(spec, bridge);
+    let ack = supervisor.start().await.expect("start crashing sidecar");
+    assert_eq!(ack.package_version, "0.2.0-crash-test");
+    assert!(supervisor.is_running().await);
+
+    let mut saw_fatal_exit = false;
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
+    while tokio::time::Instant::now() < deadline {
+        match tokio::time::timeout(std::time::Duration::from_millis(500), ev_rx.recv()).await {
+            Ok(Some(ev)) => {
+                if ev.get("type").and_then(|v| v.as_str()) == Some("fatal")
+                    && ev.pointer("/data/code").and_then(|v| v.as_str()) == Some("sidecar_exited")
+                {
+                    let detail = ev.pointer("/data/detail").and_then(|v| v.as_str()).unwrap_or("");
+                    assert!(detail.contains("crash-sentinel-stderr"), "detail={detail}");
+                    saw_fatal_exit = true;
+                    break;
+                }
+            }
+            _ => continue,
+        }
+    }
+    assert!(saw_fatal_exit, "expected fatal(code='sidecar_exited')");
+    assert!(
+        !supervisor.is_running().await,
+        "session must be cleared after unexpected exit"
+    );
+}
+
+#[tokio::test]
+async fn real_firmware_e2e_probe_boot_key_audio_screenshot_shutdown() {
+    let upstream = UpstreamConfig::load_default().expect("load upstream config");
+    let Some(fw_dir) = upstream.detect_default_firmware_dir() else {
+        eprintln!("[skip] no local default firmware configured in emulator.toml");
+        return;
+    };
+
+    let tmp_data = std::env::temp_dir().join(format!("bbk_e2e_fw_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp_data);
+    std::fs::create_dir_all(&tmp_data).unwrap();
+
+    let tool_spec = upstream.tool_launch_spec().expect("tool spec");
+    let vault = FirmwareVault::new(tmp_data.clone(), tool_spec);
+    let probe = vault
+        .probe_dir(&fw_dir)
+        .await
+        .expect("probe local default firmware");
+    assert!(probe.rom.bytes > 0);
+    assert!(probe.symbols.count > 0);
+
+    let bridge = BridgeHub::new();
+    let (ev_tx, mut ev_rx) = mpsc::unbounded_channel::<Value>();
+    let (frame_tx, mut frame_rx) = mpsc::unbounded_channel::<Vec<u8>>();
+    let (audio_tx, mut audio_rx) = mpsc::unbounded_channel::<Vec<u8>>();
+
+    bridge
+        .bind_event_channel(Channel::new(move |body| {
+            if let InvokeResponseBody::Json(s) = body {
+                if let Ok(v) = serde_json::from_str::<Value>(&s) {
+                    let _ = ev_tx.send(v);
+                }
+            }
+            Ok(())
+        }))
+        .await;
+    bridge
+        .bind_frame_channel(Channel::new(move |body| {
+            if let InvokeResponseBody::Raw(bytes) = body {
+                let _ = frame_tx.send(bytes);
+            }
+            Ok(())
+        }))
+        .await;
+    bridge
+        .bind_audio_channel(Channel::new(move |body| {
+            if let InvokeResponseBody::Raw(bytes) = body {
+                let _ = audio_tx.send(bytes);
+            }
+            Ok(())
+        }))
+        .await;
+
+    let spec = upstream.launch_spec().expect("launch spec");
+    let supervisor = SidecarSupervisor::new(spec, bridge);
+    let _ack = supervisor.start().await.expect("start sidecar");
+
+    // 后台消费音频通道，对 audio_has 及时应答并统计音频包
+    let sup_audio = supervisor.clone();
+    let audio_task = tokio::spawn(async move {
+        let mut audio_packets = 0usize;
+        while let Some(pkt) = audio_rx.recv().await {
+            audio_packets += 1;
+            if pkt.first() == Some(&0x00) {
+                if let Ok(v) = serde_json::from_slice::<Value>(&pkt[1..]) {
+                    if v.get("type").and_then(|t| t.as_str()) == Some("audio_has") {
+                        if let Some(id) = v.get("id").and_then(|s| s.as_str()) {
+                            let _ = sup_audio
+                                .send_message(HostMessage::AudioHasReply(AudioHasReplyPayload {
+                                    id: id.to_string(),
+                                    has: false,
+                                }))
+                                .await;
+                        }
+                    }
+                }
+            }
+        }
+        audio_packets
+    });
+
+    supervisor
+        .send_message(HostMessage::Boot(BootPayload {
+            firmware_dir: Some(fw_dir.to_string_lossy().into_owned()),
+            config_path: None,
+            no_config: None,
+            nand_img: None,
+            factory_archive: None,
+            factory_config_dir: None,
+            sd_img: None,
+            sd_pack: None,
+            no_sd: None,
+            virtual_sim: Some(true),
+            enable_net: Some(false),
+            https_proxy: None,
+            skip_boot_anim: Some(true),
+            trace_mmio: None,
+            slice_size: None,
+            audio_sink: Some("protocol".to_string()),
+            camera_mode: Some("external".to_string()),
+            camera_device: None,
+            soundfont: None,
+        }))
+        .await
+        .expect("send boot");
+
+    let mut saw_ready = false;
+    let mut saw_idle_or_frame = false;
+    let mut saw_device_state = false;
+    let boot_deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(20);
+    while tokio::time::Instant::now() < boot_deadline && !(saw_ready && saw_idle_or_frame && saw_device_state) {
+        tokio::select! {
+            Some(fr) = frame_rx.recv() => {
+                assert!(fr.len() >= 9 + 240 * 320 * 3);
+                let w = u16::from_be_bytes([fr[0], fr[1]]);
+                let h = u16::from_be_bytes([fr[2], fr[3]]);
+                assert_eq!((w, h), (240, 320));
+                saw_idle_or_frame = true;
+            }
+            Some(ev) = ev_rx.recv() => {
+                match ev.get("type").and_then(|v| v.as_str()) {
+                    Some("ready") => saw_ready = true,
+                    Some("device_state") => saw_device_state = true,
+                    Some("error") => {
+                        let code = ev.pointer("/data/code").and_then(|v| v.as_str()).unwrap_or("");
+                        assert_ne!(code, "boot_failed", "boot failed: {ev}");
+                    }
+                    _ => {}
+                }
+            }
+            _ = tokio::time::sleep(std::time::Duration::from_millis(100)) => {}
+        }
+    }
+    assert!(saw_ready, "expected ready event");
+    assert!(saw_idle_or_frame, "expected first 240x320 LCD frame");
+    assert!(saw_device_state, "expected device_state event");
+
+    // 等待到达待机或稳定运行，发送按键进入菜单并请求 PNG 截屏
+    tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+    supervisor
+        .send_message(HostMessage::Key(KeyPayload {
+            code: "LSK".to_string(),
+            down: true,
+        }))
+        .await
+        .unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(120)).await;
+    supervisor
+        .send_message(HostMessage::Key(KeyPayload {
+            code: "LSK".to_string(),
+            down: false,
+        }))
+        .await
+        .unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+
+    supervisor
+        .send_message(HostMessage::Screenshot(ScreenshotReqPayload {
+            format: Some("png".to_string()),
+        }))
+        .await
+        .unwrap();
+
+    let mut saw_png_screenshot = false;
+    let shot_deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
+    while tokio::time::Instant::now() < shot_deadline {
+        match tokio::time::timeout(std::time::Duration::from_millis(300), ev_rx.recv()).await {
+            Ok(Some(ev)) => {
+                if ev.get("type").and_then(|v| v.as_str()) == Some("screenshot_data") {
+                    let fmt = ev.pointer("/data/fmt").and_then(|v| v.as_u64());
+                    let arr = ev.pointer("/data/data").and_then(|v| v.as_array());
+                    assert_eq!(fmt, Some(1));
+                    let bytes: Vec<u8> = arr
+                        .expect("screenshot data array")
+                        .iter()
+                        .map(|n| n.as_u64().unwrap_or(0) as u8)
+                        .collect();
+                    assert!(bytes.starts_with(&[137, 80, 78, 71]), "expected PNG signature");
+                    saw_png_screenshot = true;
+                    break;
+                }
+            }
+            _ => continue,
+        }
+    }
+    assert!(saw_png_screenshot, "expected PNG screenshot_data");
+
+    let shutdown = supervisor.stop().await.expect("stop real firmware");
+    assert!(shutdown.flushed);
+    drop(supervisor);
+    let _audio_count = tokio::time::timeout(std::time::Duration::from_secs(2), audio_task)
+        .await
+        .ok();
+    let _ = std::fs::remove_dir_all(&tmp_data);
 }

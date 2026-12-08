@@ -13,11 +13,13 @@ fn configure_linux_webview<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) 
     if let Err(err) = window.with_webview(|platform_webview| {
         let webview = platform_webview.inner();
         if let Some(settings) = WebViewExt::settings(&webview) {
-            // Why: Linux WebKitGTK 默认未开启 media-stream，且必须接管 permission-request 显式 allow()，
-            // 否则 `getUserMedia` 调用会在无交互弹窗时被静默拒绝或挂起。
+            // Why: Linux WebKitGTK 默认未开启 media-stream，且需显式启用 WebAudio 与免手势播放，
+            // 否则 `getUserMedia` 与开机动画/提示音在自动引导阶段可能被策略拦截或静音。
             settings.set_enable_media_stream(true);
             settings.set_enable_webgl(true);
-            log::info!("[linux:wry] Enabled WebKitGTK media-stream and WebGL");
+            settings.set_enable_webaudio(true);
+            settings.set_media_playback_requires_user_gesture(false);
+            log::info!("[linux:wry] Enabled WebKitGTK media-stream, WebGL, WebAudio, and autoplay");
         }
         webview.connect_permission_request(|_wv, req| {
             if req.is::<UserMediaPermissionRequest>() {
@@ -35,11 +37,8 @@ fn configure_linux_webview<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) 
 /// 在 `R: tauri::Runtime` 泛型抽象下组装并运行 Tauri 桌面应用，严格隔离 Wry 与 CEF 后端差异（架构约束 D1）。
 pub fn run_app<R: tauri::Runtime>(builder: tauri::Builder<R>) {
     let upstream = UpstreamConfig::load_default().expect("load upstreams.toml configuration");
-    let app_state = Arc::new(AppState::new(upstream).expect("initialize AppState"));
     let specta = specta_builder::<R>();
 
-    let state_for_setup = app_state.clone();
-    let exit_notify = app_state.exit_notify.clone();
     let app = builder
         .plugin(
             tauri_plugin_log::Builder::new()
@@ -47,9 +46,18 @@ pub fn run_app<R: tauri::Runtime>(builder: tauri::Builder<R>) {
                 .build(),
         )
         .plugin(tauri_plugin_dialog::init())
-        .manage(state_for_setup)
         .invoke_handler(specta.invoke_handler())
         .setup(move |app| {
+            // Why: 必须在 `.setup` 内通过 `app.path().app_data_dir()` 取得平台规范应用数据目录后再构造 AppState，确保不硬编码用户目录。
+            let data_dir = app
+                .path()
+                .app_data_dir()
+                .map_err(|e| format!("resolve app_data_dir: {e}"))?;
+            std::fs::create_dir_all(&data_dir)?;
+            let app_state = Arc::new(AppState::new(upstream.clone(), data_dir)?);
+            let exit_notify = app_state.exit_notify.clone();
+            app.manage(app_state);
+
             specta.mount_events(app);
             let app_handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
@@ -68,10 +76,9 @@ pub fn run_app<R: tauri::Runtime>(builder: tauri::Builder<R>) {
             }
             Ok(())
         })
-        .on_window_event({
-            let state = app_state.clone();
-            move |_window, event| {
-                if matches!(event, WindowEvent::CloseRequested { .. }) {
+        .on_window_event(|window, event| {
+            if matches!(event, WindowEvent::CloseRequested { .. }) {
+                if let Some(state) = window.try_state::<Arc<AppState>>() {
                     let sup = state.supervisor.clone();
                     tauri::async_runtime::block_on(async move {
                         let _ = sup.stop().await;
@@ -82,13 +89,14 @@ pub fn run_app<R: tauri::Runtime>(builder: tauri::Builder<R>) {
         .build(tauri::generate_context!())
         .expect("build Tauri application");
 
-    let state_for_exit = app_state;
-    app.run(move |_app_handle, event| {
+    app.run(|app_handle, event| {
         if matches!(event, RunEvent::Exit) {
-            let sup = state_for_exit.supervisor.clone();
-            tauri::async_runtime::block_on(async move {
-                let _ = sup.stop().await;
-            });
+            if let Some(state) = app_handle.try_state::<Arc<AppState>>() {
+                let sup = state.supervisor.clone();
+                tauri::async_runtime::block_on(async move {
+                    let _ = sup.stop().await;
+                });
+            }
         }
     });
 }

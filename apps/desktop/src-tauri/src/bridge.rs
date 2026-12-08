@@ -9,7 +9,7 @@ use tokio::task::JoinHandle;
 #[derive(Default)]
 struct BridgeInner {
     event_tx: Option<mpsc::UnboundedSender<serde_json::Value>>,
-    audio_tx: Option<mpsc::UnboundedSender<serde_json::Value>>,
+    audio_tx: Option<mpsc::UnboundedSender<Vec<u8>>>,
     frame_task: Option<JoinHandle<()>>,
     event_task: Option<JoinHandle<()>>,
     audio_task: Option<JoinHandle<()>>,
@@ -82,16 +82,19 @@ impl BridgeHub {
         }));
     }
 
-    pub async fn bind_audio_channel(&self, channel: Channel<serde_json::Value>) {
-        let (tx, mut rx) = mpsc::unbounded_channel::<serde_json::Value>();
+    pub async fn bind_audio_channel(&self, channel: Channel<Response>) {
+        let (tx, mut rx) = mpsc::unbounded_channel::<Vec<u8>>();
         let mut inner = self.inner.lock().await;
         if let Some(old) = inner.audio_task.take() {
             old.abort();
         }
         inner.audio_tx = Some(tx);
         inner.audio_task = Some(tokio::spawn(async move {
-            while let Some(cmd) = rx.recv().await {
-                if channel.send(cmd).is_err() {
+            while let Some(packet) = rx.recv().await {
+                if channel
+                    .send(Response::new(InvokeResponseBody::Raw(packet)))
+                    .is_err()
+                {
                     break;
                 }
             }
@@ -120,10 +123,21 @@ impl BridgeHub {
         }
     }
 
-    pub async fn publish_audio_json(&self, val: serde_json::Value) {
+    /// // Why: 音频控制指令与最高 16 MiB 的 `audio_load` WAV 载荷复用同一个有序 Raw 通道，
+    /// 用首字节标签 `0x00`（UTF-8 JSON 控制指令）与 `0x01`（原始二进制载荷）严格保持 FIFO 顺序并消除 JSON 数组序列化开销。
+    pub async fn publish_audio_packet(&self, packet: Vec<u8>) {
         let inner = self.inner.lock().await;
         if let Some(tx) = &inner.audio_tx {
-            let _ = tx.send(val);
+            let _ = tx.send(packet);
+        }
+    }
+
+    pub async fn publish_audio_json(&self, val: serde_json::Value) {
+        if let Ok(json_bytes) = serde_json::to_vec(&val) {
+            let mut packet = Vec::with_capacity(1 + json_bytes.len());
+            packet.push(0x00);
+            packet.extend_from_slice(&json_bytes);
+            self.publish_audio_packet(packet).await;
         }
     }
 
@@ -197,13 +211,16 @@ impl BridgeHub {
                     .await;
             }
             SidecarMessage::AudioLoad(p) => {
-                self.publish_audio_json(json!({
-                    "type": "audio_load",
-                    "id": p.audio_id,
-                    "fmt": p.fmt,
-                    "audioBytes": p.audio_bytes.to_vec(),
-                }))
-                .await;
+                let id_bytes = p.audio_id.as_bytes();
+                if let Ok(id_len) = u16::try_from(id_bytes.len()) {
+                    let mut packet = Vec::with_capacity(4 + id_bytes.len() + p.audio_bytes.len());
+                    packet.push(0x01);
+                    packet.extend_from_slice(&id_len.to_be_bytes());
+                    packet.extend_from_slice(id_bytes);
+                    packet.push(p.fmt);
+                    packet.extend_from_slice(&p.audio_bytes);
+                    self.publish_audio_packet(packet).await;
+                }
             }
             SidecarMessage::AudioPlay(p) => {
                 self.publish_audio_json(json!({

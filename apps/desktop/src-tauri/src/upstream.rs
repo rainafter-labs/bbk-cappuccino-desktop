@@ -63,6 +63,16 @@ pub struct SidecarLaunchSpec {
     pub default_emulator_toml: Option<String>,
 }
 
+/// 离线 CLI 工具子命令（`firmware probe` / `sd`）启动规格。
+/// // Why: 本地联调模式直接调用 `uv run python -m mtk6235.server`，打包发布模式调用 `mtk6235-sidecar` 可执行文件。
+#[derive(Debug, Clone)]
+pub struct ToolLaunchSpec {
+    pub mode: String,
+    pub program: String,
+    pub base_args: Vec<String>,
+    pub working_dir: String,
+}
+
 #[derive(Debug, Clone)]
 pub struct UpstreamConfig {
     pub repo_root: PathBuf,
@@ -123,16 +133,17 @@ fn resolve_uv_binary() -> String {
     "uv".to_string()
 }
 
-fn check_emulator_default_firmware(emu_dir: &Path) -> (bool, Option<String>) {
+fn resolve_emulator_default_firmware_dir(emu_dir: &Path) -> (Option<PathBuf>, Option<String>) {
     let toml_path = emu_dir.join("emulator.toml");
     if !toml_path.is_file() {
-        return (false, None);
+        return (None, None);
     }
+    let toml_str = Some(toml_path.to_string_lossy().into_owned());
     let Ok(raw) = std::fs::read_to_string(&toml_path) else {
-        return (false, Some(toml_path.to_string_lossy().into_owned()));
+        return (None, toml_str);
     };
     let Ok(val) = toml::from_str::<toml::Value>(&raw) else {
-        return (false, Some(toml_path.to_string_lossy().into_owned()));
+        return (None, toml_str);
     };
     let fw_dir = val
         .get("firmware")
@@ -141,7 +152,7 @@ fn check_emulator_default_firmware(emu_dir: &Path) -> (bool, Option<String>) {
         .map(str::trim)
         .filter(|s| !s.is_empty());
 
-    let available = fw_dir.is_some_and(|raw_path| {
+    let resolved = fw_dir.and_then(|raw_path| {
         let expanded = if let Some(rest) = raw_path.strip_prefix("~/") {
             std::env::var("HOME")
                 .map(|h| PathBuf::from(h).join(rest))
@@ -154,9 +165,18 @@ fn check_emulator_default_firmware(emu_dir: &Path) -> (bool, Option<String>) {
                 emu_dir.join(p)
             }
         };
-        expanded.is_dir()
+        if expanded.is_dir() {
+            Some(std::fs::canonicalize(&expanded).unwrap_or(expanded))
+        } else {
+            None
+        }
     });
-    (available, Some(toml_path.to_string_lossy().into_owned()))
+    (resolved, toml_str)
+}
+
+fn check_emulator_default_firmware(emu_dir: &Path) -> (bool, Option<String>) {
+    let (resolved, toml_str) = resolve_emulator_default_firmware_dir(emu_dir);
+    (resolved.is_some(), toml_str)
 }
 
 impl UpstreamConfig {
@@ -283,5 +303,32 @@ impl UpstreamConfig {
             default_firmware_available: false,
             default_emulator_toml: None,
         })
+    }
+
+    /// 构造离线 CLI 工具（`firmware probe` / `sd`）启动规格。
+    pub fn tool_launch_spec(&self) -> Result<ToolLaunchSpec, UpstreamError> {
+        let spec = self.launch_spec()?;
+        let base_args = if spec.mode == "local" {
+            spec.args
+                .into_iter()
+                .take_while(|arg| arg != "--protocol")
+                .collect()
+        } else {
+            Vec::new()
+        };
+        Ok(ToolLaunchSpec {
+            mode: spec.mode,
+            program: spec.program,
+            base_args,
+            working_dir: spec.working_dir,
+        })
+    }
+
+    /// 仅在本地联调模式且 `../qemu/emulator.toml` 配置了有效目录时返回默认固件目录，用于向导一键验证导入。
+    pub fn detect_default_firmware_dir(&self) -> Option<PathBuf> {
+        let emu_dir = self.local_emulator_dir.as_ref()?;
+        let abs = std::fs::canonicalize(emu_dir).unwrap_or_else(|_| emu_dir.clone());
+        let (fw_dir, _) = resolve_emulator_default_firmware_dir(&abs);
+        fw_dir
     }
 }

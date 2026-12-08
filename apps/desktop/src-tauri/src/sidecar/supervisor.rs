@@ -1,5 +1,6 @@
+use std::collections::VecDeque;
 use std::process::Stdio;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -43,6 +44,7 @@ struct ActiveSession {
     writer_task: JoinHandle<()>,
     stderr_task: JoinHandle<()>,
     heartbeat_task: JoinHandle<()>,
+    stopping: Arc<AtomicBool>,
     hello_ack: HelloAckPayload,
 }
 
@@ -111,10 +113,19 @@ impl SidecarSupervisor {
             .ok_or_else(|| SidecarError::Closed("stderr pipe"))?;
 
         let bridge_stderr = self.bridge.clone();
+        let stderr_tail: Arc<Mutex<VecDeque<String>>> = Arc::new(Mutex::new(VecDeque::with_capacity(20)));
+        let stderr_tail_writer = stderr_tail.clone();
         let stderr_task = tokio::spawn(async move {
             let mut lines = BufReader::new(stderr).lines();
             while let Ok(Some(line)) = lines.next_line().await {
                 log::debug!("[sidecar:stderr] {line}");
+                {
+                    let mut tail = stderr_tail_writer.lock().await;
+                    if tail.len() >= 20 {
+                        tail.pop_front();
+                    }
+                    tail.push_back(line.clone());
+                }
                 bridge_stderr
                     .publish_event_json(json!({
                         "type": "log",
@@ -138,9 +149,13 @@ impl SidecarSupervisor {
         })
         .encode(hello_seq)?;
 
-        write_frame_async(&mut stdin, &hello_bytes).await?;
+        if let Err(err) = write_frame_async(&mut stdin, &hello_bytes).await {
+            stderr_task.abort();
+            let _ = child.kill().await;
+            return Err(err.into());
+        }
 
-        let ack = tokio::time::timeout(Duration::from_secs(15), async {
+        let ack_res = tokio::time::timeout(Duration::from_secs(15), async {
             loop {
                 let raw = read_frame_async(&mut stdout)
                     .await?
@@ -165,11 +180,24 @@ impl SidecarSupervisor {
                 }
             }
         })
-        .await
-        .map_err(|_| SidecarError::Timeout(Duration::from_secs(15)))??;
+        .await;
+        let ack = match ack_res {
+            Ok(Ok(ack)) => ack,
+            Ok(Err(err)) => {
+                stderr_task.abort();
+                let _ = child.kill().await;
+                return Err(err);
+            }
+            Err(_) => {
+                stderr_task.abort();
+                let _ = child.kill().await;
+                return Err(SidecarError::Timeout(Duration::from_secs(15)));
+            }
+        };
 
         let ok = satisfies_caret(&ack.protocol_version, &self.launch_spec.protocol_constraint)?;
         if !ok {
+            stderr_task.abort();
             let _ = child.kill().await;
             return Err(SidecarError::IncompatibleVersion {
                 actual: ack.protocol_version,
@@ -177,6 +205,7 @@ impl SidecarSupervisor {
             });
         }
 
+        let stopping = Arc::new(AtomicBool::new(false));
         let (write_tx, mut write_rx) = mpsc::channel::<Vec<u8>>(128);
         let writer_task = tokio::spawn(async move {
             while let Some(bytes) = write_rx.recv().await {
@@ -190,7 +219,11 @@ impl SidecarSupervisor {
         let bridge_reader = self.bridge.clone();
         let pong_waiter = self.pong_waiter.clone();
         let shutdown_waiter = self.shutdown_waiter.clone();
+        let session_ref = self.session.clone();
+        let stopping_reader = stopping.clone();
+        let stderr_tail_reader = stderr_tail.clone();
         let reader_task = tokio::spawn(async move {
+            let mut wire_error_msg: Option<String> = None;
             loop {
                 match read_frame_async(&mut stdout).await {
                     Ok(Some(raw)) => match SidecarMessage::decode(&raw) {
@@ -222,15 +255,54 @@ impl SidecarSupervisor {
                     }
                     Err(err) => {
                         log::error!("[sidecar:reader] wire error: {err}");
-                        bridge_reader
-                            .publish_event_json(json!({
-                                "type": "fatal",
-                                "data": { "code": "wire_error", "message": err.to_string() }
-                            }))
-                            .await;
+                        wire_error_msg = Some(err.to_string());
                         break;
                     }
                 }
+            }
+
+            // Why: 非主动 `stop()` 触发的 EOF/断线说明 sidecar 异常崩溃或提前退出；必须清理 `session` 槽位防止 `is_running()` 卡死在 true 并通知前端一键重启。
+            if !stopping_reader.load(Ordering::SeqCst) {
+                let taken = session_ref.lock().await.take();
+                let mut exit_desc = "unexpected stdout EOF".to_string();
+                if let Some(mut active) = taken {
+                    active.heartbeat_task.abort();
+                    active.writer_task.abort();
+                    active.stderr_task.abort();
+                    match active.child.try_wait() {
+                        Ok(Some(status)) => {
+                            exit_desc = format!("sidecar exited ({status})");
+                        }
+                        Ok(None) => {
+                            let _ = active.child.kill().await;
+                            exit_desc = "sidecar pipe closed unexpectedly".to_string();
+                        }
+                        Err(err) => {
+                            exit_desc = format!("sidecar wait error: {err}");
+                        }
+                    }
+                }
+                let tail_lines: Vec<String> = stderr_tail_reader.lock().await.iter().cloned().collect();
+                let detail = if tail_lines.is_empty() {
+                    None
+                } else {
+                    Some(tail_lines.join("\n"))
+                };
+                let (code, message) = if let Some(werr) = wire_error_msg {
+                    ("wire_error", format!("{exit_desc}: {werr}"))
+                } else {
+                    ("sidecar_exited", exit_desc)
+                };
+                bridge_reader
+                    .publish_event_json(json!({
+                        "type": "fatal",
+                        "data": {
+                            "code": code,
+                            "message": message,
+                            "detail": detail,
+                        }
+                    }))
+                    .await;
             }
         });
 
@@ -265,6 +337,7 @@ impl SidecarSupervisor {
             writer_task,
             stderr_task,
             heartbeat_task,
+            stopping,
             hello_ack: ack.clone(),
         });
 
@@ -310,6 +383,7 @@ impl SidecarSupervisor {
             }
         };
 
+        active.stopping.store(true, Ordering::SeqCst);
         active.heartbeat_task.abort();
 
         let (tx, rx) = oneshot::channel();
