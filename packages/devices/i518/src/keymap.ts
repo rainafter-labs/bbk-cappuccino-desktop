@@ -129,13 +129,36 @@ export const I518_KEY_LABELS: Readonly<Record<I518SemanticKey, { zh: string; en:
 
 export const I518_CAMERA_PRESETS = {
   use: {
-    position: [0, 0.005, 0.165] as [number, number, number],
-    target: [0, 0.004, 0] as [number, number, number],
-    fov: 35,
+    position: [0, 0.003, 0.26] as [number, number, number],
+    target: [0, 0.001, 0] as [number, number, number],
+    fov: 34,
   },
   inspect: {
-    position: [0.09, 0.045, 0.145] as [number, number, number],
+    position: [0.095, 0.048, 0.165] as [number, number, number],
     target: [0, 0, 0] as [number, number, number],
     fov: 36,
   },
+  front: {
+    position: [0, 0.003, 0.26] as [number, number, number],
+    target: [0, 0.001, 0] as [number, number, number],
+    fov: 34,
+  },
+  back: {
+    position: [0, 0.006, -0.24] as [number, number, number],
+    target: [0, 0, 0] as [number, number, number],
+    fov: 35,
+  },
+  side: {
+    position: [0.21, 0.018, 0.085] as [number, number, number],
+    target: [0, 0, 0] as [number, number, number],
+    fov: 35,
+  },
+  bottom: {
+    position: [0.035, -0.185, 0.095] as [number, number, number],
+    target: [0, -0.02, 0] as [number, number, number],
+    fov: 35,
+  },
 } as const;
+
+export type I518CameraPresetName = keyof typeof I518_CAMERA_PRESETS;
+export type I518InspectPreset = 'inspect' | 'front' | 'back' | 'side' | 'bottom';
