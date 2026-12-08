@@ -1,0 +1,117 @@
+//! Tauri IPC 命令路由、全局应用状态与 TypeScript 绑定生成器。
+
+pub mod dto;
+pub mod sidecar;
+
+pub use dto::*;
+
+use std::sync::Arc;
+
+use tauri::State;
+
+use crate::bridge::BridgeHub;
+use crate::sidecar::SidecarSupervisor;
+use crate::upstream::UpstreamConfig;
+
+/// 跨命令与运行时生命周期共享的全局应用状态
+pub struct AppState {
+    pub upstream: UpstreamConfig,
+    pub supervisor: SidecarSupervisor,
+    pub bridge: BridgeHub,
+    // Why: 通过 Notify 解耦自动基准测试退出信号与泛型 `R: tauri::Runtime` 窗口句柄，
+    // 避免在泛型 `specta_builder<R>` 内定义泛型命令触发 Rust E0401。
+    pub exit_notify: Arc<tokio::sync::Notify>,
+}
+
+impl AppState {
+    pub fn new(upstream: UpstreamConfig) -> Result<Self, String> {
+        let spec = upstream.launch_spec().map_err(|e| e.to_string())?;
+        let bridge = BridgeHub::new();
+        let supervisor = SidecarSupervisor::new(spec, bridge.clone());
+        Ok(Self {
+            upstream,
+            supervisor,
+            bridge,
+            exit_notify: Arc::new(tokio::sync::Notify::new()),
+        })
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn get_runtime_info(state: State<'_, Arc<AppState>>) -> Result<RuntimeInfoDto, String> {
+    let running = state.supervisor.is_running().await;
+    let runtime = if cfg!(feature = "runtime-wry") {
+        "wry".to_string()
+    } else {
+        "cef".to_string()
+    };
+    let auto_bench = std::env::var("BBK_P0_BENCH").ok().as_deref() == Some("1");
+    Ok(RuntimeInfoDto {
+        runtime,
+        target_triple: crate::upstream::current_target_triple().to_string(),
+        launch: state.supervisor.launch_spec().clone(),
+        sidecar_running: running,
+        auto_bench,
+    })
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn report_p0_benchmark(
+    state: State<'_, Arc<AppState>>,
+    report: P0BenchmarkReportDto,
+) -> Result<(), String> {
+    let json = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
+    println!("=== P0_BENCHMARK_JSON_BEGIN ===\n{json}\n=== P0_BENCHMARK_JSON_END ===");
+    if let Ok(out_path) = std::env::var("BBK_P0_BENCH_OUT") {
+        let _ = std::fs::write(&out_path, &json);
+    }
+    if std::env::var("BBK_P0_BENCH_EXIT").ok().as_deref() == Some("1") {
+        state.exit_notify.notify_one();
+    }
+    Ok(())
+}
+
+/// 组装支持任意 `R: tauri::Runtime` 的 `tauri-specta` 命令构建器
+pub fn specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
+    tauri_specta::Builder::<R>::new()
+        .dangerously_cast_bigints_to_number()
+        .commands(tauri_specta::collect_commands![
+            get_runtime_info,
+            sidecar::sidecar_start,
+            sidecar::sidecar_boot,
+            sidecar::sidecar_stop,
+            sidecar::sidecar_restart,
+            sidecar::sidecar_send_key,
+            sidecar::sidecar_release_all_keys,
+            sidecar::sidecar_run_control,
+            sidecar::sidecar_set_power_env,
+            sidecar::sidecar_sd,
+            sidecar::sidecar_request_screenshot,
+            sidecar::sidecar_send_camera_frame,
+            sidecar::sidecar_reply_audio_has,
+            sidecar::sidecar_ping,
+            sidecar::subscribe_frames,
+            sidecar::subscribe_events,
+            sidecar::subscribe_audio,
+            report_p0_benchmark,
+        ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use specta_typescript::Typescript;
+    use std::path::PathBuf;
+
+    #[test]
+    fn export_specta_bindings() {
+        let out_path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../src/bindings.ts");
+        // Why: `tauri::ipc::Response` 在 specta-typescript 中映射为未声明的 `TAURI_RESPONSE`，必须手动补充别名以通过类型检查。
+        let ts = Typescript::default().with_raw("export type TAURI_RESPONSE = ArrayBuffer;");
+        specta_builder::<tauri::Wry>()
+            .export(ts, &out_path)
+            .expect("export TypeScript bindings via tauri-specta");
+    }
+}
