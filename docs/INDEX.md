@@ -21,6 +21,7 @@
 | [architecture-plan.md](architecture-plan.md) | 可行性、决策、三仓库契约、运行时架构、场景、音频、路线图、风险 | 动手前先读；设计问题以它为准 |
 | [UPSTREAM_UPGRADES.md](UPSTREAM_UPGRADES.md) | 两个上游各自要做的改动、验收标准、提交范围、发布顺序、方案与现状的差异 | 在上游仓库开工、或升级 `upstreams.toml` 版本之前 |
 | [B6_THREEJS_COMPARISON.md](B6_THREEJS_COMPARISON.md) | `i518.glb` 在 Three.js 中的同机位对比、交互契约验证与运行时材质覆写建议 | 在桌面壳 `packages/scene` 实现手机材质与交互前 |
+| [BLENDER_SCREEN_RECESS_PLAN.md](BLENDER_SCREEN_RECESS_PLAN.md) | 非全贴合屏幕黑色内腔高度与四周窄黑边的 Blender 上游独立改造规划（B7） | 在 `../model/BBK-i518` 处理屏幕内腔深度与发布 `v1.0.1` 资产包前 |
 | [compat.md](compat.md) | 桌面壳 ↔ emulator / 协议 ↔ blender 资产版本兼容矩阵 | 升级 `upstreams.toml` 或发版时 |
 
 ## 3. 按任务找入口
@@ -30,7 +31,7 @@
 | 搭桌面壳骨架，决定 Linux 用 wry 还是 CEF | 方案 §3、§11、§12 |
 | 给 emulator 加 sidecar 模式 | 升级清单 §2（E1、E2、E7）；方案 §4.3–4.4、§5.3、§10 |
 | 做空间音频 | 方案 §8；升级清单 E3 |
-| 导出手机 Web 资产 | 升级清单 §3；方案 §9；[B6_THREEJS_COMPARISON.md](B6_THREEJS_COMPARISON.md) |
+| 导出手机 Web 资产 | 升级清单 §3；方案 §9；[B6_THREEJS_COMPARISON.md](B6_THREEJS_COMPARISON.md)；[BLENDER_SCREEN_RECESS_PLAN.md](BLENDER_SCREEN_RECESS_PLAN.md) |
 | 升级 `upstreams.toml` 里的版本 | 升级清单 §5；方案 §4.6–4.7 |
 | 做书桌场景与光照 | 方案 §6–§7 |
 | 判断某个依赖或素材的许可证能否使用 | 方案 §14 |
