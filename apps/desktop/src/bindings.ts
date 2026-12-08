@@ -45,6 +45,7 @@ export type AppSettings_Deserialize = {
 	activeFirmwareId?: string | null,
 	variant?: string,
 	quality?: string,
+	renderOptions?: RenderPreferences_Deserialize,
 	cameraMode?: string,
 	lightingPreset?: string,
 	locale?: string,
@@ -59,6 +60,7 @@ export type AppSettings_Serialize = {
 	activeFirmwareId: string | null,
 	variant: string,
 	quality: string,
+	renderOptions: RenderPreferences_Serialize,
 	cameraMode: string,
 	lightingPreset: string,
 	locale: string,
@@ -270,6 +272,31 @@ export type PowerEnvParamsDto_Serialize = {
 	battery_pct: number | null,
 	charger: boolean | null,
 	headset: boolean | null,
+};
+
+/**  3D 场景独立后处理与抗锯齿偏好设置 */
+export type RenderPreferences = RenderPreferences_Serialize | RenderPreferences_Deserialize;
+
+/**  3D 场景独立后处理与抗锯齿偏好设置 */
+export type RenderPreferences_Deserialize = {
+	hdrOffscreen?: boolean,
+	msaa?: boolean,
+	gtao?: boolean,
+	smaa?: boolean,
+	agxOutput?: boolean,
+	bloom?: boolean,
+	supersample?: string,
+};
+
+/**  3D 场景独立后处理与抗锯齿偏好设置 */
+export type RenderPreferences_Serialize = {
+	hdrOffscreen: boolean,
+	msaa: boolean,
+	gtao: boolean,
+	smaa: boolean,
+	agxOutput: boolean,
+	bloom: boolean,
+	supersample: string,
 };
 
 /**  运行控制指令 DTO（pause / resume / reset / speed） */

@@ -29,6 +29,33 @@ impl Default for BootPreferences {
     }
 }
 
+/// 3D 场景独立后处理与抗锯齿偏好设置
+#[derive(Debug, Clone, Serialize, Deserialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RenderPreferences {
+    pub hdr_offscreen: bool,
+    pub msaa: bool,
+    pub gtao: bool,
+    pub smaa: bool,
+    pub agx_output: bool,
+    pub bloom: bool,
+    pub supersample: String,
+}
+
+impl Default for RenderPreferences {
+    fn default() -> Self {
+        Self {
+            hdr_offscreen: true,
+            msaa: true,
+            gtao: true,
+            smaa: true,
+            agx_output: true,
+            bloom: true,
+            supersample: "1.25x".to_string(),
+        }
+    }
+}
+
 /// 持久化桌面壳应用设置 DTO（与前端 `useAppStore` 双向同步）
 #[derive(Debug, Clone, Serialize, Deserialize, Type, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
@@ -37,6 +64,7 @@ pub struct AppSettings {
     pub active_firmware_id: Option<String>,
     pub variant: String,
     pub quality: String,
+    pub render_options: RenderPreferences,
     pub camera_mode: String,
     pub lighting_preset: String,
     pub locale: String,
@@ -52,6 +80,7 @@ impl Default for AppSettings {
             active_firmware_id: None,
             variant: "White".to_string(),
             quality: "high".to_string(),
+            render_options: RenderPreferences::default(),
             camera_mode: "use".to_string(),
             lighting_preset: "studio".to_string(),
             locale: "zh-CN".to_string(),
@@ -70,6 +99,12 @@ impl AppSettings {
         }
         if !matches!(self.quality.as_str(), "ultra" | "high" | "low") {
             self.quality = "high".to_string();
+        }
+        if !matches!(
+            self.render_options.supersample.as_str(),
+            "auto" | "1x" | "1.25x" | "1.5x"
+        ) {
+            self.render_options.supersample = "auto".to_string();
         }
         if !matches!(self.camera_mode.as_str(), "use" | "inspect") {
             self.camera_mode = "use".to_string();
@@ -153,6 +188,15 @@ mod tests {
             active_firmware_id: Some("abc123".to_string()),
             variant: "Black".to_string(),
             quality: "invalid_tier".to_string(),
+            render_options: RenderPreferences {
+                hdr_offscreen: true,
+                msaa: false,
+                gtao: false,
+                smaa: true,
+                agx_output: true,
+                bloom: false,
+                supersample: "8x".to_string(),
+            },
             camera_mode: "inspect".to_string(),
             lighting_preset: "warm".to_string(),
             locale: "en-US".to_string(),
@@ -167,12 +211,24 @@ mod tests {
         };
         let saved = store.update(updated).expect("save settings");
         assert_eq!(saved.quality, "high");
+        assert_eq!(saved.render_options.supersample, "auto");
+        assert!(!saved.render_options.msaa);
+        assert!(!saved.render_options.gtao);
+        assert!(!saved.render_options.bloom);
         assert_eq!(saved.master_volume, 1.0);
         assert!(saved.boot_options.sd_img.is_none());
 
         // 重新加载验证原子持久化生效
         let reloaded = SettingsStore::new(tmp.clone()).get();
         assert_eq!(reloaded, saved);
+
+        // 旧版 settings.json 缺少 renderOptions 字段时应平滑向后兼容补全默认值
+        let legacy_json = r#"{"complianceAccepted":true,"variant":"Black","quality":"ultra"}"#;
+        std::fs::write(tmp.join("settings.json"), legacy_json).unwrap();
+        let migrated = SettingsStore::new(tmp.clone()).get();
+        assert!(migrated.compliance_accepted);
+        assert_eq!(migrated.quality, "ultra");
+        assert_eq!(migrated.render_options, RenderPreferences::default());
 
         // 损坏 JSON 文件时应优雅回退默认值而非 panic
         std::fs::write(tmp.join("settings.json"), b"{bad json").unwrap();
