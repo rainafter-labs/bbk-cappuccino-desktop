@@ -1,0 +1,7 @@
+# 复制为 upstreams.local.toml 后即可使用同级目录源码联调（该文件已被 .gitignore 忽略）
+
+[emulator]
+path = "../qemu"
+
+[blender]
+path = "../model/BBK-i518"

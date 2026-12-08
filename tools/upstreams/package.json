@@ -1,0 +1,20 @@
+{
+  "name": "@bbk-cappuccino/upstreams",
+  "version": "0.1.0",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "bin": {
+    "bbk-upstreams": "./src/cli.mjs"
+  },
+  "type": "module",
+  "scripts": {
+    "fetch": "node ./src/cli.mjs fetch",
+    "verify": "node ./src/cli.mjs verify",
+    "link": "node ./src/cli.mjs link",
+    "info": "node ./src/cli.mjs info",
+    "typecheck": "node --check ./src/cli.mjs && node --check ./src/utils.mjs && node --check ./src/emulator.mjs && node --check ./src/blender.mjs"
+  },
+  "dependencies": {
+    "smol-toml": "^1.9.1"
+  }
+}
