@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { type ThreeEvent, useFrame, useThree } from '@react-three/fiber';
-import type { I518KeyId, I518ManifestV1 } from '@bbk-cappuccino/device-i518';
+import { I518_PHONE_POSES, type I518KeyId, type I518ManifestV1 } from '@bbk-cappuccino/device-i518';
 import { KeyHintOverlay } from '@/components/KeyHintOverlay';
 import {
   applyVariantVisibility,
@@ -12,23 +12,41 @@ import {
 import { type AppliedMaterialsHandle, calibrateI518Materials } from '@/materials/i518Materials';
 import { LcdTextureController } from '@/materials/lcdTexture';
 import { FpsMetricsTracker } from '@/metrics/fpsTracker';
-import type { PhoneBenchSceneProps } from '@/types';
+import type { PhoneBenchSceneProps, SceneMode } from '@/types';
 
-const BASE_RIG_POS: [number, number, number] = [0, -0.056, 0];
+// Why: i518 GLB 节点原点位于机身底面，向下偏移半高 -0.0565m 后外层定位组中心即严格对齐机身几何中心。
+const CENTER_PIVOT_OFFSET: [number, number, number] = [0, -0.0565, 0];
+
+function resolveTargetPhonePose(sceneMode: SceneMode, hasDesk: boolean) {
+  if (!hasDesk) {
+    return { position: [0, 0, 0] as const, rotation: [0, 0, 0] as const };
+  }
+  if (sceneMode === 'desk' || sceneMode === 'onboarding') {
+    return I518_PHONE_POSES.desk;
+  }
+  if (sceneMode === 'panel' || sceneMode === 'form2d') {
+    return I518_PHONE_POSES.panel;
+  }
+  return I518_PHONE_POSES.held;
+}
 
 export interface PhoneModelRigProps extends Omit<PhoneBenchSceneProps, 'glbUrl' | 'manifest'> {
   gltfRoot: THREE.Group;
   manifest: I518ManifestV1;
+  hasDesk: boolean;
+  resolvedSceneMode: SceneMode;
   isHoveringKeyRef: React.MutableRefObject<boolean>;
   onKeyPointerActiveChange?: (active: boolean) => void;
 }
 
 /**
- * 手机 3D 装配与交互核心：管理 B6 材质校准、LCD 动态纹理与自定义着色器、按键背光、振动、实体按键按压动画与指针拾取。
+ * 手机 3D 装配与交互核心：管理 B6 材质校准、LCD 动态纹理与着色器、桌面放下/拿起/立牌位姿平滑补间、振动与实体按键按压。
  */
 export function PhoneModelRig({
   gltfRoot,
   manifest,
+  hasDesk,
+  resolvedSceneMode,
   variant,
   quality,
   backlight,
@@ -39,6 +57,7 @@ export function PhoneModelRig({
   latestFrame,
   activePressedKeys,
   onKeyInteraction,
+  onPhoneClickInDesk,
   onHoveredKeyChange,
   onKeyPointerActiveChange,
   onMetrics,
@@ -47,14 +66,19 @@ export function PhoneModelRig({
   isHoveringKeyRef,
 }: PhoneModelRigProps) {
   const { gl, invalidate } = useThree();
-  const groupRef = useRef<THREE.Group>(null);
+  const poseGroupRef = useRef<THREE.Group>(null);
+  const vibGroupRef = useRef<THREE.Group>(null);
   const matHandleRef = useRef<AppliedMaterialsHandle | null>(null);
   const keyTargets = useMemo(() => buildKeyTargets(gltfRoot, manifest, variant), [gltfRoot, manifest, variant]);
   const pressedPointerKeys = useRef(new Map<number, { semanticKey: string; keyId: I518KeyId }>());
   const fpsTrackerRef = useRef<FpsMetricsTracker | null>(null);
   const lastHoveredSemanticRef = useRef<string | null>(null);
+  const poseInitializedRef = useRef(false);
 
   const lcdController = useMemo(() => new LcdTextureController(manifest.screen.uvFlipY), [manifest.screen.uvFlipY]);
+  const targetPose = resolveTargetPhonePose(resolvedSceneMode, hasDesk);
+  const [tx, ty, tz] = targetPose.position;
+  const [rx, ry, rz] = targetPose.rotation;
 
   const setCursorHover = (semanticKey: string | null) => {
     isHoveringKeyRef.current = semanticKey !== null;
@@ -75,7 +99,6 @@ export function PhoneModelRig({
     };
   }, []);
 
-  // 校准导入的 GLTF 材质并挂载 LCD DataTexture（初始档位与背光由下方专用 effect 同步）
   useEffect(() => {
     const handle = calibrateI518Materials(gltfRoot, gl, lcdController.texture, 'high');
     matHandleRef.current = handle;
@@ -110,13 +133,22 @@ export function PhoneModelRig({
     return () => lcdController.dispose();
   }, [lcdController]);
 
-  // 根据当前配色切换根节点显隐
   useEffect(() => {
     applyVariantVisibility(gltfRoot, manifest, variant);
     invalidate();
   }, [gltfRoot, manifest, variant, invalidate]);
 
-  // 模拟器新帧到达时更新 GPU 纹理（支持全帧与 ROI），并在下一动画帧回调延迟统计
+  useEffect(() => {
+    const poseGrp = poseGroupRef.current;
+    if (!poseGrp) return;
+    if (!poseInitializedRef.current) {
+      poseInitializedRef.current = true;
+      poseGrp.position.set(tx, ty, tz);
+      poseGrp.rotation.set(rx, ry, rz);
+    }
+    invalidate();
+  }, [tx, ty, tz, rx, ry, rz, invalidate]);
+
   useEffect(() => {
     if (!latestFrame) return;
     if (
@@ -135,7 +167,6 @@ export function PhoneModelRig({
     }
   }, [latestFrame, lcdController, invalidate, onFrameRendered]);
 
-  // 全局 window pointerup / pointercancel / blur 释放兜底，防止拖拽离开画布导致卡键或相机永久锁死
   useEffect(() => {
     const releaseAllPointers = () => {
       if (pressedPointerKeys.current.size === 0) return;
@@ -157,29 +188,50 @@ export function PhoneModelRig({
   }, [onKeyInteraction, onKeyPointerActiveChange, invalidate]);
 
   useFrame((state, delta) => {
-    const grp = groupRef.current;
+    const dt = Math.min(0.05, Math.max(0.001, delta));
+    const poseGrp = poseGroupRef.current;
+    if (poseGrp) {
+      const posDist =
+        Math.abs(poseGrp.position.x - tx) + Math.abs(poseGrp.position.y - ty) + Math.abs(poseGrp.position.z - tz);
+      const rotDist =
+        Math.abs(poseGrp.rotation.x - rx) + Math.abs(poseGrp.rotation.y - ry) + Math.abs(poseGrp.rotation.z - rz);
+
+      if (posDist > 2e-4 || rotDist > 5e-4) {
+        poseGrp.position.x = THREE.MathUtils.damp(poseGrp.position.x, tx, 10, dt);
+        poseGrp.position.y = THREE.MathUtils.damp(poseGrp.position.y, ty, 10, dt);
+        poseGrp.position.z = THREE.MathUtils.damp(poseGrp.position.z, tz, 10, dt);
+        poseGrp.rotation.x = THREE.MathUtils.damp(poseGrp.rotation.x, rx, 10, dt);
+        poseGrp.rotation.y = THREE.MathUtils.damp(poseGrp.rotation.y, ry, 10, dt);
+        poseGrp.rotation.z = THREE.MathUtils.damp(poseGrp.rotation.z, rz, 10, dt);
+        state.invalidate();
+      } else if (posDist > 0 || rotDist > 0) {
+        poseGrp.position.set(tx, ty, tz);
+        poseGrp.rotation.set(rx, ry, rz);
+      }
+    }
+
+    const grp = vibGroupRef.current;
     if (grp) {
       if (benchmarkSpin) {
-        grp.rotation.y += delta * 0.85;
+        grp.rotation.y += dt * 0.85;
       } else if (Math.abs(grp.rotation.y) > 0.0005) {
         grp.rotation.y = THREE.MathUtils.lerp(grp.rotation.y, 0, 0.15);
         state.invalidate();
       }
 
-      // 振动马达触发时施加微幅高频机身颤动，停止后平滑归位
       if (vibrator) {
         const t = state.clock.elapsedTime;
-        grp.position.x = BASE_RIG_POS[0] + Math.sin(t * 95) * 0.00032;
-        grp.position.y = BASE_RIG_POS[1] + Math.cos(t * 115) * 0.00022;
+        grp.position.x = CENTER_PIVOT_OFFSET[0] + Math.sin(t * 95) * 0.00032;
+        grp.position.y = CENTER_PIVOT_OFFSET[1] + Math.cos(t * 115) * 0.00022;
         grp.rotation.z = Math.sin(t * 80) * 0.008;
         state.invalidate();
       } else if (
-        Math.abs(grp.position.x - BASE_RIG_POS[0]) > 1e-5 ||
-        Math.abs(grp.position.y - BASE_RIG_POS[1]) > 1e-5 ||
+        Math.abs(grp.position.x - CENTER_PIVOT_OFFSET[0]) > 1e-5 ||
+        Math.abs(grp.position.y - CENTER_PIVOT_OFFSET[1]) > 1e-5 ||
         Math.abs(grp.rotation.z) > 1e-4
       ) {
-        grp.position.x = THREE.MathUtils.lerp(grp.position.x, BASE_RIG_POS[0], 0.35);
-        grp.position.y = THREE.MathUtils.lerp(grp.position.y, BASE_RIG_POS[1], 0.35);
+        grp.position.x = THREE.MathUtils.lerp(grp.position.x, CENTER_PIVOT_OFFSET[0], 0.35);
+        grp.position.y = THREE.MathUtils.lerp(grp.position.y, CENTER_PIVOT_OFFSET[1], 0.35);
         grp.rotation.z = THREE.MathUtils.lerp(grp.rotation.z, 0, 0.35);
         state.invalidate();
       }
@@ -197,6 +249,11 @@ export function PhoneModelRig({
   });
 
   const handlePointerDown = (e: ThreeEvent<PointerEvent>) => {
+    if (hasDesk && (resolvedSceneMode === 'desk' || resolvedSceneMode === 'onboarding')) {
+      e.stopPropagation();
+      onPhoneClickInDesk?.();
+      return;
+    }
     const target = keyTargets.byMesh.get(e.object);
     if (!target) return;
     e.stopPropagation();
@@ -217,6 +274,10 @@ export function PhoneModelRig({
   };
 
   const handlePointerMove = (e: ThreeEvent<PointerEvent>) => {
+    if (hasDesk && resolvedSceneMode === 'desk') {
+      if (typeof document !== 'undefined') document.body.style.cursor = 'pointer';
+      return;
+    }
     const target = keyTargets.byMesh.get(e.object);
     if (!target) {
       setCursorHover(null);
@@ -232,16 +293,18 @@ export function PhoneModelRig({
   };
 
   return (
-    <group
-      ref={groupRef}
-      position={BASE_RIG_POS}
-      onPointerDown={handlePointerDown}
-      onPointerUp={releasePointer}
-      onPointerMove={handlePointerMove}
-      onPointerOut={handlePointerOut}
-    >
-      <primitive object={gltfRoot} />
-      <KeyHintOverlay visible={showKeyHints} targets={keyTargets.list} />
+    <group ref={poseGroupRef}>
+      <group
+        ref={vibGroupRef}
+        position={CENTER_PIVOT_OFFSET}
+        onPointerDown={handlePointerDown}
+        onPointerUp={releasePointer}
+        onPointerMove={handlePointerMove}
+        onPointerOut={handlePointerOut}
+      >
+        <primitive object={gltfRoot} />
+        <KeyHintOverlay visible={showKeyHints && resolvedSceneMode !== 'desk'} targets={keyTargets.list} />
+      </group>
     </group>
   );
 }

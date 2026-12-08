@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { applyKeypadGlyphBacklight, DIRECT_AO_SNIPPET, type KeypadGlyphLedHandle } from '@/materials/keypadBacklight';
 import { createLcdScreenMaterial, type LcdScreenMaterialHandle } from '@/materials/lcdScreenMaterial';
 
-export type QualityTier = 'ultra' | 'high' | 'low';
+export type QualityTier = 'ultra' | 'high' | 'low' | 'classic2d';
 
 function applyDirectCreviceAo(material: THREE.Material): void {
   const std = material as THREE.MeshStandardMaterial;
@@ -193,7 +193,8 @@ export function calibrateI518Materials(
     if (matName.includes('Screen') || objName.includes('ScreenLCD')) {
       lcdTexture.anisotropy = maxAniso;
       lcdTexture.needsUpdate = true;
-      const lcdHandle = createLcdScreenMaterial(matName || 'M_i518_Screen_LCD', lcdTexture, initialQuality);
+      const initLcdQuality = initialQuality === 'classic2d' ? 'low' : initialQuality;
+      const lcdHandle = createLcdScreenMaterial(matName || 'M_i518_Screen_LCD', lcdTexture, initLcdQuality);
       obj.material = lcdHandle.material;
       screenMaterials.push(lcdHandle.material);
       screenHandles.push(lcdHandle);
@@ -204,6 +205,13 @@ export function calibrateI518Materials(
       obj.material = frontGlassMat;
       obj.castShadow = false;
       obj.receiveShadow = false;
+      return;
+    }
+
+    if (objName.includes('ScreenInnerBezel') || matName.includes('ScreenBezel')) {
+      // Why: 屏幕黑色空气层遮光内腔壁若开启阴影投射，斜射方向光会在凹槽底部的 LCD 平面切出阴影条纹锯齿。
+      obj.castShadow = false;
+      obj.receiveShadow = true;
       return;
     }
 
@@ -290,11 +298,12 @@ export function calibrateI518Materials(
   });
 
   const applyQuality = (tier: QualityTier) => {
+    const lcdTier = tier === 'classic2d' ? 'low' : tier;
     for (const entry of crystalKeycapMeshes) {
       entry.mesh.material = tier === 'ultra' ? entry.ultraMaterial : entry.thinMaterial;
     }
     for (const sh of screenHandles) {
-      sh.setQuality(tier);
+      sh.setQuality(lcdTier);
     }
     renderer.transmissionResolutionScale = tier === 'ultra' ? 1.0 : 0.5;
   };

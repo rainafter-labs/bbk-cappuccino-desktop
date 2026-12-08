@@ -49,6 +49,7 @@ class MaskedGtaoPass extends GTAOPass {
       if (
         obj.visible &&
         (obj.name.includes('FrontGlass') ||
+          obj.name.includes('FrontTrimRim') ||
           obj.name.includes('CamLensGlass') ||
           obj.name.includes('CrystalCap') ||
           obj.userData.bbkExcludeFromGtao === true)

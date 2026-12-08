@@ -1,62 +1,39 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Canvas, type RootState, useStore } from '@react-three/fiber';
-import { I518_CAMERA_PRESETS } from '@bbk-cappuccino/device-i518';
 import { PhoneCameraRig } from '@/camera/PhoneCameraRig';
 import { LoadedPhoneContainer } from '@/components/LoadedPhoneContainer';
 import { ScenePostPipeline } from '@/components/ScenePostPipeline';
+import { type DeskAnchors, DeskEnvironmentScene } from '@/environment/DeskEnvironmentScene';
+import { DeskLightingRig } from '@/environment/DeskLightingRig';
+import { evaluateTimeLighting, TIME_OF_DAY_PRESETS } from '@/environment/timeLighting';
+import { VolumetricSunbeams } from '@/environment/VolumetricSunbeams';
 import {
   installAgxMediumHighContrastToneMapping,
   installSmoothPcfShadowPatch,
   installZeroLodTransmissionPatch,
 } from '@/materials/agxToneMapping';
-import { buildStudioEnvironmentMap } from '@/materials/i518Materials';
+import { buildStudioEnvironmentMap, type QualityTier } from '@/materials/i518Materials';
+import { AdaptiveQualityMonitor } from '@/metrics/AdaptiveQualityMonitor';
+import { AcrylicControlStand } from '@/panel/AcrylicControlStand';
 import { getDefaultRenderOptions, hasOffscreenPostPipeline, resolveEffectiveDpr } from '@/renderOptions';
-import type { LightingPreset, PhoneBenchSceneProps } from '@/types';
-import type { QualityTier } from '@/materials/i518Materials';
+import type { DeskInteractiveState, LightingPreset, PhoneBenchSceneProps, SceneMode, ScenePanelActions } from '@/types';
 
-function createSoftShadowTexture(): THREE.CanvasTexture | null {
-  if (typeof document === 'undefined') return null;
-  const size = 128;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
+const NOOP = () => {};
 
-  const grad = ctx.createRadialGradient(size / 2, size / 2, 4, size / 2, size / 2, size / 2);
-  grad.addColorStop(0.0, 'rgba(0, 0, 0, 0.72)');
-  grad.addColorStop(0.42, 'rgba(0, 0, 0, 0.34)');
-  grad.addColorStop(0.78, 'rgba(0, 0, 0, 0.08)');
-  grad.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, size, size);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.needsUpdate = true;
-  return tex;
-}
-
-interface SceneEnvironmentAndLightsProps {
+function StudioFallbackLights({
+  quality,
+  lightingPreset,
+  agxOutput,
+}: {
   quality: QualityTier;
   lightingPreset: LightingPreset;
   agxOutput: boolean;
-}
-
-/**
- * 管理暗室环境贴图、精细阴影视锥主方向光及补光阵列，并实时同步色调映射开关。
- * // Why: 将环境贴图与阴影矩阵更新放在 Canvas 内部生命周期中，可安全耐受 React 19 StrictMode 双重挂载，
- * // 并将 4.7×11.3 cm 机身的阴影正交视锥收紧至 ±0.09 m，彻底消除默认 10 m 视锥引起的斜向自阴影条纹。
- */
-function SceneEnvironmentAndLights({ quality, lightingPreset, agxOutput }: SceneEnvironmentAndLightsProps) {
+}) {
   const store = useStore();
   const keyLightRef = useRef<THREE.DirectionalLight>(null);
-  const shadowMatRef = useRef<THREE.MeshBasicMaterial>(null);
-
   const isWarm = lightingPreset === 'warm';
   const castShadow = quality !== 'low';
-  // Why: HIGH 与 ULTRA 均采用 2048 级联精度，保证 0.44 mm 金属分隔条阴影在 0.066 mm/texel 密度下清晰不糊散。
-  const shadowSize = 2048;
 
   useEffect(() => {
     const { gl, invalidate } = store.getState();
@@ -68,171 +45,316 @@ function SceneEnvironmentAndLights({ quality, lightingPreset, agxOutput }: Scene
     const { gl, scene, invalidate } = store.getState();
     const envMap = buildStudioEnvironmentMap(gl);
     scene.environment = envMap;
-    // Why: 适度保持通透柔润的棚拍环境反射，在保留金属分隔条与键槽阴影层次的同时避免形成过硬聚光灯反差。
     scene.environmentIntensity = 0.78;
     invalidate();
     return () => {
-      if (scene.environment === envMap) {
-        scene.environment = null;
-      }
+      if (scene.environment === envMap) scene.environment = null;
       envMap.dispose();
     };
   }, [store]);
-
-  useEffect(() => {
-    const mat = shadowMatRef.current;
-    const tex = createSoftShadowTexture();
-    if (mat && tex) {
-      mat.map = tex;
-      mat.needsUpdate = true;
-      store.getState().invalidate();
-    }
-    return () => {
-      if (mat) {
-        mat.map = null;
-        mat.needsUpdate = true;
-      }
-      tex?.dispose();
-    };
-  }, [store]);
-
-  useEffect(() => {
-    const light = keyLightRef.current;
-    if (!light || !castShadow) return;
-    // Why: Three.js WebGLShadowMap 仅在 shadow.map 为 null 时按新 mapSize 重建深度纹理，切换画质时须主动释放旧图。
-    if (light.shadow.map && (light.shadow.map.width !== shadowSize || light.shadow.map.height !== shadowSize)) {
-      light.shadow.map.dispose();
-      light.shadow.map = null;
-    }
-    light.shadow.camera.updateProjectionMatrix();
-    light.shadow.needsUpdate = true;
-    store.getState().invalidate();
-  }, [castShadow, shadowSize, store]);
 
   return (
     <>
       <color attach="background" args={[isWarm ? '#1b1613' : '#151821']} />
       <ambientLight intensity={isWarm ? 0.13 : 0.14} color={isWarm ? '#ffebd6' : '#ffffff'} />
-      {/* Why: 将主光从近 65° 极端侧掠角回拉至柔和棚拍顶前倾角，配合 0.14 mm normalBias 与 16 点 PCF 消除机身自阴影条纹并柔化边缘。 */}
       <directionalLight
         ref={keyLightRef}
         position={isWarm ? [-0.2, 0.48, 0.48] : [-0.22, 0.52, 0.5]}
         intensity={isWarm ? 2.75 : 2.65}
-        color={isWarm ? '#ffdfba' : '#fff6eb'}
+        color={isWarm ? '#ffddb8' : '#fff8ee'}
         castShadow={castShadow}
-        shadow-mapSize={[shadowSize, shadowSize]}
-        shadow-camera-left={-0.068}
-        shadow-camera-right={0.068}
-        shadow-camera-top={0.068}
-        shadow-camera-bottom={-0.068}
-        shadow-camera-near={0.52}
-        shadow-camera-far={0.92}
-        shadow-bias={-0.00008}
+        shadow-mapSize-width={2048}
+        shadow-mapSize-height={2048}
+        shadow-camera-near={0.12}
+        shadow-camera-far={2.0}
+        shadow-camera-left={-0.09}
+        shadow-camera-right={0.09}
+        shadow-camera-top={0.09}
+        shadow-camera-bottom={-0.09}
+        shadow-bias={-0.00004}
         shadow-normalBias={0.00014}
-        shadow-radius={2.6}
-        shadow-intensity={0.68}
       />
-      <directionalLight
-        position={[0.42, 0.25, -0.32]}
-        intensity={isWarm ? 0.85 : 1.0}
-        color={isWarm ? '#b3c9f0' : '#bfd8ff'}
-      />
-      <directionalLight
-        position={[0.15, -0.35, 0.25]}
-        intensity={isWarm ? 0.16 : 0.14}
-        color={isWarm ? '#ffc794' : '#ffd8b8'}
-      />
-
-      <mesh
-        position={[0, -0.0585, 0]}
-        rotation={[-Math.PI / 2, 0, 0]}
-        scale={[0.14, 0.09, 1]}
-        userData={{ bbkExcludeFromGtao: true }}
-      >
-        <planeGeometry args={[1, 1]} />
-        <meshBasicMaterial ref={shadowMatRef} transparent opacity={isWarm ? 0.58 : 0.46} depthWrite={false} />
-      </mesh>
+      <directionalLight position={[0.35, 0.25, 0.35]} intensity={0.42} color="#dce8ff" />
+      <directionalLight position={[0.0, 0.35, -0.5]} intensity={0.75} color="#dbe8ff" />
     </>
   );
 }
 
 /**
- * BBK i518 3D 可玩场景与基准验证顶层组件。
- * // Why: 默认使用 `frameloop="demand"` 按需渲染省电；仅在交互、来帧、相机过渡、振动或旋转基准期间按需触发重绘。
+ * 2009 靠窗书桌 + 可玩 BBK i518 机模 + 3D 磨砂亚克力控制立牌主渲染场景。
+ * // Why: 默认启用按需重绘（`frameloop="demand"`）与 0 失真离屏后处理管线；支持无书桌纯机模回退以便单元测试与独立验证。
  */
 export function PhoneBenchScene(props: PhoneBenchSceneProps) {
+  const {
+    glbUrl,
+    manifest,
+    variant,
+    quality,
+    renderOptions: explicitRenderOptions,
+    backlight,
+    keypadLed = 0,
+    vibrator = false,
+    screenPowered = true,
+    lightingPreset = 'studio',
+    cameraMode = 'desk',
+    sceneMode,
+    deskGlbUrl,
+    deskAssetBaseUrl = '/assets/scene',
+    sceneTimeHours = TIME_OF_DAY_PRESETS.afternoon,
+    lampEnabled = true,
+    lampTiltDeg = 0,
+    gpuPowerPreference = 'default',
+    activePanelTab = 'run',
+    deskState,
+    panelActions,
+    locale = 'zh-CN',
+    cameraPreset = 'inspect',
+    cameraViewNonce = 0,
+    showKeyHints = false,
+    latestFrame,
+    activePressedKeys,
+    onKeyInteraction,
+    onCameraModeChange,
+    onSceneModeChange,
+    onPhoneClickInDesk,
+    onDeskDoubleClick,
+    onPanelScreenRect,
+    onPerfDegrade,
+    onHoveredKeyChange,
+    onMetrics,
+    onFrameRendered,
+    onLoadError,
+    benchmarkSpin = false,
+  } = props;
+
   const isHoveringKeyRef = useRef(false);
   const [pointerLockedByKey, setPointerLockedByKey] = useState(false);
+  const [devicePixelRatio] = useState(() =>
+    typeof window !== 'undefined' ? Math.min(2, window.devicePixelRatio || 1) : 1,
+  );
+  const [anchors, setAnchors] = useState<DeskAnchors>({
+    phoneAnchor: null,
+    acrylicPanelAnchor: null,
+    lampLightAnchor: null,
+  });
 
-  const nativeDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-  const resolvedRenderOptions = props.renderOptions ?? getDefaultRenderOptions(props.quality);
-  const dpr = resolveEffectiveDpr(props.quality, resolvedRenderOptions.supersample, nativeDpr);
-  const usePostPipeline = hasOffscreenPostPipeline(resolvedRenderOptions);
-  const cameraMode = props.cameraMode ?? (props.benchmarkSpin ? 'inspect' : 'use');
-  const lightingPreset = props.lightingPreset ?? 'studio';
-  const initialCam = cameraMode === 'use' ? I518_CAMERA_PRESETS.use : I518_CAMERA_PRESETS.inspect;
+  const renderOptions = explicitRenderOptions ?? getDefaultRenderOptions(quality);
+  const hasDesk = Boolean(deskGlbUrl);
+  const resolvedSceneMode: SceneMode = sceneMode ?? (cameraMode === 'classic2d' ? 'classic2d' : cameraMode);
 
-  // Why: 在 Canvas `onCreated` 中一次性初始化 AgX-MHC 曲线、Zero-LOD 与 16 点 PCF 补丁，隔离 R3F 命令式状态变更。
-  const handleCanvasCreated = (state: RootState) => {
+  const effectiveDpr = resolveEffectiveDpr(quality, renderOptions.supersample, devicePixelRatio);
+  const offscreenPost = hasOffscreenPostPipeline(renderOptions);
+  const effectiveLighting = useMemo(
+    () => evaluateTimeLighting(sceneTimeHours, lampEnabled),
+    [sceneTimeHours, lampEnabled],
+  );
+
+  const fallbackDeskState: DeskInteractiveState = deskState ?? {
+    sceneTimeHours,
+    followSystemClock: false,
+    lampEnabled,
+    lampTiltDeg,
+    chargerConnected: false,
+    headsetConnected: false,
+    batteryPct: 85,
+    sdMounted: false,
+    sdImageLabel: null,
+    cameraActive: false,
+    phase: 'idle',
+    speed: 1,
+    sidecarBooted: screenPowered,
+    enableNet: false,
+    virtualSim: true,
+    variant,
+    keymapPreset: 'default',
+    gpuMultiAdapterCount: 1,
+    gpuNeedsRestart: false,
+  };
+
+  const fallbackPanelActions: ScenePanelActions = panelActions ?? {
+    onPowerOrBoot: NOOP,
+    onRunControl: NOOP,
+    onSetSpeed: NOOP,
+    onScreenshot: NOOP,
+    onSetPowerEnv: NOOP,
+    onToggleSd: NOOP,
+    onPickSdImage: NOOP,
+    onTimeChange: NOOP,
+    onFollowSystemClockChange: NOOP,
+    onLampToggle: NOOP,
+    onLampTiltChange: NOOP,
+    onVariantChange: NOOP,
+    onQualityChange: NOOP,
+    onToggleBootFlag: NOOP,
+    onOpenForm2D: NOOP,
+    onSelectPanelTab: NOOP,
+    onExitPanel: NOOP,
+  };
+
+  const handleGlCreated = (state: RootState) => {
     installAgxMediumHighContrastToneMapping();
-    installZeroLodTransmissionPatch();
     installSmoothPcfShadowPatch();
-    state.gl.toneMapping = resolvedRenderOptions.agxOutput ? THREE.CustomToneMapping : THREE.NoToneMapping;
+    installZeroLodTransmissionPatch();
+    state.gl.toneMapping = renderOptions.agxOutput ? THREE.CustomToneMapping : THREE.NoToneMapping;
     state.gl.toneMappingExposure = 1.0;
     state.gl.outputColorSpace = THREE.SRGBColorSpace;
-    state.gl.shadowMap.type = THREE.PCFShadowMap;
   };
+
+  const handleAnchorsReady = useCallback((next: DeskAnchors) => {
+    setAnchors(next);
+  }, []);
+
+  const handleEnterInspectByDrag = useCallback(() => {
+    onCameraModeChange?.('inspect');
+    onSceneModeChange?.('inspect');
+  }, [onCameraModeChange, onSceneModeChange]);
+
+  const handleDoubleClickToggle = useCallback(() => {
+    if (resolvedSceneMode === 'inspect') {
+      onCameraModeChange?.('use');
+      onSceneModeChange?.('use');
+    } else if (resolvedSceneMode === 'use') {
+      if (hasDesk) {
+        onDeskDoubleClick?.();
+      } else {
+        onCameraModeChange?.('inspect');
+      }
+    } else if (resolvedSceneMode === 'panel') {
+      onDeskDoubleClick?.();
+    }
+  }, [resolvedSceneMode, hasDesk, onCameraModeChange, onSceneModeChange, onDeskDoubleClick]);
 
   return (
     <Canvas
-      shadows={props.quality !== 'low' ? 'percentage' : false}
-      dpr={dpr}
-      frameloop={props.benchmarkSpin ? 'always' : 'demand'}
-      onCreated={handleCanvasCreated}
+      shadows={{ enabled: quality !== 'low', type: THREE.PCFShadowMap }}
+      dpr={effectiveDpr}
+      frameloop={benchmarkSpin || vibrator ? 'always' : 'demand'}
       camera={{
-        position: initialCam.position,
-        fov: initialCam.fov,
-        near: 0.002,
-        far: 10,
+        position: hasDesk ? [0.02, 0.46, 0.8] : [0, 0.039, 0.258],
+        fov: hasDesk ? 42 : 34,
+        near: 0.015,
+        far: 16,
       }}
       gl={{
         antialias: true,
-        powerPreference: 'high-performance',
         alpha: false,
+        powerPreference: gpuPowerPreference,
+        preserveDrawingBuffer: false,
+        toneMapping: renderOptions.agxOutput ? THREE.CustomToneMapping : THREE.NoToneMapping,
+        toneMappingExposure: 1.0,
       }}
+      onCreated={handleGlCreated}
     >
-      <SceneEnvironmentAndLights
-        quality={props.quality}
-        lightingPreset={lightingPreset}
-        agxOutput={resolvedRenderOptions.agxOutput}
-      />
+      {hasDesk ? (
+        <DeskLightingRig
+          quality={quality}
+          sceneMode={resolvedSceneMode}
+          sceneTimeHours={sceneTimeHours}
+          lampEnabled={lampEnabled}
+          screenPowered={screenPowered}
+          backlight={backlight}
+          agxOutput={renderOptions.agxOutput}
+          lampLightAnchor={anchors.lampLightAnchor}
+        />
+      ) : (
+        <StudioFallbackLights quality={quality} lightingPreset={lightingPreset} agxOutput={renderOptions.agxOutput} />
+      )}
+
+      {deskGlbUrl && (
+        <DeskEnvironmentScene
+          deskGlbUrl={deskGlbUrl}
+          assetBaseUrl={deskAssetBaseUrl}
+          sceneTimeHours={sceneTimeHours}
+          lampEnabled={lampEnabled}
+          lampTiltDeg={lampTiltDeg}
+          chargerConnected={fallbackDeskState.chargerConnected}
+          headsetConnected={fallbackDeskState.headsetConnected}
+          cameraActive={fallbackDeskState.cameraActive}
+          sceneMode={resolvedSceneMode}
+          onAnchorsReady={handleAnchorsReady}
+          onLampToggle={fallbackPanelActions.onLampToggle}
+          onLampTiltChange={fallbackPanelActions.onLampTiltChange}
+          onToggleCharger={() => fallbackPanelActions.onSetPowerEnv({ charger: !fallbackDeskState.chargerConnected })}
+          onToggleHeadset={() => fallbackPanelActions.onSetPowerEnv({ headset: !fallbackDeskState.headsetConnected })}
+          onSdCaseClick={(slot) => fallbackPanelActions.onToggleSd(slot)}
+          onWebcamClick={() => {
+            fallbackPanelActions.onSelectPanelTab('camera');
+            onSceneModeChange?.('panel');
+          }}
+          onAcrylicStandClick={() => onSceneModeChange?.('panel')}
+          onDeskDoubleClick={onDeskDoubleClick}
+          onLoadError={onLoadError}
+        />
+      )}
+
+      {hasDesk && (
+        <VolumetricSunbeams
+          quality={quality}
+          opacity={effectiveLighting.sunbeamOpacity}
+          sunColor={effectiveLighting.sunColor}
+        />
+      )}
+
+      {hasDesk && (
+        <AcrylicControlStand
+          anchor={anchors.acrylicPanelAnchor}
+          sceneMode={resolvedSceneMode}
+          activeTab={activePanelTab}
+          locale={locale}
+          quality={quality}
+          state={fallbackDeskState}
+          actions={fallbackPanelActions}
+          onPanelScreenRect={onPanelScreenRect}
+        />
+      )}
 
       <LoadedPhoneContainer
-        {...props}
+        glbUrl={glbUrl}
+        manifest={manifest}
+        hasDesk={hasDesk}
+        resolvedSceneMode={resolvedSceneMode}
+        variant={variant}
+        quality={quality}
+        backlight={backlight}
+        keypadLed={keypadLed}
+        vibrator={vibrator}
+        screenPowered={screenPowered}
+        showKeyHints={showKeyHints}
+        latestFrame={latestFrame}
+        activePressedKeys={activePressedKeys}
         isHoveringKeyRef={isHoveringKeyRef}
+        onKeyInteraction={onKeyInteraction}
+        onPhoneClickInDesk={onPhoneClickInDesk}
+        onHoveredKeyChange={onHoveredKeyChange}
         onKeyPointerActiveChange={setPointerLockedByKey}
+        onMetrics={onMetrics}
+        onFrameRendered={onFrameRendered}
+        onLoadError={onLoadError}
+        benchmarkSpin={benchmarkSpin}
       />
 
       <PhoneCameraRig
-        cameraMode={cameraMode}
-        cameraPreset={props.cameraPreset}
-        cameraViewNonce={props.cameraViewNonce}
+        sceneMode={resolvedSceneMode}
+        hasDesk={hasDesk}
+        cameraPreset={cameraPreset}
+        cameraViewNonce={cameraViewNonce}
         pointerLockedByKey={pointerLockedByKey}
         isHoveringKeyRef={isHoveringKeyRef}
-        onCameraModeChange={props.onCameraModeChange}
+        onEnterInspectByDrag={handleEnterInspectByDrag}
+        onDoubleClickToggle={handleDoubleClickToggle}
       />
 
-      {usePostPipeline && (
+      <AdaptiveQualityMonitor quality={quality} onPerfDegrade={onPerfDegrade} />
+
+      {offscreenPost && (
         <ScenePostPipeline
-          hdrOffscreen={resolvedRenderOptions.hdrOffscreen}
-          msaa={resolvedRenderOptions.msaa}
-          gtao={resolvedRenderOptions.gtao}
-          smaa={resolvedRenderOptions.smaa}
-          bloom={resolvedRenderOptions.bloom}
+          hdrOffscreen={renderOptions.hdrOffscreen}
+          msaa={renderOptions.msaa}
+          gtao={renderOptions.gtao}
+          smaa={renderOptions.smaa}
+          bloom={renderOptions.bloom}
         />
       )}
     </Canvas>
   );
 }
-
-export const PhonePlayScene = PhoneBenchScene;
