@@ -1,52 +1,179 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { Canvas, type RootState } from '@react-three/fiber';
-import { OrbitControls } from '@react-three/drei';
+import { Canvas, type RootState, useStore } from '@react-three/fiber';
 import { I518_CAMERA_PRESETS } from '@bbk-cappuccino/device-i518';
+import { PhoneCameraRig } from '@/camera/PhoneCameraRig';
 import { LoadedPhoneContainer } from '@/components/LoadedPhoneContainer';
+import { ScenePostPipeline } from '@/components/ScenePostPipeline';
 import { installAgxMediumHighContrastToneMapping, installZeroLodTransmissionPatch } from '@/materials/agxToneMapping';
 import { buildStudioEnvironmentMap } from '@/materials/i518Materials';
-import type { PhoneBenchSceneProps } from '@/types';
+import type { LightingPreset, PhoneBenchSceneProps } from '@/types';
+import type { QualityTier } from '@/materials/i518Materials';
+
+function createSoftShadowTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const grad = ctx.createRadialGradient(size / 2, size / 2, 4, size / 2, size / 2, size / 2);
+  grad.addColorStop(0.0, 'rgba(0, 0, 0, 0.72)');
+  grad.addColorStop(0.42, 'rgba(0, 0, 0, 0.34)');
+  grad.addColorStop(0.78, 'rgba(0, 0, 0, 0.08)');
+  grad.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+interface SceneEnvironmentAndLightsProps {
+  quality: QualityTier;
+  lightingPreset: LightingPreset;
+}
 
 /**
- * BBK i518 3D 基准验证场景顶层组件。
- * // Why: 默认使用 `frameloop="demand"` 按需渲染省电；仅在交互、来帧或旋转基准期间按需触发重绘。
+ * 管理暗室环境贴图、精细阴影视锥主方向光及补光阵列。
+ * // Why: 将环境贴图与阴影矩阵更新放在 Canvas 内部生命周期中，可安全耐受 React 19 StrictMode 双重挂载，
+ * // 并将 4.7×11.3 cm 机身的阴影正交视锥收紧至 ±0.09 m，彻底消除默认 10 m 视锥引起的斜向自阴影条纹。
  */
-export function PhoneBenchScene(props: PhoneBenchSceneProps) {
-  const envMapRef = useRef<THREE.Texture | null>(null);
-  const dpr: [number, number] = props.quality === 'ultra' ? [1, 2] : props.quality === 'high' ? [1, 1.5] : [1, 1];
+function SceneEnvironmentAndLights({ quality, lightingPreset }: SceneEnvironmentAndLightsProps) {
+  const store = useStore();
+  const keyLightRef = useRef<THREE.DirectionalLight>(null);
+  const shadowMatRef = useRef<THREE.MeshBasicMaterial>(null);
+
+  const isWarm = lightingPreset === 'warm';
+  const castShadow = quality !== 'low';
+  const shadowSize = quality === 'ultra' ? 2048 : 1024;
 
   useEffect(() => {
+    const { gl, scene, invalidate } = store.getState();
+    const envMap = buildStudioEnvironmentMap(gl);
+    scene.environment = envMap;
+    scene.environmentIntensity = 1.0;
+    invalidate();
     return () => {
-      envMapRef.current?.dispose();
-      envMapRef.current = null;
+      if (scene.environment === envMap) {
+        scene.environment = null;
+      }
+      envMap.dispose();
     };
-  }, []);
+  }, [store]);
 
-  // Why: 在 Canvas `onCreated` 中一次性初始化 AgX-MHC 曲线、Zero-LOD 补丁与暗室 HDR 环境贴图，隔离 R3F 命令式状态变更。
+  useEffect(() => {
+    const mat = shadowMatRef.current;
+    const tex = createSoftShadowTexture();
+    if (mat && tex) {
+      mat.map = tex;
+      mat.needsUpdate = true;
+      store.getState().invalidate();
+    }
+    return () => {
+      if (mat) {
+        mat.map = null;
+        mat.needsUpdate = true;
+      }
+      tex?.dispose();
+    };
+  }, [store]);
+
+  useEffect(() => {
+    const light = keyLightRef.current;
+    if (!light || !castShadow) return;
+    // Why: Three.js WebGLShadowMap 仅在 shadow.map 为 null 时按新 mapSize 重建深度纹理，切换画质时须主动释放旧图。
+    if (light.shadow.map && (light.shadow.map.width !== shadowSize || light.shadow.map.height !== shadowSize)) {
+      light.shadow.map.dispose();
+      light.shadow.map = null;
+    }
+    light.shadow.camera.updateProjectionMatrix();
+    light.shadow.needsUpdate = true;
+    store.getState().invalidate();
+  }, [castShadow, shadowSize, store]);
+
+  return (
+    <>
+      <color attach="background" args={[isWarm ? '#1b1613' : '#151821']} />
+      <ambientLight intensity={isWarm ? 0.24 : 0.28} color={isWarm ? '#ffebd6' : '#ffffff'} />
+      <directionalLight
+        ref={keyLightRef}
+        position={isWarm ? [0.32, 0.42, 0.46] : [0.35, 0.45, 0.5]}
+        intensity={isWarm ? 2.5 : 2.35}
+        color={isWarm ? '#ffdfba' : '#fff6eb'}
+        castShadow={castShadow}
+        shadow-mapSize={[shadowSize, shadowSize]}
+        shadow-camera-left={-0.09}
+        shadow-camera-right={0.09}
+        shadow-camera-top={0.09}
+        shadow-camera-bottom={-0.09}
+        shadow-camera-near={0.45}
+        shadow-camera-far={1.05}
+        shadow-bias={-0.00015}
+        shadow-normalBias={0.00045}
+        shadow-radius={2.5}
+      />
+      <directionalLight
+        position={[-0.4, 0.25, -0.35]}
+        intensity={isWarm ? 0.9 : 1.15}
+        color={isWarm ? '#b3c9f0' : '#bfd8ff'}
+      />
+      <directionalLight
+        position={[0.15, -0.35, 0.25]}
+        intensity={isWarm ? 0.65 : 0.52}
+        color={isWarm ? '#ffc794' : '#ffd8b8'}
+      />
+
+      <mesh position={[0, -0.0585, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[0.14, 0.09, 1]}>
+        <planeGeometry args={[1, 1]} />
+        <meshBasicMaterial ref={shadowMatRef} transparent opacity={isWarm ? 0.58 : 0.46} depthWrite={false} />
+      </mesh>
+    </>
+  );
+}
+
+/**
+ * BBK i518 3D 可玩场景与基准验证顶层组件。
+ * // Why: 默认使用 `frameloop="demand"` 按需渲染省电；仅在交互、来帧、相机过渡、振动或旋转基准期间按需触发重绘。
+ */
+export function PhoneBenchScene(props: PhoneBenchSceneProps) {
+  const isHoveringKeyRef = useRef(false);
+  const [pointerLockedByKey, setPointerLockedByKey] = useState(false);
+
+  const nativeDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+  // Why: 在 1× 缩放显示器下为 High/Ultra 提供 1.25×/1.5× 轻度超采样，结合离屏 4× MSAA + SMAA 消除斜面与金属边缘锯齿。
+  const dpr =
+    props.quality === 'ultra'
+      ? Math.min(2, Math.max(1.5, nativeDpr))
+      : props.quality === 'high'
+        ? Math.min(2, Math.max(1.25, nativeDpr))
+        : 1;
+  const cameraMode = props.cameraMode ?? (props.benchmarkSpin ? 'inspect' : 'use');
+  const lightingPreset = props.lightingPreset ?? 'studio';
+  const initialCam = cameraMode === 'use' ? I518_CAMERA_PRESETS.use : I518_CAMERA_PRESETS.inspect;
+
+  // Why: 在 Canvas `onCreated` 中一次性初始化 AgX-MHC 曲线、Zero-LOD 补丁与 PCFShadowMap，隔离 R3F 命令式状态变更。
   const handleCanvasCreated = (state: RootState) => {
     installAgxMediumHighContrastToneMapping();
     installZeroLodTransmissionPatch();
     state.gl.toneMapping = THREE.CustomToneMapping;
     state.gl.toneMappingExposure = 1.0;
     state.gl.outputColorSpace = THREE.SRGBColorSpace;
-
-    envMapRef.current?.dispose();
-    const envMap = buildStudioEnvironmentMap(state.gl);
-    envMapRef.current = envMap;
-    state.scene.environment = envMap;
-    state.scene.environmentIntensity = 1.0;
+    state.gl.shadowMap.type = THREE.PCFShadowMap;
   };
 
   return (
     <Canvas
-      shadows={props.quality !== 'low'}
+      shadows={props.quality !== 'low' ? 'percentage' : false}
       dpr={dpr}
       frameloop={props.benchmarkSpin ? 'always' : 'demand'}
       onCreated={handleCanvasCreated}
       camera={{
-        position: I518_CAMERA_PRESETS.inspect.position,
-        fov: I518_CAMERA_PRESETS.inspect.fov,
+        position: initialCam.position,
+        fov: initialCam.fov,
         near: 0.002,
         far: 10,
       }}
@@ -56,19 +183,26 @@ export function PhoneBenchScene(props: PhoneBenchSceneProps) {
         alpha: false,
       }}
     >
-      <color attach="background" args={['#1a1d24']} />
-      <ambientLight intensity={0.28} />
-      <directionalLight
-        position={[0.35, 0.45, 0.5]}
-        intensity={2.4}
-        color="#fff6eb"
-        castShadow={props.quality !== 'low'}
-        shadow-mapSize={[1024, 1024]}
+      <SceneEnvironmentAndLights quality={props.quality} lightingPreset={lightingPreset} />
+
+      <LoadedPhoneContainer
+        {...props}
+        isHoveringKeyRef={isHoveringKeyRef}
+        onKeyPointerActiveChange={setPointerLockedByKey}
       />
-      <directionalLight position={[-0.4, 0.25, -0.35]} intensity={1.1} color="#bfd8ff" />
-      <directionalLight position={[0.15, -0.35, 0.25]} intensity={0.55} color="#ffd8b8" />
-      <LoadedPhoneContainer {...props} />
-      <OrbitControls enableDamping dampingFactor={0.08} minDistance={0.06} maxDistance={0.65} target={[0, 0.002, 0]} />
+
+      <PhoneCameraRig
+        cameraMode={cameraMode}
+        cameraPreset={props.cameraPreset}
+        cameraViewNonce={props.cameraViewNonce}
+        pointerLockedByKey={pointerLockedByKey}
+        isHoveringKeyRef={isHoveringKeyRef}
+        onCameraModeChange={props.onCameraModeChange}
+      />
+
+      {props.quality !== 'low' && <ScenePostPipeline />}
     </Canvas>
   );
 }
+
+export const PhonePlayScene = PhoneBenchScene;

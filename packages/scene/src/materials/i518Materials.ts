@@ -1,16 +1,8 @@
 import * as THREE from 'three';
+import { applyKeypadGlyphBacklight, DIRECT_AO_SNIPPET, type KeypadGlyphLedHandle } from '@/materials/keypadBacklight';
+import { createLcdScreenMaterial, type LcdScreenMaterialHandle } from '@/materials/lcdScreenMaterial';
 
 export type QualityTier = 'ultra' | 'high' | 'low';
-
-// Why: Three.js StandardMaterial 默认仅将 aoMap 作用于环境间接光照；通过 onBeforeCompile 额外调制直接漫反射与高光，复现 B6 缝隙压暗质感。
-const DIRECT_AO_SNIPPET = /* glsl */ `
-#include <aomap_fragment>
-#ifdef USE_AOMAP
-	float cavityDirect = smoothstep( 0.05, 0.88, ambientOcclusion );
-	reflectedLight.directDiffuse *= mix( 0.35, 1.0, cavityDirect );
-	reflectedLight.directSpecular *= mix( 0.25, 1.0, cavityDirect );
-#endif
-`;
 
 function applyDirectCreviceAo(material: THREE.Material): void {
   const std = material as THREE.MeshStandardMaterial;
@@ -59,7 +51,7 @@ function createFrontGlassMaterial(): THREE.MeshPhysicalMaterial {
 }
 
 function createThinKeycapMaterial(name: string): THREE.MeshPhysicalMaterial {
-  const mat = new THREE.MeshPhysicalMaterial({
+  return new THREE.MeshPhysicalMaterial({
     name,
     color: new THREE.Color(0xf8fbff),
     roughness: 0.035,
@@ -72,7 +64,6 @@ function createThinKeycapMaterial(name: string): THREE.MeshPhysicalMaterial {
     depthWrite: false,
     side: THREE.FrontSide,
   });
-  return mat;
 }
 
 function setTextureAnisotropy(mat: THREE.Material, anisotropy: number): void {
@@ -100,16 +91,18 @@ function setTextureAnisotropy(mat: THREE.Material, anisotropy: number): void {
 export interface AppliedMaterialsHandle {
   screenMaterials: THREE.MeshStandardMaterial[];
   setBacklight: (level01: number) => void;
+  setKeypadLed: (level01: number) => void;
+  setScreenPowered: (powered: boolean) => void;
   setQuality: (tier: QualityTier) => void;
 }
 
 /**
- * 将 B6 校准材质覆盖规则应用至导入的 `i518.optimized.glb` 场景图：
+ * 将 B6 校准材质覆盖规则应用至导入的 `i518.optimized.glb` 场景图，并绑定 P1 屏幕着色器与按键背光联动：
  * - 所有 PBR 贴图启用最高 16x 各向异性过滤
  * - FrontGlass 采用薄玻璃菲涅尔 CustomBlending 覆盖（并禁用阴影投射以免遮蔽 LCD）
  * - CrystalKeycap 在 Ultra 档启用 zero-LOD 真实透射，在 High/Low 档切换为轻量菲涅尔近似以保障帧率
- * - 通过 `onBeforeCompile` 注入直接光 CreviceAO 缝隙调制
- * - 为 LCD 屏幕网格绑定可零分配刷新的 DataTexture
+ * - 按键基底 `*_Base` 单独关联 `keypad_led` 柔和背光自发光，不干扰机身壳体 B6 校准外观
+ * - 为 LCD 屏幕网格挂载自定义 TFT-TN 像素栅格/视角色偏材质
  */
 export function calibrateI518Materials(
   root: THREE.Object3D,
@@ -119,6 +112,9 @@ export function calibrateI518Materials(
 ): AppliedMaterialsHandle {
   const maxAniso = Math.min(16, renderer.capabilities.getMaxAnisotropy() || 1);
   const screenMaterials: THREE.MeshStandardMaterial[] = [];
+  const screenHandles: LcdScreenMaterialHandle[] = [];
+  const keypadLedHandles: KeypadGlyphLedHandle[] = [];
+  const seenKeypadHandles = new Set<KeypadGlyphLedHandle>();
   const crystalKeycapMeshes: Array<{
     mesh: THREE.Mesh;
     ultraMaterial: THREE.Material;
@@ -126,7 +122,7 @@ export function calibrateI518Materials(
   }> = [];
 
   const frontGlassMat = createFrontGlassMaterial();
-  const originalKeycapMats = new WeakMap<THREE.Mesh, THREE.Material>();
+  const clonedKeyBaseMats = new WeakMap<THREE.Material, THREE.MeshStandardMaterial>();
 
   root.traverse((obj) => {
     if (!(obj instanceof THREE.Mesh)) return;
@@ -136,18 +132,12 @@ export function calibrateI518Materials(
     const objName = obj.name || '';
 
     if (matName.includes('Screen') || objName.includes('ScreenLCD')) {
-      const screenMat = new THREE.MeshStandardMaterial({
-        name: matName || 'M_i518_Screen_LCD',
-        color: new THREE.Color(0xffffff),
-        map: lcdTexture,
-        emissive: new THREE.Color(0xffffff),
-        emissiveMap: lcdTexture,
-        emissiveIntensity: 0.78,
-        roughness: 0.28,
-        metalness: 0.0,
-      });
-      obj.material = screenMat;
-      screenMaterials.push(screenMat);
+      lcdTexture.anisotropy = maxAniso;
+      lcdTexture.needsUpdate = true;
+      const lcdHandle = createLcdScreenMaterial(matName || 'M_i518_Screen_LCD', lcdTexture, initialQuality);
+      obj.material = lcdHandle.material;
+      screenMaterials.push(lcdHandle.material);
+      screenHandles.push(lcdHandle);
       return;
     }
 
@@ -159,13 +149,17 @@ export function calibrateI518Materials(
     }
 
     if (matName.includes('CrystalKeycap') || objName.includes('CrystalCap')) {
-      originalKeycapMats.set(obj, mat);
-      setTextureAnisotropy(mat, maxAniso);
+      const ultraMat = (obj.userData.bbkUltraMaterial as THREE.Material | undefined) ?? mat;
+      obj.userData.bbkUltraMaterial = ultraMat;
+      const thinMat =
+        (obj.userData.bbkThinMaterial as THREE.Material | undefined) ??
+        createThinKeycapMaterial(`${ultraMat.name || 'CrystalKeycap'}_Thin`);
+      obj.userData.bbkThinMaterial = thinMat;
+      setTextureAnisotropy(ultraMat, maxAniso);
       obj.castShadow = false;
-      const thinMat = createThinKeycapMaterial(`${matName || 'CrystalKeycap'}_Thin`);
       crystalKeycapMeshes.push({
         mesh: obj,
-        ultraMaterial: mat,
+        ultraMaterial: ultraMat,
         thinMaterial: thinMat,
       });
       return;
@@ -175,8 +169,40 @@ export function calibrateI518Materials(
       obj.castShadow = false;
     }
 
-    setTextureAnisotropy(mat, maxAniso);
-    applyDirectCreviceAo(mat);
+    let activeMat = mat;
+    // Why: 仅带字符贴图（`mat.map != null`）的按键基底参与字符透光背光，排除无贴图的方向键外环 `DpadRing_Base`。
+    const isGlyphKeyBase =
+      objName.endsWith('_Base') &&
+      !objName.includes('DpadRing') &&
+      (objName.includes('Key_') || objName.includes('Dpad') || objName.includes('Softkey')) &&
+      mat instanceof THREE.MeshStandardMaterial &&
+      mat.map instanceof THREE.Texture;
+
+    if (isGlyphKeyBase) {
+      const existingHandle = mat.userData.bbkKeypadHandle as KeypadGlyphLedHandle | undefined;
+      if (existingHandle) {
+        if (!seenKeypadHandles.has(existingHandle)) {
+          seenKeypadHandles.add(existingHandle);
+          keypadLedHandles.push(existingHandle);
+        }
+      } else {
+        let cloned = clonedKeyBaseMats.get(mat);
+        if (!cloned) {
+          cloned = mat.clone();
+          const isWhite = objName.includes('_White_') || matName.includes('White');
+          const handle = applyKeypadGlyphBacklight(cloned, isWhite);
+          cloned.userData.bbkKeypadHandle = handle;
+          clonedKeyBaseMats.set(mat, cloned);
+          seenKeypadHandles.add(handle);
+          keypadLedHandles.push(handle);
+        }
+        obj.material = cloned;
+        activeMat = cloned;
+      }
+    }
+
+    setTextureAnisotropy(activeMat, maxAniso);
+    applyDirectCreviceAo(activeMat);
     obj.castShadow = true;
     obj.receiveShadow = true;
   });
@@ -184,6 +210,9 @@ export function calibrateI518Materials(
   const applyQuality = (tier: QualityTier) => {
     for (const entry of crystalKeycapMeshes) {
       entry.mesh.material = tier === 'ultra' ? entry.ultraMaterial : entry.thinMaterial;
+    }
+    for (const sh of screenHandles) {
+      sh.setQuality(tier);
     }
     renderer.transmissionResolutionScale = tier === 'ultra' ? 1.0 : 0.5;
   };
@@ -193,10 +222,18 @@ export function calibrateI518Materials(
   return {
     screenMaterials,
     setBacklight(level01: number) {
-      const clamped = Math.max(0, Math.min(1, level01));
-      const intensity = 0.05 + clamped * 0.85;
-      for (const sm of screenMaterials) {
-        sm.emissiveIntensity = intensity;
+      for (const sh of screenHandles) {
+        sh.setBacklight(level01);
+      }
+    },
+    setKeypadLed(level01: number) {
+      for (const handle of keypadLedHandles) {
+        handle.setLevel(level01);
+      }
+    },
+    setScreenPowered(powered: boolean) {
+      for (const sh of screenHandles) {
+        sh.setPowered(powered);
       }
     },
     setQuality: applyQuality,

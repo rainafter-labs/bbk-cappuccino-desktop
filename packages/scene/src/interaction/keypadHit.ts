@@ -8,6 +8,12 @@ import {
 } from '@bbk-cappuccino/device-i518';
 import type { KeyTarget } from '@/types';
 
+/** 按键按下时沿局部 -Z 方向的实体下沉行程（0.14 mm，贴近真机微动片手感） */
+export const KEY_PRESS_DEPTH_METERS = 0.00014;
+
+/** 方向键圆环 / 上下翘板软键按压时的单侧倾斜角（0.0275 rad ≈ 1.58°） */
+export const KEY_PRESS_TILT_RAD = 0.0275;
+
 /** 按键目标映射表（同时保存按 Mesh 查表与线性遍历列表） */
 export interface KeyTargetsCollection {
   byMesh: Map<THREE.Object3D, KeyTarget>;
@@ -22,7 +28,7 @@ export function applyVariantVisibility(gltfRoot: THREE.Object3D, manifest: I518M
   if (blackRoot) blackRoot.visible = variant === 'Black';
 }
 
-/** 根据设备 manifest 绑定当前变体下全部 16 组按键的键帽、底座及其静止位姿 */
+/** 根据设备 manifest 绑定当前变体下全部 16 组按键的键帽、底座、静止位姿与键位提示坐标 */
 export function buildKeyTargets(
   gltfRoot: THREE.Object3D,
   manifest: I518ManifestV1,
@@ -31,12 +37,27 @@ export function buildKeyTargets(
   const map = new Map<THREE.Object3D, KeyTarget>();
   const list: KeyTarget[] = [];
 
+  gltfRoot.updateMatrixWorld(true);
+  const tempBox = new THREE.Box3();
+  const tempCenter = new THREE.Vector3();
+
   const expanded = expandVariantManifest(manifest, variant);
   for (const keyId of I518_REQUIRED_KEY_IDS) {
     const k = expanded.keys[keyId];
     const capObj = gltfRoot.getObjectByName(k.node);
     const baseObj = gltfRoot.getObjectByName(k.baseNode);
     if (!capObj || !baseObj) continue;
+
+    // 计算按键键帽中心在 `gltfRoot` 局部坐标系中的位置，供 Alt 键位提示标使用
+    tempBox.setFromObject(capObj);
+    let hintLocalPos: THREE.Vector3;
+    if (tempBox.isEmpty()) {
+      hintLocalPos = capObj.position.clone();
+    } else {
+      tempBox.getCenter(tempCenter);
+      hintLocalPos = gltfRoot.worldToLocal(tempCenter.clone());
+    }
+
     const target: KeyTarget = {
       keyId,
       capObj,
@@ -45,6 +66,7 @@ export function buildKeyTargets(
       restBasePos: baseObj.position.clone(),
       restCapRot: capObj.rotation.clone(),
       restBaseRot: baseObj.rotation.clone(),
+      hintLocalPos,
       mode: k.mode,
       map: k.map,
     };
@@ -81,7 +103,7 @@ export function resolveSemanticKeyFromHit(
 }
 
 /**
- * 对所有按键执行按压下沉（0.28 mm）与方向键倾斜插值动画，并返回本帧是否仍在运动。
+ * 对所有按键执行按压下沉（0.14 mm）与方向键倾斜（0.0275 rad）插值动画，并返回本帧是否仍在运动。
  */
 export function stepKeyAnimations(
   targets: readonly KeyTarget[],
@@ -113,17 +135,17 @@ export function stepKeyAnimations(
       }
     }
 
-    const targetZOffset = isDown ? -0.00028 : 0;
+    const targetZOffset = isDown ? -KEY_PRESS_DEPTH_METERS : 0;
     let targetRx = 0;
     let targetRy = 0;
     if (isDown && target.mode === 'angular') {
-      if (activeSemantic === 'UP') targetRx = -0.055;
-      if (activeSemantic === 'DOWN') targetRx = 0.055;
-      if (activeSemantic === 'LEFT') targetRy = -0.055;
-      if (activeSemantic === 'RIGHT') targetRy = 0.055;
+      if (activeSemantic === 'UP') targetRx = -KEY_PRESS_TILT_RAD;
+      if (activeSemantic === 'DOWN') targetRx = KEY_PRESS_TILT_RAD;
+      if (activeSemantic === 'LEFT') targetRy = -KEY_PRESS_TILT_RAD;
+      if (activeSemantic === 'RIGHT') targetRy = KEY_PRESS_TILT_RAD;
     } else if (isDown && target.mode === 'rocker_v') {
-      if (activeSemantic === 'LSK' || activeSemantic === 'RSK') targetRx = -0.055;
-      if (activeSemantic === 'SEND' || activeSemantic === 'POWER') targetRx = 0.055;
+      if (activeSemantic === 'LSK' || activeSemantic === 'RSK') targetRx = -KEY_PRESS_TILT_RAD;
+      if (activeSemantic === 'SEND' || activeSemantic === 'POWER') targetRx = KEY_PRESS_TILT_RAD;
     }
 
     const lerpAlpha = 0.45;
@@ -132,7 +154,7 @@ export function stepKeyAnimations(
     const goalRy = target.restCapRot.y + targetRy;
 
     if (
-      Math.abs(target.capObj.position.z - goalZ) > 1e-5 ||
+      Math.abs(target.capObj.position.z - goalZ) > 5e-6 ||
       Math.abs(target.capObj.rotation.x - goalRx) > 1e-4 ||
       Math.abs(target.capObj.rotation.y - goalRy) > 1e-4
     ) {

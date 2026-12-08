@@ -4,13 +4,16 @@ import { useThree } from '@react-three/fiber';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { validateI518Manifest } from '@bbk-cappuccino/device-i518';
-import { PhoneModelRig } from '@/components/PhoneModelRig';
-import type { PhoneBenchSceneProps } from '@/types';
+import { PhoneModelRig, type PhoneModelRigProps } from '@/components/PhoneModelRig';
+
+export type LoadedPhoneContainerProps = Omit<PhoneModelRigProps, 'gltfRoot'> & {
+  glbUrl: string;
+};
 
 /**
  * 异步加载 Meshopt 压缩后的 GLB 资产并校验 manifest，完成后渲染 `PhoneModelRig`。
  */
-export function LoadedPhoneContainer(props: PhoneBenchSceneProps) {
+export function LoadedPhoneContainer(props: LoadedPhoneContainerProps) {
   const { glbUrl, manifest, onLoadError } = props;
   const [gltfRoot, setGltfRoot] = useState<THREE.Group | null>(null);
   const { invalidate } = useThree();

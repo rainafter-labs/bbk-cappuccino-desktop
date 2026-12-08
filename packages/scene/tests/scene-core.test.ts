@@ -1,0 +1,98 @@
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import {
+  KEY_PRESS_DEPTH_METERS,
+  KEY_PRESS_TILT_RAD,
+  LCD_HEIGHT,
+  LCD_WIDTH,
+  LcdTextureController,
+  resolveSemanticKeyFromHit,
+  stepKeyAnimations,
+  type KeyTarget,
+} from '@/index';
+
+function makeDummyKeyTarget(keyId: KeyTarget['keyId'], mode?: 'angular' | 'rocker_v', map?: string[]): KeyTarget {
+  const capObj = new THREE.Object3D();
+  const baseObj = new THREE.Object3D();
+  return {
+    keyId,
+    capObj,
+    baseObj,
+    restCapPos: capObj.position.clone(),
+    restBasePos: baseObj.position.clone(),
+    restCapRot: capObj.rotation.clone(),
+    restBaseRot: baseObj.rotation.clone(),
+    hintLocalPos: new THREE.Vector3(0, 0, 0),
+    mode,
+    map,
+  };
+}
+
+describe('@bbk-cappuccino/scene core interaction & LCD texture', () => {
+  it('resolves DPAD angular quadrants, SOFTKEY vertical rockers, and direct numeric keys', () => {
+    const dpad = makeDummyKeyTarget('DPAD', 'angular', ['RIGHT', 'UP', 'LEFT', 'DOWN']);
+    expect(resolveSemanticKeyFromHit(dpad, dpad.capObj, new THREE.Vector3(0.01, 0, 0))).toBe('RIGHT');
+    expect(resolveSemanticKeyFromHit(dpad, dpad.capObj, new THREE.Vector3(0, 0.01, 0))).toBe('UP');
+    expect(resolveSemanticKeyFromHit(dpad, dpad.capObj, new THREE.Vector3(-0.01, 0, 0))).toBe('LEFT');
+    expect(resolveSemanticKeyFromHit(dpad, dpad.capObj, new THREE.Vector3(0, -0.01, 0))).toBe('DOWN');
+
+    const softL = makeDummyKeyTarget('SOFTKEY_L', 'rocker_v', ['LSK', 'SEND']);
+    expect(resolveSemanticKeyFromHit(softL, softL.capObj, new THREE.Vector3(0, 0.004, 0))).toBe('LSK');
+    expect(resolveSemanticKeyFromHit(softL, softL.capObj, new THREE.Vector3(0, -0.004, 0))).toBe('SEND');
+
+    const key5 = makeDummyKeyTarget('5');
+    expect(resolveSemanticKeyFromHit(key5, key5.capObj, new THREE.Vector3(0, 0, 0))).toBe('5');
+  });
+
+  it('animates key depression to halved 0.14 mm depth and converges back to rest pose when released', () => {
+    const dpad = makeDummyKeyTarget('DPAD', 'angular', ['RIGHT', 'UP', 'LEFT', 'DOWN']);
+    const pressedPtr = new Map<number, { semanticKey: string; keyId: KeyTarget['keyId'] }>();
+    const active = new Set<string>(['UP']);
+
+    const moved = stepKeyAnimations([dpad], pressedPtr, active);
+    expect(moved).toBe(true);
+    expect(dpad.capObj.position.z).toBeLessThan(0);
+    expect(dpad.capObj.rotation.x).toBeLessThan(0);
+
+    for (let i = 0; i < 40; i++) {
+      stepKeyAnimations([dpad], pressedPtr, active);
+    }
+    expect(dpad.capObj.position.z).toBeCloseTo(-KEY_PRESS_DEPTH_METERS, 5);
+    expect(dpad.capObj.rotation.x).toBeCloseTo(-KEY_PRESS_TILT_RAD, 4);
+
+    active.clear();
+    for (let i = 0; i < 40; i++) {
+      stepKeyAnimations([dpad], pressedPtr, active);
+    }
+    expect(Math.abs(dpad.capObj.position.z)).toBeLessThan(5e-6);
+    expect(Math.abs(dpad.capObj.rotation.x)).toBeLessThan(1e-4);
+  });
+
+  it('updates full-frame and ROI RGB24 buffers safely and resets to standby on power off', () => {
+    const ctrl = new LcdTextureController(false);
+    const full = new Uint8Array(LCD_WIDTH * LCD_HEIGHT * 3);
+    full[0] = 200;
+    full[1] = 100;
+    full[2] = 50;
+    expect(ctrl.updateRgb24Frame(full, LCD_WIDTH, LCD_HEIGHT)).toBe(true);
+    expect(ctrl.rgbaBuffer[0]).toBe(200);
+    expect(ctrl.rgbaBuffer[1]).toBe(100);
+    expect(ctrl.rgbaBuffer[2]).toBe(50);
+    expect(ctrl.rgbaBuffer[3]).toBe(255);
+
+    // 局部 ROI 更新 (10, 20) 处 2x2 像素
+    const roi = new Uint8Array(2 * 2 * 3).fill(177);
+    expect(ctrl.updateRgb24Frame(roi, 2, 2, 10, 20)).toBe(true);
+    const offset = (20 * LCD_WIDTH + 10) * 4;
+    expect(ctrl.rgbaBuffer[offset]).toBe(177);
+
+    // 越界或长度非法时必须拒绝且不污染原缓冲
+    expect(ctrl.updateRgb24Frame(roi, 2, 2, 239, 20)).toBe(false);
+    expect(ctrl.updateRgb24Frame(new Uint8Array(5), 2, 2, 0, 0)).toBe(false);
+
+    ctrl.clearToStandby();
+    expect(ctrl.rgbaBuffer[0]).toBe(8);
+    expect(ctrl.rgbaBuffer[offset]).toBe(8);
+    ctrl.dispose();
+  });
+});

@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { type ThreeEvent, useFrame, useThree } from '@react-three/fiber';
 import type { I518KeyId, I518ManifestV1 } from '@bbk-cappuccino/device-i518';
+import { KeyHintOverlay } from '@/components/KeyHintOverlay';
 import {
   applyVariantVisibility,
   buildKeyTargets,
-  type KeyTargetsCollection,
   resolveSemanticKeyFromHit,
   stepKeyAnimations,
 } from '@/interaction/keypadHit';
@@ -14,13 +14,17 @@ import { LcdTextureController } from '@/materials/lcdTexture';
 import { FpsMetricsTracker } from '@/metrics/fpsTracker';
 import type { PhoneBenchSceneProps } from '@/types';
 
+const BASE_RIG_POS: [number, number, number] = [0, -0.056, 0];
+
 export interface PhoneModelRigProps extends Omit<PhoneBenchSceneProps, 'glbUrl' | 'manifest'> {
   gltfRoot: THREE.Group;
   manifest: I518ManifestV1;
+  isHoveringKeyRef: React.MutableRefObject<boolean>;
+  onKeyPointerActiveChange?: (active: boolean) => void;
 }
 
 /**
- * 手机 3D 装配与交互核心：管理 B6 材质校准、LCD 动态纹理同步、实体按键按压动画与指针拾取。
+ * 手机 3D 装配与交互核心：管理 B6 材质校准、LCD 动态纹理与自定义着色器、按键背光、振动、实体按键按压动画与指针拾取。
  */
 export function PhoneModelRig({
   gltfRoot,
@@ -28,23 +32,50 @@ export function PhoneModelRig({
   variant,
   quality,
   backlight,
+  keypadLed = 0,
+  vibrator = false,
+  screenPowered = true,
+  showKeyHints = false,
   latestFrame,
   activePressedKeys,
   onKeyInteraction,
+  onHoveredKeyChange,
+  onKeyPointerActiveChange,
   onMetrics,
   onFrameRendered,
   benchmarkSpin,
+  isHoveringKeyRef,
 }: PhoneModelRigProps) {
   const { gl, invalidate } = useThree();
   const groupRef = useRef<THREE.Group>(null);
   const matHandleRef = useRef<AppliedMaterialsHandle | null>(null);
-  const keyTargetsRef = useRef<KeyTargetsCollection>({ byMesh: new Map(), list: [] });
+  const keyTargets = useMemo(() => buildKeyTargets(gltfRoot, manifest, variant), [gltfRoot, manifest, variant]);
   const pressedPointerKeys = useRef(new Map<number, { semanticKey: string; keyId: I518KeyId }>());
   const fpsTrackerRef = useRef<FpsMetricsTracker | null>(null);
+  const lastHoveredSemanticRef = useRef<string | null>(null);
 
   const lcdController = useMemo(() => new LcdTextureController(manifest.screen.uvFlipY), [manifest.screen.uvFlipY]);
 
-  // 校准导入的 GLTF 材质并挂载 LCD DataTexture
+  const setCursorHover = (semanticKey: string | null) => {
+    isHoveringKeyRef.current = semanticKey !== null;
+    if (lastHoveredSemanticRef.current !== semanticKey) {
+      lastHoveredSemanticRef.current = semanticKey;
+      onHoveredKeyChange?.(semanticKey);
+      if (typeof document !== 'undefined') {
+        document.body.style.cursor = semanticKey ? 'pointer' : 'auto';
+      }
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (typeof document !== 'undefined') {
+        document.body.style.cursor = 'auto';
+      }
+    };
+  }, []);
+
+  // 校准导入的 GLTF 材质并挂载 LCD DataTexture（初始档位与背光由下方专用 effect 同步）
   useEffect(() => {
     const handle = calibrateI518Materials(gltfRoot, gl, lcdController.texture, 'high');
     matHandleRef.current = handle;
@@ -63,20 +94,40 @@ export function PhoneModelRig({
   }, [backlight, invalidate]);
 
   useEffect(() => {
+    matHandleRef.current?.setKeypadLed(keypadLed);
+    invalidate();
+  }, [keypadLed, invalidate]);
+
+  useEffect(() => {
+    matHandleRef.current?.setScreenPowered(screenPowered);
+    if (!screenPowered) {
+      lcdController.clearToStandby();
+    }
+    invalidate();
+  }, [screenPowered, lcdController, invalidate]);
+
+  useEffect(() => {
     return () => lcdController.dispose();
   }, [lcdController]);
 
-  // 根据当前配色切换根节点显隐并建立 16 组按键目标索引
+  // 根据当前配色切换根节点显隐
   useEffect(() => {
     applyVariantVisibility(gltfRoot, manifest, variant);
-    keyTargetsRef.current = buildKeyTargets(gltfRoot, manifest, variant);
     invalidate();
   }, [gltfRoot, manifest, variant, invalidate]);
 
-  // 模拟器新帧到达时更新 GPU 纹理，并在下一动画帧回调延迟统计
+  // 模拟器新帧到达时更新 GPU 纹理（支持全帧与 ROI），并在下一动画帧回调延迟统计
   useEffect(() => {
     if (!latestFrame) return;
-    if (lcdController.updateRgb24Frame(latestFrame.pixels, latestFrame.width, latestFrame.height)) {
+    if (
+      lcdController.updateRgb24Frame(
+        latestFrame.pixels,
+        latestFrame.width,
+        latestFrame.height,
+        latestFrame.roiX,
+        latestFrame.roiY,
+      )
+    ) {
       invalidate();
       requestAnimationFrame(() => {
         onFrameRendered?.(performance.now());
@@ -84,14 +135,57 @@ export function PhoneModelRig({
     }
   }, [latestFrame, lcdController, invalidate, onFrameRendered]);
 
+  // 全局 window pointerup / pointercancel / blur 释放兜底，防止拖拽离开画布导致卡键或相机永久锁死
+  useEffect(() => {
+    const releaseAllPointers = () => {
+      if (pressedPointerKeys.current.size === 0) return;
+      for (const [, prev] of pressedPointerKeys.current) {
+        onKeyInteraction(prev.semanticKey, false);
+      }
+      pressedPointerKeys.current.clear();
+      onKeyPointerActiveChange?.(false);
+      invalidate();
+    };
+    window.addEventListener('pointerup', releaseAllPointers);
+    window.addEventListener('pointercancel', releaseAllPointers);
+    window.addEventListener('blur', releaseAllPointers);
+    return () => {
+      window.removeEventListener('pointerup', releaseAllPointers);
+      window.removeEventListener('pointercancel', releaseAllPointers);
+      window.removeEventListener('blur', releaseAllPointers);
+    };
+  }, [onKeyInteraction, onKeyPointerActiveChange, invalidate]);
+
   useFrame((state, delta) => {
-    if (benchmarkSpin && groupRef.current) {
-      groupRef.current.rotation.y += delta * 0.85;
-    } else if (groupRef.current && Math.abs(groupRef.current.rotation.y) > 0.0005) {
-      groupRef.current.rotation.y = THREE.MathUtils.lerp(groupRef.current.rotation.y, 0, 0.15);
+    const grp = groupRef.current;
+    if (grp) {
+      if (benchmarkSpin) {
+        grp.rotation.y += delta * 0.85;
+      } else if (Math.abs(grp.rotation.y) > 0.0005) {
+        grp.rotation.y = THREE.MathUtils.lerp(grp.rotation.y, 0, 0.15);
+        state.invalidate();
+      }
+
+      // 振动马达触发时施加微幅高频机身颤动，停止后平滑归位
+      if (vibrator) {
+        const t = state.clock.elapsedTime;
+        grp.position.x = BASE_RIG_POS[0] + Math.sin(t * 95) * 0.00032;
+        grp.position.y = BASE_RIG_POS[1] + Math.cos(t * 115) * 0.00022;
+        grp.rotation.z = Math.sin(t * 80) * 0.008;
+        state.invalidate();
+      } else if (
+        Math.abs(grp.position.x - BASE_RIG_POS[0]) > 1e-5 ||
+        Math.abs(grp.position.y - BASE_RIG_POS[1]) > 1e-5 ||
+        Math.abs(grp.rotation.z) > 1e-4
+      ) {
+        grp.position.x = THREE.MathUtils.lerp(grp.position.x, BASE_RIG_POS[0], 0.35);
+        grp.position.y = THREE.MathUtils.lerp(grp.position.y, BASE_RIG_POS[1], 0.35);
+        grp.rotation.z = THREE.MathUtils.lerp(grp.rotation.z, 0, 0.35);
+        state.invalidate();
+      }
     }
 
-    const anyAnimating = stepKeyAnimations(keyTargetsRef.current.list, pressedPointerKeys.current, activePressedKeys);
+    const anyAnimating = stepKeyAnimations(keyTargets.list, pressedPointerKeys.current, activePressedKeys);
     if (anyAnimating) {
       state.invalidate();
     }
@@ -103,11 +197,12 @@ export function PhoneModelRig({
   });
 
   const handlePointerDown = (e: ThreeEvent<PointerEvent>) => {
-    const target = keyTargetsRef.current.byMesh.get(e.object);
+    const target = keyTargets.byMesh.get(e.object);
     if (!target) return;
     e.stopPropagation();
     const semanticKey = resolveSemanticKeyFromHit(target, e.object, e.point);
     pressedPointerKeys.current.set(e.pointerId, { semanticKey, keyId: target.keyId });
+    onKeyPointerActiveChange?.(true);
     onKeyInteraction(semanticKey, true);
     invalidate();
   };
@@ -116,20 +211,37 @@ export function PhoneModelRig({
     const prev = pressedPointerKeys.current.get(e.pointerId);
     if (!prev) return;
     pressedPointerKeys.current.delete(e.pointerId);
+    onKeyPointerActiveChange?.(pressedPointerKeys.current.size > 0);
     onKeyInteraction(prev.semanticKey, false);
     invalidate();
   };
 
-  // 向下微调机身位置使其在默认视角中居中呈现
+  const handlePointerMove = (e: ThreeEvent<PointerEvent>) => {
+    const target = keyTargets.byMesh.get(e.object);
+    if (!target) {
+      setCursorHover(null);
+      return;
+    }
+    e.stopPropagation();
+    const semanticKey = resolveSemanticKeyFromHit(target, e.object, e.point);
+    setCursorHover(semanticKey);
+  };
+
+  const handlePointerOut = () => {
+    setCursorHover(null);
+  };
+
   return (
     <group
       ref={groupRef}
-      position={[0, -0.056, 0]}
+      position={BASE_RIG_POS}
       onPointerDown={handlePointerDown}
       onPointerUp={releasePointer}
-      onPointerLeave={releasePointer}
+      onPointerMove={handlePointerMove}
+      onPointerOut={handlePointerOut}
     >
       <primitive object={gltfRoot} />
+      <KeyHintOverlay visible={showKeyHints} targets={keyTargets.list} />
     </group>
   );
 }
