@@ -1,0 +1,10 @@
+{
+  "extends": "@bbk-cappuccino/config/tsconfig.node.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["src/*"]
+    }
+  },
+  "include": ["tests/**/*.ts"]
+}

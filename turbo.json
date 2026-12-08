@@ -10,6 +10,11 @@
       "inputs": ["$TURBO_ROOT$/vendor/blender/i518/**", "scripts/**", "package.json"],
       "outputs": ["dist/**"]
     },
+    "@bbk-cappuccino/assets-scene#build": {
+      "inputs": ["src/**", "scripts/**", "package.json"],
+      "outputs": ["dist/**"],
+      "env": ["BLENDER_BIN"]
+    },
     "build": {
       "dependsOn": ["^build"],
       "outputs": ["dist/**"]
