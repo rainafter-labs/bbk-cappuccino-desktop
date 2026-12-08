@@ -5,3 +5,4 @@
 | Desktop 版本 | Emulator 版本（Tag / Commit） | Sidecar 协议版本 | Blender 资产包版本（Tag / Commit） | Asset Manifest 版本 | 状态与说明 |
 | --- | --- | --- | --- | --- | --- |
 | `0.1.0-dev`（P0 基线，`GPL-3.0-or-later`） | `0.2.0`（`v0.2.0` / `3d6b809`，`GPL-2.0-only`） | `1.0`（兼容 `^1.0`） | `1.0.0`（`v1.0.0` / `f90cdda`） | `1`（兼容 `^1`） | 首个跨仓库契约锁定基线；含 5 平台 sidecar Release 与 20 组 v1 金标样本 |
+| `0.1.0-dev`（P1 可玩 3D MVP，`GPL-3.0-or-later`） | `0.2.0`（`v0.2.0` / `3d6b809`，`GPL-2.0-only`） | `1.0`（兼容 `^1.0`） | `1.0.0`（`v1.0.0` / `f90cdda`） | `1`（兼容 `^1`） | 新增固件导入向导与保险库、持久化偏好、`@bbk-cappuccino/audio` 基础 8 通道引擎、`Use/Inspect` 镜头状态机与 TFT-TN LCD 着色器 |
