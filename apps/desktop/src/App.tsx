@@ -23,6 +23,7 @@ export function App() {
   const locale = useAppStore((s) => s.locale);
   const variant = useAppStore((s) => s.variant);
   const quality = useAppStore((s) => s.quality);
+  const renderOptions = useAppStore((s) => s.renderOptions);
   const cameraMode = useAppStore((s) => s.cameraMode);
   const cameraPreset = useAppStore((s) => s.cameraPreset);
   const cameraViewNonce = useAppStore((s) => s.cameraViewNonce);
@@ -108,6 +109,7 @@ export function App() {
             manifest={session.manifest}
             variant={variant}
             quality={quality}
+            renderOptions={renderOptions}
             backlight={backlight}
             keypadLed={keypadLed}
             vibrator={vibrator}

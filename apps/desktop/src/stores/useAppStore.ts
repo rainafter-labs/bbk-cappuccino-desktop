@@ -1,7 +1,19 @@
 import { create } from 'zustand';
 import type { I518InspectPreset, I518Variant } from '@bbk-cappuccino/device-i518';
-import type { CameraInteractionMode, LightingPreset, QualityTier } from '@bbk-cappuccino/scene';
-import { type AppSettings_Deserialize, type AppSettings_Serialize, commands } from '@/bindings';
+import {
+  getDefaultRenderOptions,
+  type CameraInteractionMode,
+  type LightingPreset,
+  type QualityTier,
+  type RenderOptions,
+  type SupersampleOption,
+} from '@bbk-cappuccino/scene';
+import {
+  type AppSettings_Deserialize,
+  type AppSettings_Serialize,
+  type RenderPreferences_Serialize,
+  commands,
+} from '@/bindings';
 import type { Locale } from '@/i18n';
 import type { BootPreferencesState, ToastNotice } from '@/types';
 
@@ -12,6 +24,7 @@ export interface PersistentAppPrefs {
   activeFirmwareId: string | null;
   variant: I518Variant;
   quality: QualityTier;
+  renderOptions: RenderOptions;
   cameraMode: CameraInteractionMode;
   lightingPreset: LightingPreset;
   locale: Locale;
@@ -31,7 +44,7 @@ export interface AppStoreState extends PersistentAppPrefs {
   hoveredKey: string | null;
   toast: ToastNotice | null;
 
-  hydrate: (raw: AppSettings_Serialize) => void;
+  hydrate: (raw: Partial<AppSettings_Serialize>) => void;
   hydrateFromBrowserStorage: () => void;
   updatePrefs: (patch: Partial<PersistentAppPrefs>, immediate?: boolean) => void;
   setCameraMode: (mode: CameraInteractionMode) => void;
@@ -51,6 +64,7 @@ const DEFAULT_PREFS: PersistentAppPrefs = {
   activeFirmwareId: null,
   variant: 'White',
   quality: 'high',
+  renderOptions: getDefaultRenderOptions('high'),
   cameraMode: 'use',
   lightingPreset: 'studio',
   locale: 'zh-CN',
@@ -64,9 +78,36 @@ const DEFAULT_PREFS: PersistentAppPrefs = {
   },
 };
 
+function sanitizeSupersample(raw: unknown): SupersampleOption {
+  if (raw === '1x' || raw === '1.25x' || raw === '1.5x' || raw === 'auto') {
+    return raw;
+  }
+  return 'auto';
+}
+
+function sanitizeRenderOptions(
+  raw: Partial<RenderPreferences_Serialize> | undefined,
+  quality: QualityTier,
+): RenderOptions {
+  const fallback = getDefaultRenderOptions(quality);
+  if (!raw || typeof raw !== 'object') {
+    return fallback;
+  }
+  return {
+    hdrOffscreen: typeof raw.hdrOffscreen === 'boolean' ? raw.hdrOffscreen : fallback.hdrOffscreen,
+    msaa: typeof raw.msaa === 'boolean' ? raw.msaa : fallback.msaa,
+    gtao: typeof raw.gtao === 'boolean' ? raw.gtao : fallback.gtao,
+    smaa: typeof raw.smaa === 'boolean' ? raw.smaa : fallback.smaa,
+    agxOutput: typeof raw.agxOutput === 'boolean' ? raw.agxOutput : fallback.agxOutput,
+    bloom: typeof raw.bloom === 'boolean' ? raw.bloom : fallback.bloom,
+    supersample: typeof raw.supersample === 'string' ? sanitizeSupersample(raw.supersample) : fallback.supersample,
+  };
+}
+
 function sanitizePrefs(raw: Partial<AppSettings_Serialize>): PersistentAppPrefs {
   const variant: I518Variant = raw.variant === 'Black' ? 'Black' : 'White';
   const quality: QualityTier = raw.quality === 'ultra' || raw.quality === 'low' ? raw.quality : 'high';
+  const renderOptions = sanitizeRenderOptions(raw.renderOptions, quality);
   const cameraMode: CameraInteractionMode = raw.cameraMode === 'inspect' ? 'inspect' : 'use';
   const lightingPreset: LightingPreset = raw.lightingPreset === 'warm' ? 'warm' : 'studio';
   const locale: Locale = raw.locale === 'en-US' ? 'en-US' : 'zh-CN';
@@ -80,6 +121,7 @@ function sanitizePrefs(raw: Partial<AppSettings_Serialize>): PersistentAppPrefs 
     activeFirmwareId: raw.activeFirmwareId ?? null,
     variant,
     quality,
+    renderOptions,
     cameraMode,
     lightingPreset,
     locale,
@@ -100,6 +142,15 @@ function toDto(prefs: PersistentAppPrefs): AppSettings_Deserialize {
     activeFirmwareId: prefs.activeFirmwareId,
     variant: prefs.variant,
     quality: prefs.quality,
+    renderOptions: {
+      hdrOffscreen: prefs.renderOptions.hdrOffscreen,
+      msaa: prefs.renderOptions.msaa,
+      gtao: prefs.renderOptions.gtao,
+      smaa: prefs.renderOptions.smaa,
+      agxOutput: prefs.renderOptions.agxOutput,
+      bloom: prefs.renderOptions.bloom,
+      supersample: prefs.renderOptions.supersample,
+    },
     cameraMode: prefs.cameraMode,
     lightingPreset: prefs.lightingPreset,
     locale: prefs.locale,
@@ -179,11 +230,20 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
 
   updatePrefs: (patch, immediate = false) => {
     const cur = get();
+    const nextQuality = patch.quality ?? cur.quality;
+    // Why: 切换预设画质档位时同步套用对应后处理组合；若显式传入 renderOptions 则保留独立自定义开关。
+    const nextRenderOptions =
+      patch.renderOptions !== undefined
+        ? patch.renderOptions
+        : patch.quality !== undefined
+          ? getDefaultRenderOptions(nextQuality)
+          : cur.renderOptions;
     const next: PersistentAppPrefs = {
       complianceAccepted: patch.complianceAccepted ?? cur.complianceAccepted,
       activeFirmwareId: patch.activeFirmwareId !== undefined ? patch.activeFirmwareId : cur.activeFirmwareId,
       variant: patch.variant ?? cur.variant,
-      quality: patch.quality ?? cur.quality,
+      quality: nextQuality,
+      renderOptions: nextRenderOptions,
       cameraMode: patch.cameraMode ?? cur.cameraMode,
       lightingPreset: patch.lightingPreset ?? cur.lightingPreset,
       locale: patch.locale ?? cur.locale,

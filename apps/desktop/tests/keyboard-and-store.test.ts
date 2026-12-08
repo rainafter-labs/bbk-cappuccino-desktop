@@ -53,8 +53,43 @@ describe('@bbk-cappuccino/desktop keyboard isolation and Zustand stores', () => 
     expect(afterHydrate.hydrated).toBe(true);
     expect(afterHydrate.variant).toBe('Black');
     expect(afterHydrate.quality).toBe('high');
+    expect(afterHydrate.renderOptions).toEqual({
+      hdrOffscreen: true,
+      msaa: true,
+      gtao: true,
+      smaa: true,
+      agxOutput: true,
+      bloom: true,
+      supersample: '1.25x',
+    });
     expect(afterHydrate.masterVolume).toBe(1);
     expect(afterHydrate.lightingPreset).toBe('warm');
+
+    // 切换画质预设时同步刷新独立渲染参数，并支持单项覆盖不互相覆盖预设名
+    afterHydrate.updatePrefs({ quality: 'low' });
+    expect(useAppStore.getState().renderOptions).toEqual({
+      hdrOffscreen: false,
+      msaa: false,
+      gtao: false,
+      smaa: false,
+      agxOutput: true,
+      bloom: false,
+      supersample: '1x',
+    });
+    useAppStore.getState().updatePrefs({
+      renderOptions: {
+        ...useAppStore.getState().renderOptions,
+        msaa: true,
+        gtao: true,
+        bloom: true,
+        supersample: '1.5x',
+      },
+    });
+    expect(useAppStore.getState().quality).toBe('low');
+    expect(useAppStore.getState().renderOptions.msaa).toBe(true);
+    expect(useAppStore.getState().renderOptions.gtao).toBe(true);
+    expect(useAppStore.getState().renderOptions.bloom).toBe(true);
+    expect(useAppStore.getState().renderOptions.supersample).toBe('1.5x');
 
     const prevNonce = afterHydrate.cameraViewNonce;
     afterHydrate.jumpCameraPreset('back');

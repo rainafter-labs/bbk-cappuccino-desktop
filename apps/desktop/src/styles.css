@@ -345,6 +345,27 @@ body,
   cursor: pointer;
 }
 
+.checkbox-row--rich {
+  align-items: flex-start;
+  padding: 4px 0;
+}
+
+.checkbox-row--rich input {
+  margin-top: 3px;
+}
+
+.checkbox-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.checkbox-copy small {
+  font-size: 11px;
+  color: #8f9bb0;
+  line-height: 1.35;
+}
+
 .settings-grid {
   display: flex;
   flex-direction: column;
