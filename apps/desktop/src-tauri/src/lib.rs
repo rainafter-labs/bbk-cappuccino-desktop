@@ -1,6 +1,7 @@
 pub mod bridge;
 pub mod commands;
 pub mod firmware;
+pub mod gpu;
 pub mod runtime;
 pub mod settings;
 pub mod sidecar;

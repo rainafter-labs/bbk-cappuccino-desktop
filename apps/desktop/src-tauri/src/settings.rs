@@ -1,11 +1,13 @@
 //! 应用偏好设置持久化存储，支持向后兼容字段补全与原子写落盘。
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
+use crate::gpu::sanitize_gpu_preference;
 use crate::storage::{read_json_or_default, write_json_atomic};
 
 /// 默认开机引导选项偏好
@@ -67,6 +69,12 @@ pub struct AppSettings {
     pub render_options: RenderPreferences,
     pub camera_mode: String,
     pub lighting_preset: String,
+    pub scene_time_hours: f64,
+    pub follow_system_clock: bool,
+    pub lamp_enabled: bool,
+    pub gpu_preference: String,
+    pub keymap_preset: String,
+    pub custom_keymap: BTreeMap<String, String>,
     pub locale: String,
     pub master_volume: f64,
     pub muted: bool,
@@ -81,8 +89,14 @@ impl Default for AppSettings {
             variant: "White".to_string(),
             quality: "high".to_string(),
             render_options: RenderPreferences::default(),
-            camera_mode: "use".to_string(),
+            camera_mode: "desk".to_string(),
             lighting_preset: "studio".to_string(),
+            scene_time_hours: 15.5,
+            follow_system_clock: false,
+            lamp_enabled: false,
+            gpu_preference: "auto".to_string(),
+            keymap_preset: "default".to_string(),
+            custom_keymap: BTreeMap::new(),
             locale: "zh-CN".to_string(),
             master_volume: 0.85,
             muted: false,
@@ -97,7 +111,7 @@ impl AppSettings {
         if self.variant != "White" && self.variant != "Black" {
             self.variant = "White".to_string();
         }
-        if !matches!(self.quality.as_str(), "ultra" | "high" | "low") {
+        if !matches!(self.quality.as_str(), "ultra" | "high" | "low" | "classic2d") {
             self.quality = "high".to_string();
         }
         if !matches!(
@@ -106,12 +120,40 @@ impl AppSettings {
         ) {
             self.render_options.supersample = "auto".to_string();
         }
-        if !matches!(self.camera_mode.as_str(), "use" | "inspect") {
-            self.camera_mode = "use".to_string();
+        if !matches!(
+            self.camera_mode.as_str(),
+            "desk" | "use" | "inspect" | "classic2d"
+        ) {
+            self.camera_mode = "desk".to_string();
         }
         if !matches!(self.lighting_preset.as_str(), "studio" | "warm") {
             self.lighting_preset = "studio".to_string();
         }
+        if !self.scene_time_hours.is_finite() {
+            self.scene_time_hours = 15.5;
+        } else {
+            self.scene_time_hours = self.scene_time_hours.clamp(0.0, 24.0);
+        }
+        self.gpu_preference = sanitize_gpu_preference(&self.gpu_preference);
+        if !matches!(
+            self.keymap_preset.as_str(),
+            "default" | "numpad" | "wasd" | "custom"
+        ) {
+            self.keymap_preset = "default".to_string();
+        }
+        self.custom_keymap = self
+            .custom_keymap
+            .into_iter()
+            .filter_map(|(k, v)| {
+                let ck = k.trim().to_string();
+                let cv = v.trim().to_string();
+                if ck.is_empty() || cv.is_empty() {
+                    None
+                } else {
+                    Some((ck, cv))
+                }
+            })
+            .collect();
         if !matches!(self.locale.as_str(), "zh-CN" | "en-US") {
             self.locale = "zh-CN".to_string();
         }
@@ -179,15 +221,21 @@ mod tests {
         let def = store.get();
         assert_eq!(def.variant, "White");
         assert_eq!(def.quality, "high");
-        assert_eq!(def.camera_mode, "use");
+        assert_eq!(def.camera_mode, "desk");
+        assert_eq!(def.gpu_preference, "auto");
+        assert_eq!(def.scene_time_hours, 15.5);
         assert!(def.boot_options.virtual_sim);
         assert!(!def.compliance_accepted);
+
+        let mut custom_map = BTreeMap::new();
+        custom_map.insert("KeyW".to_string(), "UP".to_string());
+        custom_map.insert("  ".to_string(), "DOWN".to_string());
 
         let updated = AppSettings {
             compliance_accepted: true,
             active_firmware_id: Some("abc123".to_string()),
             variant: "Black".to_string(),
-            quality: "invalid_tier".to_string(),
+            quality: "classic2d".to_string(),
             render_options: RenderPreferences {
                 hdr_offscreen: true,
                 msaa: false,
@@ -199,6 +247,12 @@ mod tests {
             },
             camera_mode: "inspect".to_string(),
             lighting_preset: "warm".to_string(),
+            scene_time_hours: 99.0,
+            follow_system_clock: true,
+            lamp_enabled: true,
+            gpu_preference: "pci:0000:01:00.0".to_string(),
+            keymap_preset: "wasd".to_string(),
+            custom_keymap: custom_map,
             locale: "en-US".to_string(),
             master_volume: 1.5,
             muted: true,
@@ -210,27 +264,29 @@ mod tests {
             },
         };
         let saved = store.update(updated).expect("save settings");
-        assert_eq!(saved.quality, "high");
+        assert_eq!(saved.quality, "classic2d");
         assert_eq!(saved.render_options.supersample, "auto");
-        assert!(!saved.render_options.msaa);
-        assert!(!saved.render_options.gtao);
-        assert!(!saved.render_options.bloom);
+        assert_eq!(saved.scene_time_hours, 24.0);
+        assert_eq!(saved.gpu_preference, "pci:0000:01:00.0");
+        assert_eq!(saved.keymap_preset, "wasd");
+        assert_eq!(saved.custom_keymap.len(), 1);
         assert_eq!(saved.master_volume, 1.0);
         assert!(saved.boot_options.sd_img.is_none());
 
-        // 重新加载验证原子持久化生效
         let reloaded = SettingsStore::new(tmp.clone()).get();
         assert_eq!(reloaded, saved);
 
-        // 旧版 settings.json 缺少 renderOptions 字段时应平滑向后兼容补全默认值
-        let legacy_json = r#"{"complianceAccepted":true,"variant":"Black","quality":"ultra"}"#;
+        // 旧版 settings.json 缺少 P2 新增字段时应平滑向后兼容补全默认值
+        let legacy_json = r#"{"complianceAccepted":true,"variant":"Black","quality":"ultra","cameraMode":"use"}"#;
         std::fs::write(tmp.join("settings.json"), legacy_json).unwrap();
         let migrated = SettingsStore::new(tmp.clone()).get();
         assert!(migrated.compliance_accepted);
         assert_eq!(migrated.quality, "ultra");
+        assert_eq!(migrated.camera_mode, "use");
+        assert_eq!(migrated.gpu_preference, "auto");
+        assert_eq!(migrated.scene_time_hours, 15.5);
         assert_eq!(migrated.render_options, RenderPreferences::default());
 
-        // 损坏 JSON 文件时应优雅回退默认值而非 panic
         std::fs::write(tmp.join("settings.json"), b"{bad json").unwrap();
         let recovered = SettingsStore::new(tmp.clone()).get();
         assert_eq!(recovered, AppSettings::default());

@@ -1,5 +1,5 @@
 import type { I518InspectPreset, I518Variant } from '@bbk-cappuccino/device-i518';
-import type { CameraInteractionMode } from '@bbk-cappuccino/scene';
+import { type SceneMode, TIME_OF_DAY_PRESETS } from '@bbk-cappuccino/scene';
 import { Badge, type BadgeTone, Button, SegmentedControl } from '@bbk-cappuccino/ui';
 import { MESSAGES } from '@/i18n';
 import { useAppStore } from '@/stores/useAppStore';
@@ -12,6 +12,8 @@ const SPEED_OPTIONS = [
   { value: '2', label: '2×' },
   { value: '4', label: '4×' },
 ] as const;
+
+type TopSceneChoice = 'desk' | 'use' | 'inspect' | 'panel' | 'classic2d';
 
 function phaseToBadge(
   phase: EmulatorPhase,
@@ -36,6 +38,14 @@ function phaseToBadge(
   }
 }
 
+function sceneModeToTopChoice(mode: SceneMode): TopSceneChoice {
+  if (mode === 'use' || mode === 'inspect' || mode === 'panel' || mode === 'classic2d') {
+    return mode;
+  }
+  if (mode === 'form2d') return 'panel';
+  return 'desk';
+}
+
 export interface TopControlBarProps {
   onPowerOrBoot: () => void;
   onRunControl: (op: 'pause' | 'resume' | 'reset') => void;
@@ -43,17 +53,19 @@ export interface TopControlBarProps {
   onScreenshot: () => void;
 }
 
-/** 沉浸式全屏视口顶部的轻量毛玻璃控制条 */
+/** 沉浸式全屏视口顶部的轻量毛玻璃控制条（支持书桌/使用/检视/立牌/2D 与时段台灯速控） */
 export function TopControlBar({ onPowerOrBoot, onRunControl, onSetSpeed, onScreenshot }: TopControlBarProps) {
   const locale = useAppStore((s) => s.locale);
   const variant = useAppStore((s) => s.variant);
-  const cameraMode = useAppStore((s) => s.cameraMode);
+  const sceneMode = useAppStore((s) => s.sceneMode);
   const cameraPreset = useAppStore((s) => s.cameraPreset);
+  const sceneTimeHours = useAppStore((s) => s.sceneTimeHours);
+  const lampEnabled = useAppStore((s) => s.lampEnabled);
   const masterVolume = useAppStore((s) => s.masterVolume);
   const muted = useAppStore((s) => s.muted);
   const diagnosticsOpen = useAppStore((s) => s.diagnosticsOpen);
   const updatePrefs = useAppStore((s) => s.updatePrefs);
-  const setCameraMode = useAppStore((s) => s.setCameraMode);
+  const dispatchScene = useAppStore((s) => s.dispatchScene);
   const jumpCameraPreset = useAppStore((s) => s.jumpCameraPreset);
   const setWizardOpen = useAppStore((s) => s.setWizardOpen);
   const setSettingsOpen = useAppStore((s) => s.setSettingsOpen);
@@ -66,6 +78,23 @@ export function TopControlBar({ onPowerOrBoot, onRunControl, onSetSpeed, onScree
 
   const t = MESSAGES[locale];
   const badge = phaseToBadge(phase, t);
+  const topChoice = sceneModeToTopChoice(sceneMode);
+
+  const handleModeChoice = (choice: TopSceneChoice) => {
+    if (choice === 'classic2d') {
+      updatePrefs({ quality: 'classic2d' });
+      return;
+    }
+    if (choice === 'desk') {
+      dispatchScene({ type: 'SYNC_MODE', mode: 'desk' });
+    } else if (choice === 'use') {
+      jumpCameraPreset('front');
+    } else if (choice === 'inspect') {
+      jumpCameraPreset('inspect');
+    } else if (choice === 'panel') {
+      dispatchScene({ type: 'OPEN_PANEL' });
+    }
+  };
 
   const presetOptions: ReadonlyArray<{ value: I518InspectPreset; label: string }> = [
     { value: 'front', label: t.viewFront },
@@ -124,22 +153,65 @@ export function TopControlBar({ onPowerOrBoot, onRunControl, onSetSpeed, onScree
       </div>
 
       <div className="top-bar-group">
-        <SegmentedControl<CameraInteractionMode>
+        <SegmentedControl<TopSceneChoice>
           size="sm"
-          value={cameraMode}
-          onChange={(m) => (m === 'use' ? jumpCameraPreset('front') : setCameraMode('inspect'))}
+          value={topChoice}
+          onChange={handleModeChoice}
           options={[
+            { value: 'desk', label: t.modeDesk },
             { value: 'use', label: t.cameraUse },
             { value: 'inspect', label: t.cameraInspect },
+            { value: 'panel', label: t.modePanel },
+            { value: 'classic2d', label: t.modeClassic2d },
           ]}
         />
-        {cameraMode === 'inspect' && (
+        {sceneMode === 'inspect' && (
           <SegmentedControl<I518InspectPreset>
             size="sm"
             value={cameraPreset}
             onChange={(p) => jumpCameraPreset(p)}
             options={presetOptions}
           />
+        )}
+        {topChoice !== 'classic2d' && (
+          <div className="row" style={{ gap: '3px' }}>
+            <Button
+              size="sm"
+              variant="ghost"
+              active={Math.abs(sceneTimeHours - TIME_OF_DAY_PRESETS.afternoon) < 1.2}
+              title={t.timeAfternoon}
+              onClick={() => updatePrefs({ sceneTimeHours: TIME_OF_DAY_PRESETS.afternoon, followSystemClock: false })}
+            >
+              ☀
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              active={Math.abs(sceneTimeHours - TIME_OF_DAY_PRESETS.dusk) < 0.7}
+              title={t.timeDusk}
+              onClick={() => updatePrefs({ sceneTimeHours: TIME_OF_DAY_PRESETS.dusk, followSystemClock: false })}
+            >
+              🌇
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              active={sceneTimeHours >= 19.5 || sceneTimeHours < 5.5}
+              title={t.timeNight}
+              onClick={() => updatePrefs({ sceneTimeHours: TIME_OF_DAY_PRESETS.night, followSystemClock: false })}
+            >
+              🌙
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              active={lampEnabled}
+              title={t.lampLabel}
+              onClick={() => updatePrefs({ lampEnabled: !lampEnabled })}
+            >
+              💡
+            </Button>
+          </div>
         )}
         <div className="volume-inline">
           <Button

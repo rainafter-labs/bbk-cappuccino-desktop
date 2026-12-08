@@ -3,19 +3,13 @@ import { invoke } from '@tauri-apps/api/core';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { WebAudioEngine } from '@bbk-cappuccino/audio';
 import { type I518ManifestV1, validateI518Manifest } from '@bbk-cappuccino/device-i518';
-import {
-  type EmuEvent,
-  type EmuFrameEvent,
-  type EmuTransport,
-  MockTransport,
-  TauriTransport,
-} from '@bbk-cappuccino/emu-client';
+import { type EmuTransport, MockTransport, TauriTransport } from '@bbk-cappuccino/emu-client';
 import { commands } from '@/bindings';
-import { MESSAGES } from '@/i18n';
+import { useEmuTransportEvents } from '@/hooks/useEmuTransportEvents';
+import { prefsToSettingsDto } from '@/stores/prefsCodec';
 import { getAppStoreSnapshot, useAppStore } from '@/stores/useAppStore';
 import { useEmulatorStore } from '@/stores/useEmulatorStore';
 import type { BootPreferencesState, RuntimeInfo } from '@/types';
-import { saveScreenshotPayload } from '@/utils/screenshot';
 import { roundNumber } from '@/utils/timing';
 
 const MANIFEST_URL = '/assets/i518/manifest.json';
@@ -25,7 +19,7 @@ export interface UseEmuSessionOptions {
 }
 
 /**
- * 统一编排资产清单加载、Tauri 设置与固件保险库初始化、8 通道 WebAudio 音频引擎、sidecar 会话与运行控制。
+ * 统一编排资产清单加载、Tauri 设置与多 GPU 初始化、WebAudio 空间音频、外设/SD 交互与 sidecar 会话生命周期。
  */
 export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
   const [manifest, setManifest] = useState<I518ManifestV1 | null>(null);
@@ -74,7 +68,6 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
       .catch(() => {});
   }, [getAudioEngine]);
 
-  // 加载并严格校验 i518 GLB 清单
   useEffect(() => {
     let cancelled = false;
     fetch(MANIFEST_URL)
@@ -93,106 +86,21 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
     };
   }, []);
 
-  // Why: 将 TauriTransport 与 MockTransport 实例化及监听器分离绑定，避免从 Mock 切换回 Tauri 真机启动时因闭包未刷新而漏收 hello_ack/ready 事件。
   const tauriTransport = useMemo(() => (isTauriEnv ? new TauriTransport() : null), [isTauriEnv]);
   const mockTransport = useMemo(() => new MockTransport({ frameIntervalMs: 33 }), []);
   const transport: EmuTransport = transportMode === 'tauri' && tauriTransport ? tauriTransport : mockTransport;
 
-  const bindTransportListeners = useCallback(
-    (target: EmuTransport, expectedKind: 'tauri' | 'mock') => {
-      const isCurrentKind = () => useEmulatorStore.getState().transportMode === expectedKind;
+  const bindTransportListeners = useEmuTransportEvents({
+    isTauriEnv,
+    getAudioEngine,
+    audioEngineRef,
+  });
 
-      const unsubFrame = target.onFrame((frame: EmuFrameEvent) => {
-        if (!isCurrentKind()) return;
-        const cur = useEmulatorStore.getState();
-        cur.setLatestFrame(frame);
-        if (cur.phase === 'booting' || cur.phase === 'connecting') {
-          cur.setPhase('running');
-        }
-      });
-
-      const unsubAudio = target.onAudio((cmd) => {
-        if (!isCurrentKind()) return;
-        void getAudioEngine().handleCommand(cmd, (id, has) => target.replyAudioHas(id, has));
-      });
-
-      const unsubEvent = target.onEvent((ev: EmuEvent) => {
-        if (!isCurrentKind()) return;
-        const cur = useEmulatorStore.getState();
-        const app = useAppStore.getState();
-        const t = MESSAGES[app.locale];
-
-        if (ev.type === 'hello_ack') {
-          cur.setSidecarConnected(true);
-          cur.setCrashDetail(null);
-          cur.setLastError(null);
-          cur.appendLog(`hello_ack: protocol=${ev.data.protocol_version}, pkg=${ev.data.package_version}`);
-        } else if (ev.type === 'ready') {
-          cur.setSidecarBooted(true);
-          cur.setPhase('running');
-          cur.appendLog(`ready: ${ev.data.width}x${ev.data.height}, symbols=${ev.data.symbols_count}`);
-        } else if (ev.type === 'milestone') {
-          cur.pushMilestone(ev.data.name);
-          cur.appendLog(`milestone: ${ev.data.name}`);
-        } else if (ev.type === 'device_state') {
-          cur.setDeviceState(ev.data.backlight, ev.data.keypad_led, ev.data.vibrator);
-        } else if (ev.type === 'stats') {
-          cur.setStatsText(
-            `speed=${ev.data.speed.toFixed(2)}x fps=${ev.data.fps.toFixed(1)} frames=${ev.data.frame_count}`,
-          );
-          if (ev.data.paused && cur.phase === 'running') {
-            cur.setPhase('paused');
-          } else if (!ev.data.paused && cur.phase === 'paused') {
-            cur.setPhase('running');
-          }
-        } else if (ev.type === 'error') {
-          cur.appendLog(`error(${ev.data.code}): ${ev.data.message}`);
-          if (ev.data.code === 'boot_failed') {
-            cur.setPhase('error');
-            cur.setLastError(ev.data.message);
-          }
-        } else if (ev.type === 'fatal') {
-          cur.setSidecarBooted(false);
-          cur.setSidecarConnected(false);
-          cur.setPhase('crashed');
-          cur.setCrashDetail(ev.data.detail ?? ev.data.message);
-          cur.setLastError(ev.data.message);
-          cur.appendLog(`fatal(${ev.data.code}): ${ev.data.message}`);
-          audioEngineRef.current?.stopAll();
-        } else if (ev.type === 'shutdown_ack') {
-          cur.setSidecarBooted(false);
-          cur.setSidecarConnected(false);
-          cur.setPhase('idle');
-          cur.resetMilestones();
-          cur.setDeviceState(1, 0, false);
-          audioEngineRef.current?.stopAll();
-          cur.appendLog(`shutdown_ack: flushed=${String(ev.data.flushed)}`);
-        } else if (ev.type === 'screenshot_data') {
-          void saveScreenshotPayload(
-            isTauriEnv,
-            ev.data,
-            () => app.showToast(t.screenshotSaved, 'ok'),
-            (errMsg) => app.showToast(`${t.screenshotFailed}: ${errMsg}`, 'danger'),
-          );
-        }
-      });
-
-      return () => {
-        unsubFrame();
-        unsubAudio();
-        unsubEvent();
-      };
-    },
-    [getAudioEngine, isTauriEnv],
-  );
-
-  // Tauri 通道在宿主生命周期内保持持久订阅
   useEffect(() => {
     if (!tauriTransport) return;
     return bindTransportListeners(tauriTransport, 'tauri');
   }, [tauriTransport, bindTransportListeners]);
 
-  // 仅当处于 Mock 模式时启动并订阅 MockTransport，切出时优雅关闭
   useEffect(() => {
     if (transportMode !== 'mock' || !mockTransport) return;
     const unsub = bindTransportListeners(mockTransport, 'mock');
@@ -223,9 +131,7 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
         if (useTauriTarget && emu.transportMode !== 'tauri') {
           emu.setTransportMode('tauri');
         }
-
         if (useTauriTarget) {
-          // Why: 若此前已经引导过旧固件，直接发送 boot 会触发 sidecar `already_booted`；须先重启 sidecar 再以新参数引导。
           if (emu.sidecarBooted) {
             audioEngineRef.current?.stopAll();
             await commands.sidecarRestart();
@@ -236,7 +142,6 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
             emu.setSidecarConnected(true);
           }
         }
-
         emu.setPhase('booting');
         await targetTransport.boot({
           ...(firmwareDir ? { firmware_dir: firmwareDir } : {}),
@@ -256,7 +161,13 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
     [tauriTransport, mockTransport, unlockAudio],
   );
 
-  // 应用启动时读取设置与固件档案，非 P0 基准模式下自动开机或弹出首次导入向导
+  const refreshGpuStatus = useCallback(async () => {
+    if (!isTauriEnv) return null;
+    const status = await commands.gpuGetStatus();
+    useEmulatorStore.getState().setGpuStatus(status);
+    return status;
+  }, [isTauriEnv]);
+
   useEffect(() => {
     if (bootStartedRef.current) return;
     bootStartedRef.current = true;
@@ -275,11 +186,12 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
 
     void (async () => {
       try {
-        const [info, settings, profiles, localDefault] = await Promise.all([
+        const [info, settings, profiles, localDefault, gpuStatus] = await Promise.all([
           invoke<RuntimeInfo>('get_runtime_info'),
           commands.settingsGet(),
           commands.firmwareList(),
           commands.firmwareDetectLocalDefault(),
+          commands.gpuGetStatus().catch(() => null),
         ]);
 
         const emu = useEmulatorStore.getState();
@@ -287,6 +199,7 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
         emu.setSidecarConnected(info.sidecarRunning);
         emu.setFirmwareProfiles(profiles);
         emu.setLocalDefaultFirmwareDir(localDefault);
+        if (gpuStatus) emu.setGpuStatus(gpuStatus);
 
         const app = useAppStore.getState();
         app.hydrate(settings);
@@ -460,6 +373,51 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
     [transport],
   );
 
+  const handleSetPowerEnv = useCallback(
+    (patch: { batteryPct?: number; charger?: boolean; headset?: boolean }) => {
+      const emu = useEmulatorStore.getState();
+      emu.setPowerEnvState(patch);
+      void transport
+        .setPowerEnv({
+          ...(patch.batteryPct !== undefined ? { battery_pct: patch.batteryPct } : {}),
+          ...(patch.charger !== undefined ? { charger: patch.charger } : {}),
+          ...(patch.headset !== undefined ? { headset: patch.headset } : {}),
+        })
+        .catch((err) => emu.appendLog(`setPowerEnv failed: ${String(err)}`));
+    },
+    [transport],
+  );
+
+  const handleToggleSd = useCallback(
+    (slotIndex?: number) => {
+      const emu = useEmulatorStore.getState();
+      const app = useAppStore.getState();
+      const shouldInsert = !emu.sdMounted || slotIndex !== undefined;
+      const fallbackImg = app.bootOptions.sdImg ?? `sd-slot-${slotIndex ?? 1}.img`;
+      void transport
+        .setSd(shouldInsert ? { op: 'insert', image: fallbackImg } : { op: 'eject' })
+        .catch((err) => emu.appendLog(`setSd failed: ${String(err)}`));
+    },
+    [transport],
+  );
+
+  const handlePickSdImage = useCallback(async () => {
+    if (!isTauriEnv) {
+      void transport.setSd({ op: 'insert', image: 'mock-sd-card.img' });
+      return;
+    }
+    const selected = await openDialog({
+      directory: false,
+      multiple: false,
+      filters: [{ name: 'SD Disk Image', extensions: ['img', 'bin'] }],
+    });
+    if (typeof selected === 'string' && selected) {
+      const app = useAppStore.getState();
+      app.updatePrefs({ bootOptions: { ...app.bootOptions, sdImg: selected } }, true);
+      void transport.setSd({ op: 'insert', image: selected });
+    }
+  }, [isTauriEnv, transport]);
+
   const handleRequestScreenshot = useCallback(() => {
     const fmt = transport.kind === 'tauri' ? 'png' : 'rgb24';
     void transport.requestScreenshot(fmt).catch((err) => {
@@ -467,10 +425,18 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
     });
   }, [transport]);
 
+  const handleRestartApp = useCallback(async () => {
+    if (!isTauriEnv) return;
+    const snap = getAppStoreSnapshot();
+    await commands.settingsUpdate(prefsToSettingsDto(snap)).catch(() => {});
+    await commands.appRestart();
+  }, [isTauriEnv]);
+
   return {
     manifest,
     unlockAudio,
     refreshFirmwareProfiles,
+    refreshGpuStatus,
     bootFirmwareDir,
     handleBootActiveFirmware,
     handleKeyInteraction,
@@ -483,6 +449,10 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
     handlePing,
     handleRunControl,
     handleSetSpeed,
+    handleSetPowerEnv,
+    handleToggleSd,
+    handlePickSdImage,
     handleRequestScreenshot,
+    handleRestartApp,
   };
 }

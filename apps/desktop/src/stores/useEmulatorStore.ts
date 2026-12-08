@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { EmuFrameEvent } from '@bbk-cappuccino/emu-client';
-import type { FirmwareProfileDto_Serialize } from '@/bindings';
+import type { FirmwareProfileDto_Serialize, GpuStatusDto_Serialize } from '@/bindings';
 import type { EmulatorPhase, RuntimeInfo, TransportMode } from '@/types';
 
 export interface EmulatorStoreState {
@@ -13,6 +13,14 @@ export interface EmulatorStoreState {
   backlight: number;
   keypadLed: number;
   vibrator: boolean;
+  batteryPct: number;
+  chargerConnected: boolean;
+  headsetConnected: boolean;
+  sdMounted: boolean;
+  sdImage: string | null;
+  sdRequiresReset: boolean;
+  cameraActive: boolean;
+  gpuStatus: GpuStatusDto_Serialize | null;
   latestFrame: EmuFrameEvent | null;
   pressedKeys: Set<string>;
   statsText: string;
@@ -34,6 +42,10 @@ export interface EmulatorStoreState {
   resetMilestones: () => void;
   setSpeed: (speed: number) => void;
   setDeviceState: (backlight: number, keypadLed: number, vibrator: boolean) => void;
+  setPowerEnvState: (patch: { batteryPct?: number; charger?: boolean; headset?: boolean }) => void;
+  setStorageState: (sdMounted: boolean, sdImage: string | null, sdRequiresReset: boolean) => void;
+  setCameraActive: (active: boolean) => void;
+  setGpuStatus: (status: GpuStatusDto_Serialize | null) => void;
   setLatestFrame: (frame: EmuFrameEvent | null) => void;
   setKeyPressed: (key: string, down: boolean) => void;
   clearPressedKeys: () => void;
@@ -61,6 +73,14 @@ export const useEmulatorStore = create<EmulatorStoreState>((set) => ({
   backlight: 1.0,
   keypadLed: 0.0,
   vibrator: false,
+  batteryPct: 85,
+  chargerConnected: false,
+  headsetConnected: false,
+  sdMounted: false,
+  sdImage: null,
+  sdRequiresReset: false,
+  cameraActive: false,
+  gpuStatus: null,
   latestFrame: null,
   pressedKeys: new Set<string>(),
   statsText: '—',
@@ -82,6 +102,15 @@ export const useEmulatorStore = create<EmulatorStoreState>((set) => ({
   resetMilestones: () => set({ milestones: [] }),
   setSpeed: (speed) => set({ speed }),
   setDeviceState: (backlight, keypadLed, vibrator) => set({ backlight, keypadLed, vibrator }),
+  setPowerEnvState: (patch) =>
+    set((s) => ({
+      batteryPct: patch.batteryPct ?? s.batteryPct,
+      chargerConnected: patch.charger ?? s.chargerConnected,
+      headsetConnected: patch.headset ?? s.headsetConnected,
+    })),
+  setStorageState: (sdMounted, sdImage, sdRequiresReset) => set({ sdMounted, sdImage, sdRequiresReset }),
+  setCameraActive: (cameraActive) => set({ cameraActive }),
+  setGpuStatus: (gpuStatus) => set({ gpuStatus }),
   setLatestFrame: (latestFrame) => set({ latestFrame }),
   setKeyPressed: (key, down) =>
     set((s) => {

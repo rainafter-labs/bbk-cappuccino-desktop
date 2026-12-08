@@ -3,6 +3,7 @@ use std::sync::Arc;
 use tauri::{Manager, RunEvent, WindowEvent};
 
 use crate::commands::{specta_builder, AppState};
+use crate::gpu::{spawn_clean_restart, AppliedGpuRuntime};
 use crate::upstream::UpstreamConfig;
 
 #[cfg(all(target_os = "linux", feature = "runtime-wry"))]
@@ -35,7 +36,10 @@ fn configure_linux_webview<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) 
 }
 
 /// 在 `R: tauri::Runtime` 泛型抽象下组装并运行 Tauri 桌面应用，严格隔离 Wry 与 CEF 后端差异（架构约束 D1）。
-pub fn run_app<R: tauri::Runtime>(builder: tauri::Builder<R>) {
+pub fn run_app<R: tauri::Runtime>(
+    builder: tauri::Builder<R>,
+    applied_gpu: AppliedGpuRuntime,
+) {
     let upstream = UpstreamConfig::load_default().expect("load upstreams.toml configuration");
     let specta = specta_builder::<R>();
 
@@ -54,8 +58,14 @@ pub fn run_app<R: tauri::Runtime>(builder: tauri::Builder<R>) {
                 .app_data_dir()
                 .map_err(|e| format!("resolve app_data_dir: {e}"))?;
             std::fs::create_dir_all(&data_dir)?;
-            let app_state = Arc::new(AppState::new(upstream.clone(), data_dir)?);
+            let app_state = Arc::new(AppState::new(
+                upstream.clone(),
+                data_dir,
+                applied_gpu.clone(),
+            )?);
             let exit_notify = app_state.exit_notify.clone();
+            let restart_notify = app_state.restart_notify.clone();
+            let restart_sup = app_state.supervisor.clone();
             app.manage(app_state);
 
             specta.mount_events(app);
@@ -63,6 +73,15 @@ pub fn run_app<R: tauri::Runtime>(builder: tauri::Builder<R>) {
             tauri::async_runtime::spawn(async move {
                 exit_notify.notified().await;
                 app_handle.exit(0);
+            });
+            let restart_handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                restart_notify.notified().await;
+                let _ = restart_sup.stop().await;
+                match spawn_clean_restart() {
+                    Ok(()) => restart_handle.exit(0),
+                    Err(err) => log::error!("[gpu] Failed to restart desktop process: {err}"),
+                }
             });
             if let Some(win) = app.get_webview_window("main") {
                 #[cfg(all(target_os = "linux", feature = "runtime-wry"))]

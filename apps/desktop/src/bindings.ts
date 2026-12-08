@@ -6,6 +6,10 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 /** Commands */
 export const commands = {
 	getRuntimeInfo: (options?: InvokeOptions) => __TAURI_INVOKE<RuntimeInfoDto_Serialize>("get_runtime_info", undefined, options),
+	/**  查询宿主机检测到的显卡列表以及当前 WebView 实际绑定的显卡状态 */
+	gpuGetStatus: (options?: InvokeOptions) => __TAURI_INVOKE<GpuStatusDto_Serialize>("gpu_get_status", undefined, options),
+	/**  通知桌面主循环停机 sidecar 后以干净 GPU 环境变量重启进程 */
+	appRestart: (options?: InvokeOptions) => __TAURI_INVOKE<null>("app_restart", undefined, options),
 	settingsGet: (options?: InvokeOptions) => __TAURI_INVOKE<AppSettings_Serialize>("settings_get", undefined, options),
 	settingsUpdate: (settings: AppSettings_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<AppSettings_Serialize>("settings_update", { settings }, options),
 	firmwareProbe: (dir: string, options?: InvokeOptions) => __TAURI_INVOKE<FirmwareProbeResultDto_Serialize>("firmware_probe", { dir }, options),
@@ -48,6 +52,12 @@ export type AppSettings_Deserialize = {
 	renderOptions?: RenderPreferences_Deserialize,
 	cameraMode?: string,
 	lightingPreset?: string,
+	sceneTimeHours?: number | null,
+	followSystemClock?: boolean,
+	lampEnabled?: boolean,
+	gpuPreference?: string,
+	keymapPreset?: string,
+	customKeymap?: { [key in string]: string },
 	locale?: string,
 	masterVolume?: number | null,
 	muted?: boolean,
@@ -63,6 +73,12 @@ export type AppSettings_Serialize = {
 	renderOptions: RenderPreferences_Serialize,
 	cameraMode: string,
 	lightingPreset: string,
+	sceneTimeHours: number | null,
+	followSystemClock: boolean,
+	lampEnabled: boolean,
+	gpuPreference: string,
+	keymapPreset: string,
+	customKeymap: { [key in string]: string },
 	locale: string,
 	masterVolume: number | null,
 	muted: boolean,
@@ -199,6 +215,62 @@ export type FirmwareSymbolsDigestDto = {
 	bytes: number,
 	sha256: string,
 	count: number,
+};
+
+/**  单个宿主机显示适配器信息 DTO */
+export type GpuAdapterDto = GpuAdapterDto_Serialize | GpuAdapterDto_Deserialize;
+
+/**  单个宿主机显示适配器信息 DTO */
+export type GpuAdapterDto_Deserialize = {
+	id: string,
+	name: string,
+	vendor: string,
+	vendorId: string,
+	deviceId: string,
+	pciSlot?: string | null,
+	driver?: string | null,
+	kind: GpuKind,
+	isDefault: boolean,
+};
+
+/**  单个宿主机显示适配器信息 DTO */
+export type GpuAdapterDto_Serialize = {
+	id: string,
+	name: string,
+	vendor: string,
+	vendorId: string,
+	deviceId: string,
+	pciSlot: string | null,
+	driver: string | null,
+	kind: GpuKind,
+	isDefault: boolean,
+};
+
+export type GpuKind = "integrated" | "discrete" | "virtual" | "unknown";
+
+/**  前端展示与重启判定所需的完整多显卡状态 DTO */
+export type GpuStatusDto = GpuStatusDto_Serialize | GpuStatusDto_Deserialize;
+
+/**  前端展示与重启判定所需的完整多显卡状态 DTO */
+export type GpuStatusDto_Deserialize = {
+	adapters: GpuAdapterDto_Deserialize[],
+	selectedGpuId: string,
+	appliedGpuId: string,
+	appliedEnv: string[],
+	needsRestart: boolean,
+	powerPreference: string,
+	multiGpuAvailable: boolean,
+};
+
+/**  前端展示与重启判定所需的完整多显卡状态 DTO */
+export type GpuStatusDto_Serialize = {
+	adapters: GpuAdapterDto_Serialize[],
+	selectedGpuId: string,
+	appliedGpuId: string,
+	appliedEnv: string[],
+	needsRestart: boolean,
+	powerPreference: string,
+	multiGpuAvailable: boolean,
 };
 
 /**

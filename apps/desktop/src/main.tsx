@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import '@bbk-cappuccino/ui/styles.css';
 import { App } from '@/App';
 import '@/styles.css';
+import '@/styles-p2.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

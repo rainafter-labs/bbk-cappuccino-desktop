@@ -1,10 +1,13 @@
 import { useEffect } from 'react';
-import { mapKeyboardEvent } from '@bbk-cappuccino/device-i518';
+import { DEFAULT_CODE_KEY_MAP, type I518SemanticKey, mapKeyboardEvent } from '@bbk-cappuccino/device-i518';
+import type { SceneMode } from '@bbk-cappuccino/scene';
 
 export type ClassifiedKeyDownAction =
   | { kind: 'ignore' }
   | { kind: 'alt_on' }
   | { kind: 'toggle_camera' }
+  | { kind: 'toggle_panel' }
+  | { kind: 'close_panel' }
   | { kind: 'emu_key'; semanticKey: string };
 
 /**
@@ -19,7 +22,7 @@ export function isEditableElement(target: EventTarget | null): boolean {
 }
 
 /**
- * 依据焦点状态、弹窗开关与修饰键判定本次 `keydown` 的分发动作（纯函数，便于单测验证）。
+ * 依据焦点状态、弹窗开关、场景模式与自定义键位映射判定 `keydown` 分发动作（纯函数，便于单测验证）。
  */
 export function classifyKeyDown(
   ev: {
@@ -33,6 +36,10 @@ export function classifyKeyDown(
   },
   enabled: boolean,
   activeElement: EventTarget | null,
+  options?: {
+    codeMap?: Readonly<Record<string, I518SemanticKey>>;
+    sceneMode?: SceneMode;
+  },
 ): ClassifiedKeyDownAction {
   if (!enabled || isEditableElement(activeElement)) {
     return { kind: 'ignore' };
@@ -43,10 +50,17 @@ export function classifyKeyDown(
   if (ev.repeat) {
     return { kind: 'ignore' };
   }
-  if (!ev.ctrlKey && !ev.altKey && !ev.metaKey && !ev.shiftKey && ev.code === 'KeyF') {
+  const noMod = !ev.ctrlKey && !ev.altKey && !ev.metaKey && !ev.shiftKey;
+  if (noMod && ev.code === 'Tab') {
+    return { kind: 'toggle_panel' };
+  }
+  if (noMod && ev.code === 'Escape' && options?.sceneMode === 'panel') {
+    return { kind: 'close_panel' };
+  }
+  if (noMod && ev.code === 'KeyF') {
     return { kind: 'toggle_camera' };
   }
-  const mapped = mapKeyboardEvent(ev);
+  const mapped = mapKeyboardEvent(ev, options?.codeMap ?? DEFAULT_CODE_KEY_MAP);
   if (!mapped) {
     return { kind: 'ignore' };
   }
@@ -55,23 +69,30 @@ export function classifyKeyDown(
 
 export interface UseKeyboardMappingOptions {
   enabled: boolean;
+  codeMap?: Readonly<Record<string, I518SemanticKey>>;
+  sceneMode?: SceneMode;
   onKeyInteraction: (semanticKey: string, down: boolean) => void;
   onReleaseAllKeys: () => void;
   onAltHintsChange: (active: boolean) => void;
   onToggleCamera: () => void;
+  onTogglePanel?: () => void;
+  onClosePanel?: () => void;
 }
 
 /**
- * 绑定全局键盘事件并转发至模拟器按键语义，同时管理焦点隔离、Alt 键位提示标与 `F` 镜头切换热键。
+ * 绑定全局键盘事件并转发至模拟器按键语义，同时管理焦点隔离、Alt 提示、F 切镜头与 Tab 切 3D 立牌。
  */
 export function useKeyboardMapping({
   enabled,
+  codeMap = DEFAULT_CODE_KEY_MAP,
+  sceneMode,
   onKeyInteraction,
   onReleaseAllKeys,
   onAltHintsChange,
   onToggleCamera,
+  onTogglePanel,
+  onClosePanel,
 }: UseKeyboardMappingOptions): void {
-  // 弹窗打开或禁用转发时主动释放全部已按下按键，防止卡键
   useEffect(() => {
     if (!enabled) {
       onReleaseAllKeys();
@@ -81,7 +102,7 @@ export function useKeyboardMapping({
 
   useEffect(() => {
     const onKeyDown = (ev: KeyboardEvent) => {
-      const action = classifyKeyDown(ev, enabled, document.activeElement);
+      const action = classifyKeyDown(ev, enabled, document.activeElement, { codeMap, sceneMode });
       if (action.kind === 'ignore') return;
       if (action.kind === 'alt_on') {
         onAltHintsChange(true);
@@ -90,6 +111,16 @@ export function useKeyboardMapping({
       if (action.kind === 'toggle_camera') {
         ev.preventDefault();
         onToggleCamera();
+        return;
+      }
+      if (action.kind === 'toggle_panel') {
+        ev.preventDefault();
+        onTogglePanel?.();
+        return;
+      }
+      if (action.kind === 'close_panel') {
+        ev.preventDefault();
+        onClosePanel?.();
         return;
       }
       ev.preventDefault();
@@ -102,7 +133,7 @@ export function useKeyboardMapping({
         return;
       }
       if (!enabled || isEditableElement(document.activeElement)) return;
-      const mapped = mapKeyboardEvent(ev);
+      const mapped = mapKeyboardEvent(ev, codeMap);
       if (!mapped) return;
       ev.preventDefault();
       onKeyInteraction(mapped, false);
@@ -121,5 +152,15 @@ export function useKeyboardMapping({
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [enabled, onKeyInteraction, onReleaseAllKeys, onAltHintsChange, onToggleCamera]);
+  }, [
+    enabled,
+    codeMap,
+    sceneMode,
+    onKeyInteraction,
+    onReleaseAllKeys,
+    onAltHintsChange,
+    onToggleCamera,
+    onTogglePanel,
+    onClosePanel,
+  ]);
 }

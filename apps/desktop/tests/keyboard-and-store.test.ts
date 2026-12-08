@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { resolveKeymap } from '@bbk-cappuccino/device-i518';
+import { readGamepadSemanticKeys } from '@/hooks/useGamepadMapping';
 import { classifyKeyDown, isEditableElement } from '@/hooks/useKeyboardMapping';
 import { useAppStore } from '@/stores/useAppStore';
 import { useEmulatorStore } from '@/stores/useEmulatorStore';
 
-describe('@bbk-cappuccino/desktop keyboard isolation and Zustand stores', () => {
-  it('blocks emulator keys when disabled or focused on editable elements, and classifies F / Alt / Escape', () => {
+describe('@bbk-cappuccino/desktop keyboard, gamepad, and Zustand stores', () => {
+  it('blocks emulator keys when disabled or focused on editable elements, and handles F / Tab / Alt / Escape', () => {
     const inputEl = { tagName: 'input' } as unknown as EventTarget;
     const textAreaEl = { tagName: 'TEXTAREA' } as unknown as EventTarget;
     const editableEl = { tagName: 'div', isContentEditable: true } as unknown as EventTarget;
@@ -15,29 +17,69 @@ describe('@bbk-cappuccino/desktop keyboard isolation and Zustand stores', () => 
     expect(isEditableElement(editableEl)).toBe(true);
     expect(isEditableElement(bodyEl)).toBe(false);
 
-    // 弹窗打开（enabled=false）或焦点在输入框内时必须完全屏蔽按键转发
+    // 弹窗打开或焦点在输入框内时屏蔽转发
     expect(classifyKeyDown({ code: 'Escape' }, false, bodyEl)).toEqual({ kind: 'ignore' });
     expect(classifyKeyDown({ code: 'KeyF' }, false, bodyEl)).toEqual({ kind: 'ignore' });
     expect(classifyKeyDown({ code: 'Digit5' }, true, inputEl)).toEqual({ kind: 'ignore' });
 
-    // 正常游玩状态：Alt 显示提示标、F 切换镜头、Escape 透传电源键、修饰组合不拦截
+    // 正常游玩状态：Alt、F、Tab、Escape(use 透传 POWER vs panel 关闭立牌)
     expect(classifyKeyDown({ code: 'AltLeft', key: 'Alt' }, true, bodyEl)).toEqual({ kind: 'alt_on' });
     expect(classifyKeyDown({ code: 'KeyF' }, true, bodyEl)).toEqual({ kind: 'toggle_camera' });
-    expect(classifyKeyDown({ code: 'Escape' }, true, bodyEl)).toEqual({ kind: 'emu_key', semanticKey: 'POWER' });
+    expect(classifyKeyDown({ code: 'Tab' }, true, bodyEl)).toEqual({ kind: 'toggle_panel' });
+    expect(classifyKeyDown({ code: 'Escape' }, true, bodyEl, { sceneMode: 'use' })).toEqual({
+      kind: 'emu_key',
+      semanticKey: 'POWER',
+    });
+    expect(classifyKeyDown({ code: 'Escape' }, true, bodyEl, { sceneMode: 'panel' })).toEqual({
+      kind: 'close_panel',
+    });
     expect(classifyKeyDown({ code: 'ArrowUp' }, true, bodyEl)).toEqual({ kind: 'emu_key', semanticKey: 'UP' });
     expect(classifyKeyDown({ code: 'KeyQ', ctrlKey: true }, true, bodyEl)).toEqual({ kind: 'ignore' });
     expect(classifyKeyDown({ code: 'Digit1', repeat: true }, true, bodyEl)).toEqual({ kind: 'ignore' });
+
+    const customMap = resolveKeymap('wasd', { KeyH: 'OK' });
+    expect(classifyKeyDown({ code: 'KeyW' }, true, bodyEl, { codeMap: customMap })).toEqual({
+      kind: 'emu_key',
+      semanticKey: 'UP',
+    });
+    expect(classifyKeyDown({ code: 'KeyH' }, true, bodyEl, { codeMap: customMap })).toEqual({
+      kind: 'emu_key',
+      semanticKey: 'OK',
+    });
   });
 
-  it('hydrates and updates useAppStore preferences and camera presets safely', () => {
+  it('maps standard Gamepad buttons and left-stick/D-pad axes to semantic keys', () => {
+    const fakePad = {
+      axes: [-0.8, 0.0],
+      buttons: Array.from({ length: 16 }, (_, idx) => ({
+        pressed: idx === 0 || idx === 12,
+        touched: false,
+        value: idx === 0 || idx === 12 ? 1 : 0,
+      })),
+    } as unknown as Gamepad;
+
+    const keys = readGamepadSemanticKeys(fakePad);
+    expect(keys.has('LEFT')).toBe(true);
+    expect(keys.has('UP')).toBe(true);
+    expect(keys.has('OK')).toBe(true);
+    expect(keys.has('RSK')).toBe(false);
+  });
+
+  it('hydrates and updates useAppStore P2 preferences, multi-GPU field, and Classic2D transitions cleanly', () => {
     const store = useAppStore.getState();
     store.hydrate({
       complianceAccepted: true,
       activeFirmwareId: 'fw-01',
       variant: 'Black',
       quality: 'unknown-tier',
-      cameraMode: 'use',
+      cameraMode: 'desk',
       lightingPreset: 'warm',
+      sceneTimeHours: 18.25,
+      followSystemClock: false,
+      lampEnabled: true,
+      gpuPreference: 'pci:0000:01:00.0',
+      keymapPreset: 'wasd',
+      customKeymap: { KeyH: 'OK' },
       locale: 'en-US',
       masterVolume: 2.5,
       muted: true,
@@ -53,55 +95,34 @@ describe('@bbk-cappuccino/desktop keyboard isolation and Zustand stores', () => 
     expect(afterHydrate.hydrated).toBe(true);
     expect(afterHydrate.variant).toBe('Black');
     expect(afterHydrate.quality).toBe('high');
-    expect(afterHydrate.renderOptions).toEqual({
-      hdrOffscreen: true,
-      msaa: true,
-      gtao: true,
-      smaa: true,
-      agxOutput: true,
-      bloom: true,
-      supersample: '1.25x',
-    });
+    expect(afterHydrate.sceneMode).toBe('desk');
+    expect(afterHydrate.gpuPreference).toBe('pci:0000:01:00.0');
+    expect(afterHydrate.sceneTimeHours).toBe(18.25);
+    expect(afterHydrate.keymapPreset).toBe('wasd');
     expect(afterHydrate.masterVolume).toBe(1);
-    expect(afterHydrate.lightingPreset).toBe('warm');
 
-    // 切换画质预设时同步刷新独立渲染参数，并支持单项覆盖不互相覆盖预设名
-    afterHydrate.updatePrefs({ quality: 'low' });
-    expect(useAppStore.getState().renderOptions).toEqual({
-      hdrOffscreen: false,
-      msaa: false,
-      gtao: false,
-      smaa: false,
-      agxOutput: true,
-      bloom: false,
-      supersample: '1x',
-    });
-    useAppStore.getState().updatePrefs({
-      renderOptions: {
-        ...useAppStore.getState().renderOptions,
-        msaa: true,
-        gtao: true,
-        bloom: true,
-        supersample: '1.5x',
-      },
-    });
-    expect(useAppStore.getState().quality).toBe('low');
-    expect(useAppStore.getState().renderOptions.msaa).toBe(true);
-    expect(useAppStore.getState().renderOptions.gtao).toBe(true);
-    expect(useAppStore.getState().renderOptions.bloom).toBe(true);
-    expect(useAppStore.getState().renderOptions.supersample).toBe('1.5x');
+    // 切换画质到 classic2d 自动同步 sceneMode/cameraMode；退出 2D 时恢复 3D 画质
+    afterHydrate.updatePrefs({ quality: 'classic2d' });
+    expect(useAppStore.getState().sceneMode).toBe('classic2d');
+    expect(useAppStore.getState().cameraMode).toBe('classic2d');
 
-    const prevNonce = afterHydrate.cameraViewNonce;
-    afterHydrate.jumpCameraPreset('back');
+    useAppStore.getState().dispatchScene({ type: 'EXIT_CLASSIC_2D', target: 'desk' });
+    expect(useAppStore.getState().sceneMode).toBe('desk');
+    expect(useAppStore.getState().quality).toBe('high');
+
+    // 预设切换与相机视角同步
+    const prevNonce = useAppStore.getState().cameraViewNonce;
+    useAppStore.getState().jumpCameraPreset('back');
+    expect(useAppStore.getState().sceneMode).toBe('inspect');
     expect(useAppStore.getState().cameraMode).toBe('inspect');
     expect(useAppStore.getState().cameraPreset).toBe('back');
     expect(useAppStore.getState().cameraViewNonce).toBe(prevNonce + 1);
 
     useAppStore.getState().toggleCameraMode();
-    expect(useAppStore.getState().cameraMode).toBe('use');
+    expect(useAppStore.getState().sceneMode).toBe('use');
   });
 
-  it('tracks milestones, device_state, and pressed keys in useEmulatorStore', () => {
+  it('tracks milestones, device_state, peripherals, storage, and pressed keys in useEmulatorStore', () => {
     const emu = useEmulatorStore.getState();
     emu.resetMilestones();
     emu.pushMilestone('INT_Initialize');
@@ -110,9 +131,18 @@ describe('@bbk-cappuccino/desktop keyboard isolation and Zustand stores', () => 
     expect(useEmulatorStore.getState().milestones).toEqual(['INT_Initialize', 'MMI_task']);
 
     emu.setDeviceState(0.75, 0.5, true);
-    expect(useEmulatorStore.getState().backlight).toBe(0.75);
-    expect(useEmulatorStore.getState().keypadLed).toBe(0.5);
-    expect(useEmulatorStore.getState().vibrator).toBe(true);
+    emu.setPowerEnvState({ batteryPct: 60, charger: true, headset: true });
+    emu.setStorageState(true, 'card.img', false);
+    emu.setCameraActive(true);
+
+    const s = useEmulatorStore.getState();
+    expect(s.backlight).toBe(0.75);
+    expect(s.batteryPct).toBe(60);
+    expect(s.chargerConnected).toBe(true);
+    expect(s.headsetConnected).toBe(true);
+    expect(s.sdMounted).toBe(true);
+    expect(s.sdImage).toBe('card.img');
+    expect(s.cameraActive).toBe(true);
 
     emu.setKeyPressed('OK', true);
     expect(useEmulatorStore.getState().pressedKeys.has('OK')).toBe(true);

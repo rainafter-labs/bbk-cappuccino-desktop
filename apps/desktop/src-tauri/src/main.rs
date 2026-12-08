@@ -7,5 +7,7 @@ compile_error!(
 
 #[cfg(feature = "runtime-wry")]
 fn main() {
-    bbk_cappuccino_desktop::runtime::run_app(tauri::Builder::default());
+    // Why: 必须在调用 `tauri::Builder::default()` 初始化 WebKitGTK/WebView2 前读取显卡偏好并写入环境变量。
+    let applied_gpu = bbk_cappuccino_desktop::gpu::init_gpu_environment_before_webview();
+    bbk_cappuccino_desktop::runtime::run_app(tauri::Builder::default(), applied_gpu);
 }

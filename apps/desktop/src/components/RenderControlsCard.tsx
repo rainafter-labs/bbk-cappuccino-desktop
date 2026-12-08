@@ -42,14 +42,14 @@ export function RenderControlsCard({
         >
           {t.black}
         </button>
-        {(['low', 'high', 'ultra'] as const).map((tier) => (
+        {(['low', 'high', 'ultra', 'classic2d'] as const).map((tier) => (
           <button
             key={tier}
             className={`btn ${quality === tier ? 'active' : ''}`}
             type="button"
             onClick={() => onQualityChange(tier)}
           >
-            {tier.toUpperCase()}
+            {tier === 'classic2d' ? t.qualityClassic2d : tier.toUpperCase()}
           </button>
         ))}
       </div>
