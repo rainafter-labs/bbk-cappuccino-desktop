@@ -12,6 +12,7 @@ import type {
   PowerEnvPayload,
   ReadyPayload,
   RunControlPayload,
+  SdPayload,
   ShutdownAckPayload,
   StatsPayload,
   StoragePayload,
@@ -62,6 +63,7 @@ export interface EmuTransport {
   releaseAllKeys(): Promise<void>;
   runControl(op: RunControlPayload): Promise<void>;
   setPowerEnv(env: PowerEnvPayload): Promise<void>;
+  setSd(params: SdPayload): Promise<void>;
   requestScreenshot(format?: 'png' | 'rgb24'): Promise<void>;
   sendCameraFrame(width: number, height: number, rgb24: Uint8Array): Promise<void>;
   replyAudioHas(id: string, has: boolean): Promise<void>;

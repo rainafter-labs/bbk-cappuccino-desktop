@@ -4,6 +4,7 @@ import {
   type PowerEnvPayload,
   PROTOCOL_VERSION,
   type RunControlPayload,
+  type SdPayload,
 } from '@bbk-cappuccino/protocol';
 import { TransportEventHub } from '@/emitter';
 import type { EmuAudioCommand, EmuEvent, EmuFrameEvent, EmuTransport } from '@/transport';
@@ -73,6 +74,8 @@ export class MockTransport implements EmuTransport {
   private frameCount = 0;
   private timerId: ReturnType<typeof setInterval> | null = null;
   private lastKeyAt = 'NONE';
+  private sdMounted = false;
+  private sdImage: string | null = null;
 
   constructor(options: MockTransportOptions = {}) {
     this.frameIntervalMs = options.frameIntervalMs ?? 33;
@@ -235,6 +238,25 @@ export class MockTransport implements EmuTransport {
   }
 
   async setPowerEnv(_env: PowerEnvPayload): Promise<void> {}
+
+  async setSd(params: SdPayload): Promise<void> {
+    if (params.op === 'insert') {
+      this.sdMounted = true;
+      this.sdImage = params.image ?? 'virtual-sd-card.img';
+    } else {
+      this.sdMounted = false;
+      this.sdImage = null;
+    }
+    this.hub.emitEvent({
+      type: 'storage',
+      data: {
+        sd_mounted: this.sdMounted,
+        sd_image: this.sdImage,
+        pending_sd_image: null,
+        requires_reset: false,
+      },
+    });
+  }
 
   async requestScreenshot(_format: 'png' | 'rgb24' = 'rgb24'): Promise<void> {
     if (!this.booted) return;

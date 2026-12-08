@@ -5,6 +5,7 @@ import type {
   HelloAckPayload,
   PowerEnvPayload,
   RunControlPayload,
+  SdPayload,
 } from '@bbk-cappuccino/protocol';
 import { TransportEventHub } from '@/emitter';
 import type { EmuAudioCommand, EmuEvent, EmuFrameEvent, EmuTransport } from '@/transport';
@@ -145,6 +146,10 @@ export class TauriTransport implements EmuTransport {
 
   async setPowerEnv(env: PowerEnvPayload): Promise<void> {
     await invoke('sidecar_set_power_env', { params: env });
+  }
+
+  async setSd(params: SdPayload): Promise<void> {
+    await invoke('sidecar_sd', { params });
   }
 
   async requestScreenshot(format: 'png' | 'rgb24' = 'png'): Promise<void> {
