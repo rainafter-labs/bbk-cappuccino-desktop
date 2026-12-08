@@ -9,65 +9,116 @@ import type {
 import { TransportEventHub } from '@/emitter';
 import type { EmuAudioCommand, EmuEvent, EmuFrameEvent, EmuTransport } from '@/transport';
 
+const textDecoder = new TextDecoder();
+
+/**
+ * 解析 Rust `BridgeHub::bind_audio_channel` 发送的二进制音频通道数据包：
+ * - `0x00` + UTF-8 JSON：控制类音频指令（`audio_has` / `audio_play` / `audio_pause` 等）
+ * - `0x01` + `[u16 BE id_len][UTF-8 id][u8 fmt][raw wav bytes]`：`audio_load` 原始音频载荷
+ * // Why: 复用同一有序 Raw 通道避免 `audio_load` 序列化为数千万个 JSON 数字，同时保证加载与播放指令严格 FIFO 顺序。
+ */
+export function decodeBridgeAudioPacket(buf: ArrayBuffer): EmuAudioCommand | null {
+  if (!(buf instanceof ArrayBuffer) || buf.byteLength < 2) {
+    return null;
+  }
+  const view = new DataView(buf);
+  const tag = view.getUint8(0);
+  if (tag === 0x00) {
+    const jsonText = textDecoder.decode(new Uint8Array(buf, 1));
+    return JSON.parse(jsonText) as EmuAudioCommand;
+  }
+  if (tag === 0x01) {
+    if (buf.byteLength < 4) return null;
+    const idLen = view.getUint16(1, false);
+    if (buf.byteLength < 3 + idLen + 1) return null;
+    const id = textDecoder.decode(new Uint8Array(buf, 3, idLen));
+    const fmt = view.getUint8(3 + idLen);
+    const audioBytes = new Uint8Array(buf, 3 + idLen + 1);
+    return {
+      type: 'audio_load',
+      id,
+      fmt,
+      audioBytes,
+    };
+  }
+  return null;
+}
+
 /**
  * 基于 Tauri v2 IPC 与 `SidecarSupervisor` 通信的桌面传输实现。
- * // Why: 二进制 LCD 帧通过 `Channel<ArrayBuffer>`（9 字节大端头 + 原始像素）直接传输，绕过 Base64 编解码开销。
+ * // Why: 二进制 LCD 帧与音频加载均通过 `Channel<ArrayBuffer>` 直接传输，绕过 JSON/Base64 编解码开销。
  */
 export class TauriTransport implements EmuTransport {
   readonly kind = 'tauri' as const;
 
   private readonly hub = new TransportEventHub();
-  private channelsBound = false;
+  private bindPromise: Promise<void> | null = null;
 
   private async ensureChannels(): Promise<void> {
-    if (this.channelsBound) return;
-    this.channelsBound = true;
+    if (this.bindPromise) return this.bindPromise;
 
-    const frameCh = new Channel<ArrayBuffer>();
-    frameCh.onmessage = (buf) => {
-      if (!(buf instanceof ArrayBuffer) || buf.byteLength < 9) return;
-      const view = new DataView(buf);
-      const width = view.getUint16(0, false);
-      const height = view.getUint16(2, false);
-      const roiX = view.getUint16(4, false);
-      const roiY = view.getUint16(6, false);
-      const fmt = view.getUint8(8);
-      const pixels = new Uint8Array(buf, 9);
-      this.hub.emitFrame({
-        width,
-        height,
-        roiX,
-        roiY,
-        fmt,
-        pixels,
-        receivedAtMs: performance.now(),
-      });
-    };
-
-    const eventCh = new Channel<EmuEvent>();
-    eventCh.onmessage = (ev) => {
-      this.hub.emitEvent(ev);
-    };
-
-    const audioCh = new Channel<
-      EmuAudioCommand | { type: 'audio_load'; id: string; fmt: number; audioBytes: number[] }
-    >();
-    audioCh.onmessage = (cmd) => {
-      if (cmd.type === 'audio_load' && !(cmd.audioBytes instanceof Uint8Array)) {
-        this.hub.emitAudio({
-          type: 'audio_load',
-          id: cmd.id,
-          fmt: cmd.fmt,
-          audioBytes: new Uint8Array(cmd.audioBytes),
+    this.bindPromise = (async () => {
+      const frameCh = new Channel<ArrayBuffer>();
+      frameCh.onmessage = (buf) => {
+        if (!(buf instanceof ArrayBuffer) || buf.byteLength < 9) return;
+        const view = new DataView(buf);
+        const width = view.getUint16(0, false);
+        const height = view.getUint16(2, false);
+        const roiX = view.getUint16(4, false);
+        const roiY = view.getUint16(6, false);
+        const fmt = view.getUint8(8);
+        const pixels = new Uint8Array(buf, 9);
+        this.hub.emitFrame({
+          width,
+          height,
+          roiX,
+          roiY,
+          fmt,
+          pixels,
+          receivedAtMs: performance.now(),
         });
-        return;
-      }
-      this.hub.emitAudio(cmd as EmuAudioCommand);
-    };
+      };
 
-    await invoke('subscribe_frames', { channel: frameCh });
-    await invoke('subscribe_events', { channel: eventCh });
-    await invoke('subscribe_audio', { channel: audioCh });
+      const eventCh = new Channel<
+        EmuEvent | { type: 'screenshot_data'; data: { width: number; height: number; fmt: number; data: number[] } }
+      >();
+      eventCh.onmessage = (ev) => {
+        if (ev.type === 'screenshot_data' && !(ev.data.data instanceof Uint8Array)) {
+          this.hub.emitEvent({
+            type: 'screenshot_data',
+            data: {
+              width: ev.data.width,
+              height: ev.data.height,
+              fmt: ev.data.fmt,
+              data: new Uint8Array(ev.data.data),
+            },
+          });
+          return;
+        }
+        this.hub.emitEvent(ev as EmuEvent);
+      };
+
+      const audioCh = new Channel<ArrayBuffer>();
+      audioCh.onmessage = (buf) => {
+        const cmd = decodeBridgeAudioPacket(buf);
+        if (cmd) {
+          this.hub.emitAudio(cmd);
+        }
+      };
+
+      await Promise.all([
+        invoke('subscribe_frames', { channel: frameCh }),
+        invoke('subscribe_events', { channel: eventCh }),
+        invoke('subscribe_audio', { channel: audioCh }),
+      ]);
+    })();
+
+    try {
+      await this.bindPromise;
+    } catch (err) {
+      this.bindPromise = null;
+      throw err;
+    }
   }
 
   async connect(): Promise<HelloAckPayload> {

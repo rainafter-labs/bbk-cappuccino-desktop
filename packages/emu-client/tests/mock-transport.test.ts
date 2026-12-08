@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MockTransport, type EmuEvent, type EmuFrameEvent } from '@/index';
+import { decodeBridgeAudioPacket, MockTransport, type EmuEvent, type EmuFrameEvent } from '@/index';
 
 describe('@bbk-cappuccino/emu-client MockTransport', () => {
   it('connects, boots, produces 240x320 RGB24 frames, echoes key presses, and shuts down cleanly', async () => {
@@ -34,5 +34,42 @@ describe('@bbk-cappuccino/emu-client MockTransport', () => {
 
     unsubEv();
     unsubFr();
+  });
+
+  it('decodes both JSON control (0x00) and binary audio_load (0x01) packets from BridgeHub', () => {
+    const jsonBytes = new TextEncoder().encode(
+      JSON.stringify({ type: 'audio_play', ch: 2, id: 'abc', volume: 0.75, loops: 0, offsetMs: 120 }),
+    );
+    const ctrlPacket = new Uint8Array(1 + jsonBytes.byteLength);
+    ctrlPacket[0] = 0x00;
+    ctrlPacket.set(jsonBytes, 1);
+    const decodedCtrl = decodeBridgeAudioPacket(ctrlPacket.buffer);
+    expect(decodedCtrl).toEqual({
+      type: 'audio_play',
+      ch: 2,
+      id: 'abc',
+      volume: 0.75,
+      loops: 0,
+      offsetMs: 120,
+    });
+
+    const idBytes = new TextEncoder().encode('deadbeef');
+    const wavBytes = new Uint8Array([0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4]);
+    const loadPacket = new Uint8Array(3 + idBytes.byteLength + 1 + wavBytes.byteLength);
+    const view = new DataView(loadPacket.buffer);
+    view.setUint8(0, 0x01);
+    view.setUint16(1, idBytes.byteLength, false);
+    loadPacket.set(idBytes, 3);
+    view.setUint8(3 + idBytes.byteLength, 0);
+    loadPacket.set(wavBytes, 4 + idBytes.byteLength);
+
+    const decodedLoad = decodeBridgeAudioPacket(loadPacket.buffer);
+    expect(decodedLoad).toMatchObject({
+      type: 'audio_load',
+      id: 'deadbeef',
+      fmt: 0,
+    });
+    const payloadBytes = decodedLoad?.type === 'audio_load' ? Array.from(decodedLoad.audioBytes) : [];
+    expect(payloadBytes).toEqual(Array.from(wavBytes));
   });
 });
