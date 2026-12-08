@@ -1,0 +1,24 @@
+{
+  "name": "@bbk-cappuccino/assets-i518",
+  "version": "0.1.0",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "optimize": "node ./scripts/optimize.mjs",
+    "build": "node ./scripts/optimize.mjs",
+    "typecheck": "node --check ./scripts/optimize.mjs",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@bbk-cappuccino/device-i518": "workspace:*"
+  },
+  "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
+    "@types/node": "^22.0.0",
+    "meshoptimizer": "^1.3.0",
+    "vitest": "^4.1.2"
+  }
+}
