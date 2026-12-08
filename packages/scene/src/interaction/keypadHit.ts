@@ -8,11 +8,14 @@ import {
 } from '@bbk-cappuccino/device-i518';
 import type { KeyTarget } from '@/types';
 
-/** 按键按下时沿局部 -Z 方向的实体下沉行程（0.14 mm，贴近真机微动片手感） */
-export const KEY_PRESS_DEPTH_METERS = 0.00014;
+/** 按键按下时沿局部 -Z 方向的实体下沉行程（0.21 mm，平衡正面按压可读性与不沉壳手感） */
+export const KEY_PRESS_DEPTH_METERS = 0.00021;
 
-/** 方向键圆环 / 上下翘板软键按压时的单侧倾斜角（0.0275 rad ≈ 1.58°） */
-export const KEY_PRESS_TILT_RAD = 0.0275;
+/** 方向键圆环 / 上下翘板软键按压时的单侧倾斜角（0.038 rad ≈ 2.18°） */
+export const KEY_PRESS_TILT_RAD = 0.038;
+
+/** 独立单键（数字键 / OK 键）按压时的轻微仰俯微倾角（0.014 rad ≈ 0.80°），带动正面高光反馈 */
+export const KEY_SINGLE_PRESS_TILT_RAD = 0.014;
 
 /** 按键目标映射表（同时保存按 Mesh 查表与线性遍历列表） */
 export interface KeyTargetsCollection {
@@ -103,7 +106,7 @@ export function resolveSemanticKeyFromHit(
 }
 
 /**
- * 对所有按键执行按压下沉（0.14 mm）与方向键倾斜（0.0275 rad）插值动画，并返回本帧是否仍在运动。
+ * 对所有按键执行按压下沉（0.21 mm）与倾斜/微倾反馈插值动画，并返回本帧是否仍在运动。
  */
 export function stepKeyAnimations(
   targets: readonly KeyTarget[],
@@ -146,9 +149,13 @@ export function stepKeyAnimations(
     } else if (isDown && target.mode === 'rocker_v') {
       if (activeSemantic === 'LSK' || activeSemantic === 'RSK') targetRx = -KEY_PRESS_TILT_RAD;
       if (activeSemantic === 'SEND' || activeSemantic === 'POWER') targetRx = KEY_PRESS_TILT_RAD;
+    } else if (isDown) {
+      // Why: 独立单键按下时叠加极轻微俯仰（~0.8°），使水晶穹顶高光在正面 Use 视角下产生清晰瞬时位移，增强可感知按压感。
+      targetRx = KEY_SINGLE_PRESS_TILT_RAD;
     }
 
-    const lerpAlpha = 0.45;
+    // Why: 采用非对称阻尼插值，按下瞬时响应干脆、松开后利落回弹，同时避免正视按压显得迟钝。
+    const lerpAlpha = isDown ? 0.55 : 0.42;
     const goalZ = target.restCapPos.z + targetZOffset;
     const goalRx = target.restCapRot.x + targetRx;
     const goalRy = target.restCapRot.y + targetRy;

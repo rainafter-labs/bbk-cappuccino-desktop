@@ -2,11 +2,14 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
   areRenderOptionsEqual,
+  buildKeyHintItems,
+  DPAD_HINT_RING_RADIUS_METERS,
   getDefaultRenderOptions,
   hasOffscreenPostPipeline,
   installSmoothPcfShadowPatch,
   KEY_PRESS_DEPTH_METERS,
   KEY_PRESS_TILT_RAD,
+  KEY_SINGLE_PRESS_TILT_RAD,
   LCD_HEIGHT,
   LCD_WIDTH,
   LcdTextureController,
@@ -49,28 +52,35 @@ describe('@bbk-cappuccino/scene core interaction & LCD texture', () => {
     expect(resolveSemanticKeyFromHit(key5, key5.capObj, new THREE.Vector3(0, 0, 0))).toBe('5');
   });
 
-  it('animates key depression to halved 0.14 mm depth and converges back to rest pose when released', () => {
+  it('animates key depression to calibrated 0.21 mm depth, tilts single keys subtly, and converges back to rest pose', () => {
     const dpad = makeDummyKeyTarget('DPAD', 'angular', ['RIGHT', 'UP', 'LEFT', 'DOWN']);
+    const key5 = makeDummyKeyTarget('5');
     const pressedPtr = new Map<number, { semanticKey: string; keyId: KeyTarget['keyId'] }>();
-    const active = new Set<string>(['UP']);
+    const active = new Set<string>(['UP', '5']);
 
-    const moved = stepKeyAnimations([dpad], pressedPtr, active);
+    const moved = stepKeyAnimations([dpad, key5], pressedPtr, active);
     expect(moved).toBe(true);
     expect(dpad.capObj.position.z).toBeLessThan(0);
     expect(dpad.capObj.rotation.x).toBeLessThan(0);
+    expect(key5.capObj.position.z).toBeLessThan(0);
+    expect(key5.capObj.rotation.x).toBeGreaterThan(0);
 
     for (let i = 0; i < 40; i++) {
-      stepKeyAnimations([dpad], pressedPtr, active);
+      stepKeyAnimations([dpad, key5], pressedPtr, active);
     }
     expect(dpad.capObj.position.z).toBeCloseTo(-KEY_PRESS_DEPTH_METERS, 5);
     expect(dpad.capObj.rotation.x).toBeCloseTo(-KEY_PRESS_TILT_RAD, 4);
+    expect(key5.capObj.position.z).toBeCloseTo(-KEY_PRESS_DEPTH_METERS, 5);
+    expect(key5.capObj.rotation.x).toBeCloseTo(KEY_SINGLE_PRESS_TILT_RAD, 4);
 
     active.clear();
     for (let i = 0; i < 40; i++) {
-      stepKeyAnimations([dpad], pressedPtr, active);
+      stepKeyAnimations([dpad, key5], pressedPtr, active);
     }
     expect(Math.abs(dpad.capObj.position.z)).toBeLessThan(5e-6);
     expect(Math.abs(dpad.capObj.rotation.x)).toBeLessThan(1e-4);
+    expect(Math.abs(key5.capObj.position.z)).toBeLessThan(5e-6);
+    expect(Math.abs(key5.capObj.rotation.x)).toBeLessThan(1e-4);
   });
 
   it('updates full-frame and ROI RGB24 buffers safely and resets to standby on power off', () => {
@@ -129,6 +139,29 @@ describe('@bbk-cappuccino/scene core interaction & LCD texture', () => {
     expect(resolveEffectiveDpr('low', '1.5x', 1)).toBe(1.5);
     expect(resolveEffectiveDpr('ultra', 'auto', 1)).toBe(1.5);
     expect(resolveEffectiveDpr('ultra', 'auto', 3)).toBe(2);
+  });
+
+  it('splits DPAD key hint into four radial arrows clear of central Enter OK hint', () => {
+    const dpad = makeDummyKeyTarget('DPAD', 'angular', ['RIGHT', 'UP', 'LEFT', 'DOWN']);
+    const ok = makeDummyKeyTarget('OK');
+    dpad.hintLocalPos.set(0, 0.03695, 0.0068);
+    ok.hintLocalPos.set(0, 0.03695, 0.00695);
+
+    const items = buildKeyHintItems([dpad, ok]);
+    const byId = new Map(items.map((item) => [item.id, item]));
+
+    expect(byId.has('DPAD')).toBe(false);
+    expect(byId.get('OK')?.label).toBe('Enter');
+    expect(byId.get('DPAD_UP')?.label).toBe('↑');
+    expect(byId.get('DPAD_DOWN')?.label).toBe('↓');
+    expect(byId.get('DPAD_LEFT')?.label).toBe('←');
+    expect(byId.get('DPAD_RIGHT')?.label).toBe('→');
+
+    const okPos = byId.get('OK')!.position;
+    expect(byId.get('DPAD_UP')!.position[1] - okPos[1]).toBeCloseTo(DPAD_HINT_RING_RADIUS_METERS, 5);
+    expect(okPos[1] - byId.get('DPAD_DOWN')!.position[1]).toBeCloseTo(DPAD_HINT_RING_RADIUS_METERS, 5);
+    expect(okPos[0] - byId.get('DPAD_LEFT')!.position[0]).toBeCloseTo(DPAD_HINT_RING_RADIUS_METERS, 5);
+    expect(byId.get('DPAD_RIGHT')!.position[0] - okPos[0]).toBeCloseTo(DPAD_HINT_RING_RADIUS_METERS, 5);
   });
 });
 

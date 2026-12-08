@@ -2,6 +2,7 @@ export * from '@/PhoneBenchScene';
 export * from '@/renderOptions';
 export * from '@/types';
 export * from '@/camera/PhoneCameraRig';
+export * from '@/components/KeyHintOverlay';
 export * from '@/materials/agxToneMapping';
 export * from '@/materials/i518Materials';
 export * from '@/materials/lcdScreenMaterial';
