@@ -127,61 +127,43 @@ export const I518_KEY_LABELS: Readonly<Record<I518SemanticKey, { zh: string; en:
   HASH: { zh: '#', en: '#', hint: '# / = / /' },
 };
 
-/** 手机在不同场景状态下的世界空间中心位姿（米制，中心位于机身几何中心） */
+/** 手机在棚拍舞台中的世界空间中心位姿（米制，底部悬空距地面 1.6 cm，中心位于 [0, 0.0725, 0]） */
 export const I518_PHONE_POSES = {
-  desk: {
-    position: [0.0, 0.0098, 0.06] as [number, number, number],
-    rotation: [-Math.PI / 2, 0.0, 0.06] as [number, number, number],
-  },
-  held: {
-    position: [0.0, 0.145, 0.14] as [number, number, number],
-    rotation: [-0.14, 0.0, 0.0] as [number, number, number],
-  },
-  panel: {
-    position: [0.015, 0.072, 0.01] as [number, number, number],
-    rotation: [-0.42, 0.28, 0.0] as [number, number, number],
+  studio: {
+    position: [0.0, 0.0725, 0.0] as [number, number, number],
+    rotation: [0.0, 0.0, 0.0] as [number, number, number],
   },
 } as const;
 
 export const I518_CAMERA_PRESETS = {
-  desk: {
-    position: [0.02, 0.46, 0.8] as [number, number, number],
-    target: [0.02, 0.12, -0.04] as [number, number, number],
-    fov: 42,
-  },
-  panel: {
-    position: [0.13, 0.19, 0.35] as [number, number, number],
-    target: [0.15, 0.095, -0.08] as [number, number, number],
-    fov: 40,
-  },
   use: {
-    position: [0.0, 0.184, 0.398] as [number, number, number],
-    target: [0.0, 0.146, 0.14] as [number, number, number],
+    position: [0.0, 0.111, 0.258] as [number, number, number],
+    target: [0.0, 0.073, 0.0] as [number, number, number],
     fov: 34,
   },
   inspect: {
-    position: [0.095, 0.193, 0.305] as [number, number, number],
-    target: [0.0, 0.145, 0.14] as [number, number, number],
-    fov: 36,
+    position: [0.11, 0.124, 0.195] as [number, number, number],
+    target: [0.0, 0.0725, 0.0] as [number, number, number],
+    fov: 35,
   },
   front: {
-    position: [0.0, 0.184, 0.398] as [number, number, number],
-    target: [0.0, 0.146, 0.14] as [number, number, number],
+    position: [0.0, 0.111, 0.258] as [number, number, number],
+    target: [0.0, 0.073, 0.0] as [number, number, number],
     fov: 34,
   },
   back: {
-    position: [0.0, 0.151, -0.1] as [number, number, number],
-    target: [0.0, 0.145, 0.14] as [number, number, number],
+    position: [0.0, 0.078, -0.24] as [number, number, number],
+    target: [0.0, 0.0725, 0.0] as [number, number, number],
     fov: 35,
   },
   side: {
-    position: [0.21, 0.163, 0.225] as [number, number, number],
-    target: [0.0, 0.145, 0.14] as [number, number, number],
+    position: [0.21, 0.091, 0.085] as [number, number, number],
+    target: [0.0, 0.0725, 0.0] as [number, number, number],
     fov: 35,
   },
   bottom: {
-    position: [0.035, -0.025, 0.235] as [number, number, number],
-    target: [0.0, 0.125, 0.14] as [number, number, number],
+    position: [0.035, -0.094, 0.095] as [number, number, number],
+    target: [0.0, 0.054, 0.0] as [number, number, number],
     fov: 35,
   },
 } as const;
