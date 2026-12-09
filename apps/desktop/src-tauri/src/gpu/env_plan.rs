@@ -4,6 +4,32 @@ use std::collections::BTreeMap;
 
 use crate::gpu::{GpuAdapterDto, GpuKind};
 
+#[cfg(target_os = "linux")]
+const NVIDIA_EGL_VENDOR_PATH: &str = "/usr/share/glvnd/egl_vendor.d/10_nvidia.json";
+#[cfg(target_os = "linux")]
+const MESA_EGL_VENDOR_PATH: &str = "/usr/share/glvnd/egl_vendor.d/50_mesa.json";
+
+#[cfg(target_os = "linux")]
+fn build_egl_vendor_filenames(
+    primary_exists: bool,
+    primary_path: &str,
+    fallback_exists: bool,
+    fallback_path: &str,
+) -> Option<String> {
+    if !primary_exists {
+        return None;
+    }
+    // Why: 在双显卡 Wayland/X11 会话中，WebKitGTK 的 DMABUF 渲染器会为合成器主显卡（常见为核显）创建 GBM EGL Display。
+    // 若 `__EGL_VENDOR_LIBRARY_FILENAMES` 只保留单一厂商 JSON，GLVND 无法回退到合成器对应驱动，
+    // `WebKitWebProcess` 会立即报 `Could not create GBM EGL display: EGL_SUCCESS. Aborting...` 崩溃；
+    // 按“首选驱动:回退驱动”顺序拼接可兼顾 WebGL 选卡与 GBM 合成。
+    if fallback_exists {
+        Some(format!("{primary_path}:{fallback_path}"))
+    } else {
+        Some(primary_path.to_string())
+    }
+}
+
 /// 根据选定适配器规划待注入进程环境的键值对（纯函数，便于单测验证 NVIDIA 与 Mesa 规则）
 pub fn plan_gpu_env_for_adapter(
     adapter: &GpuAdapterDto,
@@ -25,11 +51,13 @@ pub fn plan_gpu_env_for_adapter(
                 "NVIDIA-G0".to_string(),
             );
             env.insert("__GLX_VENDOR_LIBRARY_NAME".to_string(), "nvidia".to_string());
-            if nvidia_egl_exists {
-                env.insert(
-                    "__EGL_VENDOR_LIBRARY_FILENAMES".to_string(),
-                    "/usr/share/glvnd/egl_vendor.d/10_nvidia.json".to_string(),
-                );
+            if let Some(egl_vendors) = build_egl_vendor_filenames(
+                nvidia_egl_exists,
+                NVIDIA_EGL_VENDOR_PATH,
+                mesa_egl_exists,
+                MESA_EGL_VENDOR_PATH,
+            ) {
+                env.insert("__EGL_VENDOR_LIBRARY_FILENAMES".to_string(), egl_vendors);
             }
             if nvidia_vk_exists {
                 let icd = "/usr/share/vulkan/icd.d/nvidia_icd.json".to_string();
@@ -41,11 +69,13 @@ pub fn plan_gpu_env_for_adapter(
                 let dri_id = format!("pci-{}", slot.replace([':', '.'], "_"));
                 env.insert("DRI_PRIME".to_string(), dri_id);
             }
-            if mesa_egl_exists {
-                env.insert(
-                    "__EGL_VENDOR_LIBRARY_FILENAMES".to_string(),
-                    "/usr/share/glvnd/egl_vendor.d/50_mesa.json".to_string(),
-                );
+            if let Some(egl_vendors) = build_egl_vendor_filenames(
+                mesa_egl_exists,
+                MESA_EGL_VENDOR_PATH,
+                nvidia_egl_exists,
+                NVIDIA_EGL_VENDOR_PATH,
+            ) {
+                env.insert("__EGL_VENDOR_LIBRARY_FILENAMES".to_string(), egl_vendors);
             }
         }
     }
@@ -117,16 +147,31 @@ mod tests {
             let nv_env = plan_gpu_env_for_adapter(&nvidia, true, true, true);
             assert_eq!(nv_env.get("__NV_PRIME_RENDER_OFFLOAD").map(String::as_str), Some("1"));
             assert_eq!(nv_env.get("__GLX_VENDOR_LIBRARY_NAME").map(String::as_str), Some("nvidia"));
-            assert!(nv_env.contains_key("__EGL_VENDOR_LIBRARY_FILENAMES"));
+            assert_eq!(
+                nv_env.get("__EGL_VENDOR_LIBRARY_FILENAMES").map(String::as_str),
+                Some("/usr/share/glvnd/egl_vendor.d/10_nvidia.json:/usr/share/glvnd/egl_vendor.d/50_mesa.json")
+            );
             assert!(!nv_env.contains_key("DRI_PRIME"));
+
+            let nv_only_env = plan_gpu_env_for_adapter(&nvidia, true, false, true);
+            assert_eq!(
+                nv_only_env.get("__EGL_VENDOR_LIBRARY_FILENAMES").map(String::as_str),
+                Some("/usr/share/glvnd/egl_vendor.d/10_nvidia.json")
+            );
 
             let igpu_env = plan_gpu_env_for_adapter(&intel, true, true, true);
             assert_eq!(igpu_env.get("DRI_PRIME").map(String::as_str), Some("pci-0000_00_02_0"));
             assert_eq!(
                 igpu_env.get("__EGL_VENDOR_LIBRARY_FILENAMES").map(String::as_str),
-                Some("/usr/share/glvnd/egl_vendor.d/50_mesa.json")
+                Some("/usr/share/glvnd/egl_vendor.d/50_mesa.json:/usr/share/glvnd/egl_vendor.d/10_nvidia.json")
             );
             assert!(!igpu_env.contains_key("__NV_PRIME_RENDER_OFFLOAD"));
+
+            let igpu_only_env = plan_gpu_env_for_adapter(&intel, false, true, false);
+            assert_eq!(
+                igpu_only_env.get("__EGL_VENDOR_LIBRARY_FILENAMES").map(String::as_str),
+                Some("/usr/share/glvnd/egl_vendor.d/50_mesa.json")
+            );
 
             let nouveau = GpuAdapterDto {
                 driver: Some("nouveau".to_string()),
@@ -136,7 +181,7 @@ mod tests {
             assert_eq!(nouveau_env.get("DRI_PRIME").map(String::as_str), Some("pci-0000_01_00_0"));
             assert_eq!(
                 nouveau_env.get("__EGL_VENDOR_LIBRARY_FILENAMES").map(String::as_str),
-                Some("/usr/share/glvnd/egl_vendor.d/50_mesa.json")
+                Some("/usr/share/glvnd/egl_vendor.d/50_mesa.json:/usr/share/glvnd/egl_vendor.d/10_nvidia.json")
             );
             assert!(!nouveau_env.contains_key("__NV_PRIME_RENDER_OFFLOAD"));
         }
