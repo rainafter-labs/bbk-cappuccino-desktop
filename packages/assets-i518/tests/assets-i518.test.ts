@@ -58,25 +58,25 @@ describe('@bbk-cappuccino/assets-i518 optimized GLB contract', () => {
       }
     }
 
-    // 校验默认为无损 PNG 贴图（B8 移除双变体 TrimRim 金属粗糙度贴图后为 32 张，兼容远端 v1.0.0 的 34 张，不引入 basis_transcoder）
-    const hasB7B8 = manifest.assetVersion !== '1.0.0';
+    // 校验默认为无损 PNG 贴图（回退 B8 恢复金属 TrimRim 粗糙度贴图后双版本均为 34 张，不引入 basis_transcoder）
+    const hasB7 = manifest.assetVersion !== '1.0.0';
     const textures = doc.getRoot().listTextures();
-    expect(textures.length).toBe(hasB7B8 ? 32 : 34);
+    expect(textures.length).toBe(34);
     for (const tex of textures) {
       expect(tex.getMimeType()).toBe('image/png');
     }
 
-    // 校验 White 与 Black 双变体共计 47 个具名材质未被 prune/dedup 误合并（v1.0.1 移除 TrimRim 后新增 ScreenBezel，总数守恒）
-    expect(matNames.size).toBe(47);
+    // 校验 White 与 Black 双变体具名材质未被 prune/dedup 误合并（1.0.0 为 47，保留 B7 ScreenBezel 后为 49）
+    expect(matNames.size).toBe(hasB7 ? 49 : 47);
 
-    // B7 + B8 契约校验：仅在 1.0.1+ 资产包中断言 FrontTrimRim 共享 FrontGlass 与 ScreenInnerBezel 绑定 ScreenBezel
+    // B7 + B8 回退契约校验：双版本 FrontTrimRim 均恢复金属 TrimRim；1.0.1+ 保留 B7 ScreenInnerBezel 绑定 ScreenBezel
     const nodesByName = new Map(
       doc
         .getRoot()
         .listNodes()
         .map((n) => [n.getName(), n]),
     );
-    const b7b8Matches = (['White', 'Black'] as const).map((variant) => ({
+    const matches = (['White', 'Black'] as const).map((variant) => ({
       rimMat: nodesByName.get(`i518_${variant}_FrontTrimRim`)?.getMesh()?.listPrimitives()[0]?.getMaterial()?.getName(),
       bezelMat: nodesByName
         .get(`i518_${variant}_ScreenInnerBezel`)
@@ -84,12 +84,10 @@ describe('@bbk-cappuccino/assets-i518 optimized GLB contract', () => {
         ?.listPrimitives()[0]
         ?.getMaterial()
         ?.getName(),
-      expectedRim: hasB7B8 ? `M_i518_${variant}_FrontGlass` : `M_i518_${variant}_TrimRim`,
-      expectedBezel: hasB7B8 ? `M_i518_${variant}_ScreenBezel` : undefined,
+      expectedRim: `M_i518_${variant}_TrimRim`,
+      expectedBezel: hasB7 ? `M_i518_${variant}_ScreenBezel` : undefined,
     }));
-    expect(b7b8Matches.map((m) => [m.rimMat, m.bezelMat])).toEqual(
-      b7b8Matches.map((m) => [m.expectedRim, m.expectedBezel]),
-    );
+    expect(matches.map((m) => [m.rimMat, m.bezelMat])).toEqual(matches.map((m) => [m.expectedRim, m.expectedBezel]));
 
     // 先筛选含 occlusionTexture 的图元再统一断言 TEXCOORD_1 完整留存
     const aoPrims = doc
