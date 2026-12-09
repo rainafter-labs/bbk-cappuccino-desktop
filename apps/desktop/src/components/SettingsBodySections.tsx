@@ -5,7 +5,6 @@ import {
   type QualityTier,
   type RenderOptions,
   type SupersampleOption,
-  TIME_OF_DAY_PRESETS,
 } from '@bbk-cappuccino/scene';
 import { Button, NoticeBanner, SegmentedControl } from '@bbk-cappuccino/ui';
 import { GpuSelectorSection } from '@/components/GpuSelectorSection';
@@ -22,7 +21,7 @@ export interface SettingsBodySectionsProps {
   includeAbout?: boolean;
 }
 
-/** 可在独立设置弹窗与 FLIP 2D 展平表单中复用的完整偏好设置、多 GPU 与时段控制区域 */
+/** 偏好设置弹窗内容：画质档位、棚拍灯光与反射底面、多 GPU、独立后处理、启动参数与键位定制 */
 export function SettingsBodySections({
   onRefreshGpuStatus,
   onRestartApp,
@@ -33,9 +32,7 @@ export function SettingsBodySections({
   const quality = useAppStore((s) => s.quality);
   const renderOptions = useAppStore((s) => s.renderOptions);
   const lightingPreset = useAppStore((s) => s.lightingPreset);
-  const sceneTimeHours = useAppStore((s) => s.sceneTimeHours);
-  const followSystemClock = useAppStore((s) => s.followSystemClock);
-  const lampEnabled = useAppStore((s) => s.lampEnabled);
+  const studioBackdrop = useAppStore((s) => s.studioBackdrop);
   const bootOptions = useAppStore((s) => s.bootOptions);
   const updatePrefs = useAppStore((s) => s.updatePrefs);
 
@@ -88,54 +85,16 @@ export function SettingsBodySections({
             ]}
           />
         </div>
-      </div>
 
-      <section className="wizard-section">
-        <div className="section-header-row">
-          <h3>{t.sceneTimeTitle}</h3>
-          <Button size="sm" active={lampEnabled} onClick={() => updatePrefs({ lampEnabled: !lampEnabled })}>
-            {lampEnabled ? t.lampOn : t.lampOff}
-          </Button>
-        </div>
-        <div className="row">
-          {(
-            [
-              ['morning', t.timeMorning],
-              ['afternoon', t.timeAfternoon],
-              ['dusk', t.timeDusk],
-              ['night', t.timeNight],
-            ] as const
-          ).map(([presetKey, label]) => (
-            <Button
-              key={presetKey}
-              size="sm"
-              active={!followSystemClock && Math.abs(sceneTimeHours - TIME_OF_DAY_PRESETS[presetKey]) < 0.35}
-              onClick={() => updatePrefs({ sceneTimeHours: TIME_OF_DAY_PRESETS[presetKey], followSystemClock: false })}
-            >
-              {label}
-            </Button>
-          ))}
-        </div>
-        <div className="settings-row">
-          <label className="checkbox-row">
-            <input
-              type="checkbox"
-              checked={followSystemClock}
-              onChange={(ev) => updatePrefs({ followSystemClock: ev.target.checked })}
-            />
-            <span>{t.followSystemClock}</span>
-          </label>
+        <label className="checkbox-row">
           <input
-            type="range"
-            min={0}
-            max={23.9}
-            step={0.1}
-            disabled={followSystemClock}
-            value={sceneTimeHours}
-            onChange={(ev) => updatePrefs({ sceneTimeHours: Number(ev.target.value), followSystemClock: false })}
+            type="checkbox"
+            checked={studioBackdrop}
+            onChange={(ev) => updatePrefs({ studioBackdrop: ev.target.checked })}
           />
-        </div>
-      </section>
+          <span>{t.studioBackdropLabel}</span>
+        </label>
+      </div>
 
       <GpuSelectorSection onRefreshGpuStatus={onRefreshGpuStatus} onRestartApp={onRestartApp} />
 

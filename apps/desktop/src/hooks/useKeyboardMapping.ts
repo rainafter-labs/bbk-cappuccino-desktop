@@ -1,13 +1,10 @@
 import { useEffect } from 'react';
 import { DEFAULT_CODE_KEY_MAP, type I518SemanticKey, mapKeyboardEvent } from '@bbk-cappuccino/device-i518';
-import type { SceneMode } from '@bbk-cappuccino/scene';
 
 export type ClassifiedKeyDownAction =
   | { kind: 'ignore' }
   | { kind: 'alt_on' }
   | { kind: 'toggle_camera' }
-  | { kind: 'toggle_panel' }
-  | { kind: 'close_panel' }
   | { kind: 'emu_key'; semanticKey: string };
 
 /**
@@ -22,7 +19,7 @@ export function isEditableElement(target: EventTarget | null): boolean {
 }
 
 /**
- * 依据焦点状态、弹窗开关、场景模式与自定义键位映射判定 `keydown` 分发动作（纯函数，便于单测验证）。
+ * 依据焦点状态、弹窗开关与自定义键位映射判定 `keydown` 分发动作（纯函数，便于单测验证）。
  */
 export function classifyKeyDown(
   ev: {
@@ -38,7 +35,6 @@ export function classifyKeyDown(
   activeElement: EventTarget | null,
   options?: {
     codeMap?: Readonly<Record<string, I518SemanticKey>>;
-    sceneMode?: SceneMode;
   },
 ): ClassifiedKeyDownAction {
   if (!enabled || isEditableElement(activeElement)) {
@@ -51,12 +47,6 @@ export function classifyKeyDown(
     return { kind: 'ignore' };
   }
   const noMod = !ev.ctrlKey && !ev.altKey && !ev.metaKey && !ev.shiftKey;
-  if (noMod && ev.code === 'Tab') {
-    return { kind: 'toggle_panel' };
-  }
-  if (noMod && ev.code === 'Escape' && options?.sceneMode === 'panel') {
-    return { kind: 'close_panel' };
-  }
   if (noMod && ev.code === 'KeyF') {
     return { kind: 'toggle_camera' };
   }
@@ -70,28 +60,22 @@ export function classifyKeyDown(
 export interface UseKeyboardMappingOptions {
   enabled: boolean;
   codeMap?: Readonly<Record<string, I518SemanticKey>>;
-  sceneMode?: SceneMode;
   onKeyInteraction: (semanticKey: string, down: boolean) => void;
   onReleaseAllKeys: () => void;
   onAltHintsChange: (active: boolean) => void;
   onToggleCamera: () => void;
-  onTogglePanel?: () => void;
-  onClosePanel?: () => void;
 }
 
 /**
- * 绑定全局键盘事件并转发至模拟器按键语义，同时管理焦点隔离、Alt 提示、F 切镜头与 Tab 切 3D 立牌。
+ * 绑定全局键盘事件并转发至模拟器按键语义，同时管理焦点隔离、Alt 键位提示与 F 切换使用/检视视角。
  */
 export function useKeyboardMapping({
   enabled,
   codeMap = DEFAULT_CODE_KEY_MAP,
-  sceneMode,
   onKeyInteraction,
   onReleaseAllKeys,
   onAltHintsChange,
   onToggleCamera,
-  onTogglePanel,
-  onClosePanel,
 }: UseKeyboardMappingOptions): void {
   useEffect(() => {
     if (!enabled) {
@@ -102,7 +86,7 @@ export function useKeyboardMapping({
 
   useEffect(() => {
     const onKeyDown = (ev: KeyboardEvent) => {
-      const action = classifyKeyDown(ev, enabled, document.activeElement, { codeMap, sceneMode });
+      const action = classifyKeyDown(ev, enabled, document.activeElement, { codeMap });
       if (action.kind === 'ignore') return;
       if (action.kind === 'alt_on') {
         onAltHintsChange(true);
@@ -111,16 +95,6 @@ export function useKeyboardMapping({
       if (action.kind === 'toggle_camera') {
         ev.preventDefault();
         onToggleCamera();
-        return;
-      }
-      if (action.kind === 'toggle_panel') {
-        ev.preventDefault();
-        onTogglePanel?.();
-        return;
-      }
-      if (action.kind === 'close_panel') {
-        ev.preventDefault();
-        onClosePanel?.();
         return;
       }
       ev.preventDefault();
@@ -152,15 +126,5 @@ export function useKeyboardMapping({
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [
-    enabled,
-    codeMap,
-    sceneMode,
-    onKeyInteraction,
-    onReleaseAllKeys,
-    onAltHintsChange,
-    onToggleCamera,
-    onTogglePanel,
-    onClosePanel,
-  ]);
+  }, [enabled, codeMap, onKeyInteraction, onReleaseAllKeys, onAltHintsChange, onToggleCamera]);
 }

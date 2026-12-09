@@ -6,7 +6,7 @@ import { useAppStore } from '@/stores/useAppStore';
 import { useEmulatorStore } from '@/stores/useEmulatorStore';
 
 describe('@bbk-cappuccino/desktop keyboard, gamepad, and Zustand stores', () => {
-  it('blocks emulator keys when disabled or focused on editable elements, and handles F / Tab / Alt / Escape', () => {
+  it('blocks emulator keys when disabled or focused on editable elements, and handles F / Alt / Escape', () => {
     const inputEl = { tagName: 'input' } as unknown as EventTarget;
     const textAreaEl = { tagName: 'TEXTAREA' } as unknown as EventTarget;
     const editableEl = { tagName: 'div', isContentEditable: true } as unknown as EventTarget;
@@ -22,16 +22,12 @@ describe('@bbk-cappuccino/desktop keyboard, gamepad, and Zustand stores', () => 
     expect(classifyKeyDown({ code: 'KeyF' }, false, bodyEl)).toEqual({ kind: 'ignore' });
     expect(classifyKeyDown({ code: 'Digit5' }, true, inputEl)).toEqual({ kind: 'ignore' });
 
-    // 正常游玩状态：Alt、F、Tab、Escape(use 透传 POWER vs panel 关闭立牌)
+    // 正常游玩状态：Alt、F、Escape 直接透传 POWER
     expect(classifyKeyDown({ code: 'AltLeft', key: 'Alt' }, true, bodyEl)).toEqual({ kind: 'alt_on' });
     expect(classifyKeyDown({ code: 'KeyF' }, true, bodyEl)).toEqual({ kind: 'toggle_camera' });
-    expect(classifyKeyDown({ code: 'Tab' }, true, bodyEl)).toEqual({ kind: 'toggle_panel' });
-    expect(classifyKeyDown({ code: 'Escape' }, true, bodyEl, { sceneMode: 'use' })).toEqual({
+    expect(classifyKeyDown({ code: 'Escape' }, true, bodyEl)).toEqual({
       kind: 'emu_key',
       semanticKey: 'POWER',
-    });
-    expect(classifyKeyDown({ code: 'Escape' }, true, bodyEl, { sceneMode: 'panel' })).toEqual({
-      kind: 'close_panel',
     });
     expect(classifyKeyDown({ code: 'ArrowUp' }, true, bodyEl)).toEqual({ kind: 'emu_key', semanticKey: 'UP' });
     expect(classifyKeyDown({ code: 'KeyQ', ctrlKey: true }, true, bodyEl)).toEqual({ kind: 'ignore' });
@@ -65,7 +61,7 @@ describe('@bbk-cappuccino/desktop keyboard, gamepad, and Zustand stores', () => 
     expect(keys.has('RSK')).toBe(false);
   });
 
-  it('hydrates and updates useAppStore P2 preferences, multi-GPU field, and Classic2D transitions cleanly', () => {
+  it('hydrates and updates studio preferences, legacy desk migration, multi-GPU field, and Classic2D transitions', () => {
     const store = useAppStore.getState();
     store.hydrate({
       complianceAccepted: true,
@@ -74,9 +70,7 @@ describe('@bbk-cappuccino/desktop keyboard, gamepad, and Zustand stores', () => 
       quality: 'unknown-tier',
       cameraMode: 'desk',
       lightingPreset: 'warm',
-      sceneTimeHours: 18.25,
-      followSystemClock: false,
-      lampEnabled: true,
+      studioBackdrop: false,
       gpuPreference: 'pci:0000:01:00.0',
       keymapPreset: 'wasd',
       customKeymap: { KeyH: 'OK' },
@@ -95,9 +89,11 @@ describe('@bbk-cappuccino/desktop keyboard, gamepad, and Zustand stores', () => 
     expect(afterHydrate.hydrated).toBe(true);
     expect(afterHydrate.variant).toBe('Black');
     expect(afterHydrate.quality).toBe('high');
-    expect(afterHydrate.sceneMode).toBe('desk');
+    // 旧版 desk 配置迁移后默认落入正面可操作的 use 棚拍视角
+    expect(afterHydrate.sceneMode).toBe('use');
+    expect(afterHydrate.cameraMode).toBe('use');
+    expect(afterHydrate.studioBackdrop).toBe(false);
     expect(afterHydrate.gpuPreference).toBe('pci:0000:01:00.0');
-    expect(afterHydrate.sceneTimeHours).toBe(18.25);
     expect(afterHydrate.keymapPreset).toBe('wasd');
     expect(afterHydrate.masterVolume).toBe(1);
 
@@ -106,8 +102,8 @@ describe('@bbk-cappuccino/desktop keyboard, gamepad, and Zustand stores', () => 
     expect(useAppStore.getState().sceneMode).toBe('classic2d');
     expect(useAppStore.getState().cameraMode).toBe('classic2d');
 
-    useAppStore.getState().dispatchScene({ type: 'EXIT_CLASSIC_2D', target: 'desk' });
-    expect(useAppStore.getState().sceneMode).toBe('desk');
+    useAppStore.getState().dispatchScene({ type: 'EXIT_CLASSIC_2D', target: 'use' });
+    expect(useAppStore.getState().sceneMode).toBe('use');
     expect(useAppStore.getState().quality).toBe('high');
 
     // 预设切换与相机视角同步

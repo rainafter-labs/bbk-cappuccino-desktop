@@ -4,7 +4,6 @@ import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 
 const ASSETS_I518_DIST = path.resolve(import.meta.dirname, '../../packages/assets-i518/dist');
-const ASSETS_SCENE_DIST = path.resolve(import.meta.dirname, '../../packages/assets-scene/dist');
 
 interface AssetRouteEntry {
   route: string;
@@ -14,7 +13,7 @@ interface AssetRouteEntry {
   hint: string;
 }
 
-// 开发期通过中间件直接挂载、构建期将优化后手机与书桌场景资产打入 dist/assets/*，避免冗余副本。
+// 开发期通过中间件直接挂载、构建期将优化后手机资产打入 dist/assets/*，避免冗余副本。
 function serveAndBundleBbkAssets(): Plugin {
   const files: AssetRouteEntry[] = [
     {
@@ -30,48 +29,6 @@ function serveAndBundleBbkAssets(): Plugin {
       mime: 'application/json; charset=utf-8',
       required: true,
       hint: 'pnpm --filter @bbk-cappuccino/assets-i518 run optimize',
-    },
-    {
-      route: '/assets/scene/desk-2009.optimized.glb',
-      filePath: path.join(ASSETS_SCENE_DIST, 'desk-2009.optimized.glb'),
-      mime: 'model/gltf-binary',
-      required: true,
-      hint: 'pnpm --filter @bbk-cappuccino/assets-scene run build',
-    },
-    {
-      route: '/assets/scene/desk-manifest.json',
-      filePath: path.join(ASSETS_SCENE_DIST, 'desk-manifest.json'),
-      mime: 'application/json; charset=utf-8',
-      required: true,
-      hint: 'pnpm --filter @bbk-cappuccino/assets-scene run build',
-    },
-    {
-      route: '/assets/scene/lightmap-day.png',
-      filePath: path.join(ASSETS_SCENE_DIST, 'lightmap-day.png'),
-      mime: 'image/png',
-      required: true,
-      hint: 'pnpm --filter @bbk-cappuccino/assets-scene run build',
-    },
-    {
-      route: '/assets/scene/lightmap-dusk.png',
-      filePath: path.join(ASSETS_SCENE_DIST, 'lightmap-dusk.png'),
-      mime: 'image/png',
-      required: true,
-      hint: 'pnpm --filter @bbk-cappuccino/assets-scene run build',
-    },
-    {
-      route: '/assets/scene/lightmap-night.png',
-      filePath: path.join(ASSETS_SCENE_DIST, 'lightmap-night.png'),
-      mime: 'image/png',
-      required: true,
-      hint: 'pnpm --filter @bbk-cappuccino/assets-scene run build',
-    },
-    {
-      route: '/assets/scene/exterior-night.png',
-      filePath: path.join(ASSETS_SCENE_DIST, 'exterior-night.png'),
-      mime: 'image/png',
-      required: true,
-      hint: 'pnpm --filter @bbk-cappuccino/assets-scene run build',
     },
   ];
 

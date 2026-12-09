@@ -19,9 +19,7 @@ export interface PersistentAppPrefs {
   renderOptions: RenderOptions;
   cameraMode: CameraInteractionMode;
   lightingPreset: LightingPreset;
-  sceneTimeHours: number;
-  followSystemClock: boolean;
-  lampEnabled: boolean;
+  studioBackdrop: boolean;
   gpuPreference: string;
   keymapPreset: KeymapPresetId;
   customKeymap: Record<string, string>;
@@ -37,11 +35,9 @@ export const DEFAULT_APP_PREFS: PersistentAppPrefs = {
   variant: 'White',
   quality: 'high',
   renderOptions: getDefaultRenderOptions('high'),
-  cameraMode: 'desk',
+  cameraMode: 'use',
   lightingPreset: 'studio',
-  sceneTimeHours: 15.5,
-  followSystemClock: false,
-  lampEnabled: true,
+  studioBackdrop: true,
   gpuPreference: 'auto',
   keymapPreset: 'default',
   customKeymap: {},
@@ -72,8 +68,8 @@ function sanitizeQuality(raw: unknown): QualityTier {
 
 function sanitizeCameraMode(raw: unknown, quality: QualityTier): CameraInteractionMode {
   if (quality === 'classic2d' || raw === 'classic2d') return 'classic2d';
-  if (raw === 'use' || raw === 'inspect' || raw === 'desk') return raw;
-  return 'desk';
+  if (raw === 'inspect') return 'inspect';
+  return 'use';
 }
 
 function sanitizeKeymapPreset(raw: unknown): KeymapPresetId {
@@ -100,19 +96,14 @@ function sanitizeRenderOptions(
   };
 }
 
-/** 清洗从 Rust 或浏览器存储恢复的设置，补齐缺失字段与越界值 */
+/** 清洗从 Rust 或浏览器存储恢复的设置，补齐缺失字段与越界值（兼容旧版 `desk` 迁移至 `use`） */
 export function sanitizeAppPrefs(raw: Partial<AppSettings_Serialize>): PersistentAppPrefs {
   const variant: I518Variant = raw.variant === 'Black' ? 'Black' : 'White';
   const quality = sanitizeQuality(raw.quality);
   const renderOptions = sanitizeRenderOptions(raw.renderOptions, quality);
   const cameraMode = sanitizeCameraMode(raw.cameraMode, quality);
   const lightingPreset: LightingPreset = raw.lightingPreset === 'warm' ? 'warm' : 'studio';
-  const sceneTimeHours =
-    typeof raw.sceneTimeHours === 'number' && Number.isFinite(raw.sceneTimeHours)
-      ? Math.max(0, Math.min(24, raw.sceneTimeHours))
-      : 15.5;
-  const followSystemClock = Boolean(raw.followSystemClock);
-  const lampEnabled = raw.lampEnabled !== false;
+  const studioBackdrop = raw.studioBackdrop !== false;
   const gpuPreference =
     typeof raw.gpuPreference === 'string' && raw.gpuPreference.trim() ? raw.gpuPreference.trim() : 'auto';
   const keymapPreset = sanitizeKeymapPreset(raw.keymapPreset);
@@ -138,9 +129,7 @@ export function sanitizeAppPrefs(raw: Partial<AppSettings_Serialize>): Persisten
     renderOptions,
     cameraMode,
     lightingPreset,
-    sceneTimeHours,
-    followSystemClock,
-    lampEnabled,
+    studioBackdrop,
     gpuPreference,
     keymapPreset,
     customKeymap,
@@ -174,9 +163,7 @@ export function prefsToSettingsDto(prefs: PersistentAppPrefs): AppSettings_Deser
     },
     cameraMode: prefs.cameraMode,
     lightingPreset: prefs.lightingPreset,
-    sceneTimeHours: prefs.sceneTimeHours,
-    followSystemClock: prefs.followSystemClock,
-    lampEnabled: prefs.lampEnabled,
+    studioBackdrop: prefs.studioBackdrop,
     gpuPreference: prefs.gpuPreference,
     keymapPreset: prefs.keymapPreset,
     customKeymap: prefs.customKeymap,

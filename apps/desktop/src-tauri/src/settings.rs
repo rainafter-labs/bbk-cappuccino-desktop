@@ -69,9 +69,7 @@ pub struct AppSettings {
     pub render_options: RenderPreferences,
     pub camera_mode: String,
     pub lighting_preset: String,
-    pub scene_time_hours: f64,
-    pub follow_system_clock: bool,
-    pub lamp_enabled: bool,
+    pub studio_backdrop: bool,
     pub gpu_preference: String,
     pub keymap_preset: String,
     pub custom_keymap: BTreeMap<String, String>,
@@ -89,11 +87,9 @@ impl Default for AppSettings {
             variant: "White".to_string(),
             quality: "high".to_string(),
             render_options: RenderPreferences::default(),
-            camera_mode: "desk".to_string(),
+            camera_mode: "use".to_string(),
             lighting_preset: "studio".to_string(),
-            scene_time_hours: 15.5,
-            follow_system_clock: false,
-            lamp_enabled: false,
+            studio_backdrop: true,
             gpu_preference: "auto".to_string(),
             keymap_preset: "default".to_string(),
             custom_keymap: BTreeMap::new(),
@@ -106,7 +102,7 @@ impl Default for AppSettings {
 }
 
 impl AppSettings {
-    /// 清洗并规范化枚举与数值范围，防止手改配置文件传入非法状态导致前端异常。
+    /// 清洗并规范化枚举与数值范围，防止手改配置文件传入非法状态导致前端异常（兼容旧版 `desk` 迁移至 `use`）。
     pub fn sanitized(mut self) -> Self {
         if self.variant != "White" && self.variant != "Black" {
             self.variant = "White".to_string();
@@ -120,19 +116,11 @@ impl AppSettings {
         ) {
             self.render_options.supersample = "auto".to_string();
         }
-        if !matches!(
-            self.camera_mode.as_str(),
-            "desk" | "use" | "inspect" | "classic2d"
-        ) {
-            self.camera_mode = "desk".to_string();
+        if !matches!(self.camera_mode.as_str(), "use" | "inspect" | "classic2d") {
+            self.camera_mode = "use".to_string();
         }
         if !matches!(self.lighting_preset.as_str(), "studio" | "warm") {
             self.lighting_preset = "studio".to_string();
-        }
-        if !self.scene_time_hours.is_finite() {
-            self.scene_time_hours = 15.5;
-        } else {
-            self.scene_time_hours = self.scene_time_hours.clamp(0.0, 24.0);
         }
         self.gpu_preference = sanitize_gpu_preference(&self.gpu_preference);
         if !matches!(
@@ -221,9 +209,9 @@ mod tests {
         let def = store.get();
         assert_eq!(def.variant, "White");
         assert_eq!(def.quality, "high");
-        assert_eq!(def.camera_mode, "desk");
+        assert_eq!(def.camera_mode, "use");
         assert_eq!(def.gpu_preference, "auto");
-        assert_eq!(def.scene_time_hours, 15.5);
+        assert!(def.studio_backdrop);
         assert!(def.boot_options.virtual_sim);
         assert!(!def.compliance_accepted);
 
@@ -247,9 +235,7 @@ mod tests {
             },
             camera_mode: "inspect".to_string(),
             lighting_preset: "warm".to_string(),
-            scene_time_hours: 99.0,
-            follow_system_clock: true,
-            lamp_enabled: true,
+            studio_backdrop: false,
             gpu_preference: "pci:0000:01:00.0".to_string(),
             keymap_preset: "wasd".to_string(),
             custom_keymap: custom_map,
@@ -266,7 +252,7 @@ mod tests {
         let saved = store.update(updated).expect("save settings");
         assert_eq!(saved.quality, "classic2d");
         assert_eq!(saved.render_options.supersample, "auto");
-        assert_eq!(saved.scene_time_hours, 24.0);
+        assert!(!saved.studio_backdrop);
         assert_eq!(saved.gpu_preference, "pci:0000:01:00.0");
         assert_eq!(saved.keymap_preset, "wasd");
         assert_eq!(saved.custom_keymap.len(), 1);
@@ -276,15 +262,16 @@ mod tests {
         let reloaded = SettingsStore::new(tmp.clone()).get();
         assert_eq!(reloaded, saved);
 
-        // 旧版 settings.json 缺少 P2 新增字段时应平滑向后兼容补全默认值
-        let legacy_json = r#"{"complianceAccepted":true,"variant":"Black","quality":"ultra","cameraMode":"use"}"#;
+        // 旧版包含 desk 与书桌时段字段的 settings.json 应平滑向后兼容并迁移 cameraMode 为 use
+        let legacy_json =
+            r#"{"complianceAccepted":true,"variant":"Black","quality":"ultra","cameraMode":"desk","sceneTimeHours":18.5,"lampEnabled":true}"#;
         std::fs::write(tmp.join("settings.json"), legacy_json).unwrap();
         let migrated = SettingsStore::new(tmp.clone()).get();
         assert!(migrated.compliance_accepted);
         assert_eq!(migrated.quality, "ultra");
         assert_eq!(migrated.camera_mode, "use");
         assert_eq!(migrated.gpu_preference, "auto");
-        assert_eq!(migrated.scene_time_hours, 15.5);
+        assert!(migrated.studio_backdrop);
         assert_eq!(migrated.render_options, RenderPreferences::default());
 
         std::fs::write(tmp.join("settings.json"), b"{bad json").unwrap();

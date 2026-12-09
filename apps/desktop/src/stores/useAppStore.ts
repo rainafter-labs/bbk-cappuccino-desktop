@@ -2,16 +2,13 @@ import { createActor } from 'xstate';
 import { create } from 'zustand';
 import type { I518InspectPreset } from '@bbk-cappuccino/device-i518';
 import {
-  type AcrylicPanelTab,
   type CameraInteractionMode,
-  type Form2DSection,
   getDefaultRenderOptions,
   type QualityTier,
   type SceneMachineEvent,
   sceneModeToPersistedCameraMode,
   sceneStateMachine,
   type SceneMode,
-  type ScreenRect,
 } from '@bbk-cappuccino/scene';
 import { type AppSettings_Serialize, commands } from '@/bindings';
 import { DEFAULT_APP_PREFS, type PersistentAppPrefs, prefsToSettingsDto, sanitizeAppPrefs } from '@/stores/prefsCodec';
@@ -28,11 +25,7 @@ export interface AppStoreState extends PersistentAppPrefs {
   settingsOpen: boolean;
   diagnosticsOpen: boolean;
   sceneMode: SceneMode;
-  activePanelTab: AcrylicPanelTab;
-  activeFormSection: Form2DSection;
-  flipSourceRect: ScreenRect | null;
   last3dQuality: Exclude<QualityTier, 'classic2d'>;
-  lampTiltDeg: number;
   perfWarningFps: number | null;
   cameraPreset: I518InspectPreset;
   cameraViewNonce: number;
@@ -47,11 +40,6 @@ export interface AppStoreState extends PersistentAppPrefs {
   setCameraMode: (mode: CameraInteractionMode) => void;
   jumpCameraPreset: (preset: I518InspectPreset) => void;
   toggleCameraMode: () => void;
-  togglePanelMode: () => void;
-  openForm2D: (section: Form2DSection) => void;
-  closeForm2D: () => void;
-  setFlipSourceRect: (rect: ScreenRect | null) => void;
-  setLampTiltDeg: (deg: number) => void;
   setPerfWarningFps: (fps: number | null) => void;
   setWizardOpen: (open: boolean) => void;
   setSettingsOpen: (open: boolean) => void;
@@ -111,9 +99,7 @@ function pickPersistentSnapshot(s: PersistentAppPrefs): PersistentAppPrefs {
     renderOptions: s.renderOptions,
     cameraMode: s.cameraMode,
     lightingPreset: s.lightingPreset,
-    sceneTimeHours: s.sceneTimeHours,
-    followSystemClock: s.followSystemClock,
-    lampEnabled: s.lampEnabled,
+    studioBackdrop: s.studioBackdrop,
     gpuPreference: s.gpuPreference,
     keymapPreset: s.keymapPreset,
     customKeymap: s.customKeymap,
@@ -135,15 +121,13 @@ export const useAppStore = create<AppStoreState>((set, get) => {
     let nextQualityPatch: Partial<PersistentAppPrefs> = {};
     if (mode === 'classic2d' && cur.quality !== 'classic2d') {
       nextQualityPatch = { quality: 'classic2d', renderOptions: getDefaultRenderOptions('classic2d') };
-    } else if (mode !== 'classic2d' && mode !== 'onboarding' && mode !== 'form2d' && cur.quality === 'classic2d') {
+    } else if (mode !== 'classic2d' && mode !== 'onboarding' && cur.quality === 'classic2d') {
       nextQualityPatch = { quality: cur.last3dQuality, renderOptions: getDefaultRenderOptions(cur.last3dQuality) };
     }
 
     const nextCameraMode = sceneModeToPersistedCameraMode(mode);
     set({
       sceneMode: mode,
-      activePanelTab: ctx.activePanelTab,
-      activeFormSection: ctx.activeFormSection,
       cameraPreset: ctx.inspectPreset,
       ...(persistMode ? { cameraMode: nextCameraMode } : {}),
       ...nextQualityPatch,
@@ -160,12 +144,8 @@ export const useAppStore = create<AppStoreState>((set, get) => {
     wizardOpen: false,
     settingsOpen: false,
     diagnosticsOpen: false,
-    sceneMode: 'desk',
-    activePanelTab: 'run',
-    activeFormSection: 'settings',
-    flipSourceRect: null,
+    sceneMode: 'use',
     last3dQuality: 'high',
-    lampTiltDeg: 0,
     perfWarningFps: null,
     cameraPreset: 'inspect',
     cameraViewNonce: 0,
@@ -224,7 +204,7 @@ export const useAppStore = create<AppStoreState>((set, get) => {
       if (patch.quality === 'classic2d') {
         nextCameraMode = 'classic2d';
       } else if (patch.quality !== undefined && cur.sceneMode === 'classic2d') {
-        nextCameraMode = 'desk';
+        nextCameraMode = 'use';
       }
 
       const next: PersistentAppPrefs = {
@@ -244,7 +224,7 @@ export const useAppStore = create<AppStoreState>((set, get) => {
         sceneActor.send({ type: 'SET_CLASSIC_2D' });
         syncFromActor(false);
       } else if (patch.quality !== undefined && cur.sceneMode === 'classic2d') {
-        sceneActor.send({ type: 'EXIT_CLASSIC_2D', target: 'desk' });
+        sceneActor.send({ type: 'EXIT_CLASSIC_2D', target: 'use' });
         syncFromActor(false);
       } else if (patch.cameraMode !== undefined) {
         sceneActor.send({ type: 'SYNC_MODE', mode: patch.cameraMode });
@@ -282,39 +262,15 @@ export const useAppStore = create<AppStoreState>((set, get) => {
 
     toggleCameraMode: () => {
       const curMode = get().sceneMode;
-      if (curMode === 'desk') {
-        sceneActor.send({ type: 'PICK_UP_PHONE' });
-      } else if (curMode === 'use' || curMode === 'inspect') {
+      if (curMode === 'use' || curMode === 'inspect') {
         sceneActor.send({ type: 'TOGGLE_CAMERA' });
       } else {
-        sceneActor.send({ type: 'PICK_UP_PHONE' });
+        sceneActor.send({ type: 'ENTER_USE' });
       }
       set((s) => ({ cameraViewNonce: s.cameraViewNonce + 1 }));
       syncFromActor(true);
     },
 
-    togglePanelMode: () => {
-      const cur = get();
-      if (cur.sceneMode === 'panel' || cur.sceneMode === 'form2d') {
-        sceneActor.send({ type: 'CLOSE_PANEL' });
-      } else {
-        sceneActor.send({ type: 'OPEN_PANEL' });
-      }
-      syncFromActor(false);
-    },
-
-    openForm2D: (section) => {
-      sceneActor.send({ type: 'OPEN_FORM2D', section });
-      syncFromActor(false);
-    },
-
-    closeForm2D: () => {
-      sceneActor.send({ type: 'CLOSE_FORM2D' });
-      syncFromActor(false);
-    },
-
-    setFlipSourceRect: (flipSourceRect) => set({ flipSourceRect }),
-    setLampTiltDeg: (lampTiltDeg) => set({ lampTiltDeg }),
     setPerfWarningFps: (perfWarningFps) => set({ perfWarningFps }),
     setWizardOpen: (wizardOpen) => set({ wizardOpen }),
     setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
