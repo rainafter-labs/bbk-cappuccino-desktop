@@ -13,7 +13,7 @@ git_tag = "v0.2.0"
 
 [blender]
 repo = "rainafter-labs/bbk-cappuccino-blender"
-version = "1.0.0"
+version = "1.0.1"
 manifest = "^1"
-git_tag = "v1.0.0"
-artifact = "sha256:6a1c721f803dc9b9592ed4eee5f647ae9e87969b4b38f930807b39bcd60d3df5"
+git_tag = "v1.0.1"
+artifact = "sha256:a4807886452f086589ce74195f7c6301f74798ee9e92d911c6c1fed2a6576324"
