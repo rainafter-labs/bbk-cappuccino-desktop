@@ -341,12 +341,16 @@ export function calibrateI518Materials(
  * 构造高对比度暗室工作室环境贴图（`PMREMGenerator` 传入 `sigma = 0` 保留锐利灯箱边缘）。
  * // Why: 与 `docs/B6_THREEJS_COMPARISON.md` §1 & §5 保持一致，使烤漆与透明键帽高光锐度对齐离线渲染。
  */
-export function buildStudioEnvironmentMap(renderer: THREE.WebGLRenderer): THREE.Texture {
+export function buildStudioEnvironmentMap(
+  renderer: THREE.WebGLRenderer,
+  lightingPreset: 'studio' | 'warm' = 'studio',
+): THREE.Texture {
   const pmrem = new THREE.PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader();
 
+  const isWarm = lightingPreset === 'warm';
   const envScene = new THREE.Scene();
-  envScene.background = new THREE.Color(0x0b0c10);
+  envScene.background = new THREE.Color(isWarm ? 0x110e0c : 0x0b0c10);
 
   const panelGeo = new THREE.PlaneGeometry(1, 1);
   const panels: Array<{
@@ -356,13 +360,13 @@ export function buildStudioEnvironmentMap(renderer: THREE.WebGLRenderer): THREE.
     color: number;
   }> = [
     // 左上方主柔光灯箱（抬高并移出正面直射区，减轻金属条正面泛白反光）
-    { pos: [-2.6, 2.9, 1.35], look: [0, 0, 0], scale: [2.2, 1.6, 1], color: 0xffffff },
+    { pos: [-2.6, 2.9, 1.35], look: [0, 0, 0], scale: [2.2, 1.6, 1], color: isWarm ? 0xfff0dd : 0xffffff },
     // 右侧轮廓高光板
-    { pos: [2.8, 1.4, -1.6], look: [0, 0, 0], scale: [1.6, 2.4, 1], color: 0xffe4cc },
-    // 顶部冷色窗光反射
-    { pos: [0.0, 2.8, -2.5], look: [0, 0, 0], scale: [3.2, 1.2, 1], color: 0xcfe2ff },
+    { pos: [2.8, 1.4, -1.6], look: [0, 0, 0], scale: [1.6, 2.4, 1], color: isWarm ? 0xffd2a4 : 0xffe4cc },
+    // 顶部天窗/轮廓柔光反射
+    { pos: [0.0, 2.8, -2.5], look: [0, 0, 0], scale: [3.2, 1.2, 1], color: isWarm ? 0xffdfb8 : 0xcfe2ff },
     // 正面压暗补光条（避免压平金属条与键槽反差）
-    { pos: [0.4, -0.8, 3.0], look: [0, 0, 0], scale: [2.8, 0.9, 1], color: 0x20242c },
+    { pos: [0.4, -0.8, 3.0], look: [0, 0, 0], scale: [2.8, 0.9, 1], color: isWarm ? 0x261f1a : 0x20242c },
   ];
 
   for (const p of panels) {

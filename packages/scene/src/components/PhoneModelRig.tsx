@@ -12,41 +12,24 @@ import {
 import { type AppliedMaterialsHandle, calibrateI518Materials } from '@/materials/i518Materials';
 import { LcdTextureController } from '@/materials/lcdTexture';
 import { FpsMetricsTracker } from '@/metrics/fpsTracker';
-import type { PhoneBenchSceneProps, SceneMode } from '@/types';
+import type { PhoneBenchSceneProps } from '@/types';
 
 // Why: i518 GLB 节点原点位于机身底面，向下偏移半高 -0.0565m 后外层定位组中心即严格对齐机身几何中心。
 const CENTER_PIVOT_OFFSET: [number, number, number] = [0, -0.0565, 0];
 
-function resolveTargetPhonePose(sceneMode: SceneMode, hasDesk: boolean) {
-  if (!hasDesk) {
-    return { position: [0, 0, 0] as const, rotation: [0, 0, 0] as const };
-  }
-  if (sceneMode === 'desk' || sceneMode === 'onboarding') {
-    return I518_PHONE_POSES.desk;
-  }
-  if (sceneMode === 'panel' || sceneMode === 'form2d') {
-    return I518_PHONE_POSES.panel;
-  }
-  return I518_PHONE_POSES.held;
-}
-
 export interface PhoneModelRigProps extends Omit<PhoneBenchSceneProps, 'glbUrl' | 'manifest'> {
   gltfRoot: THREE.Group;
   manifest: I518ManifestV1;
-  hasDesk: boolean;
-  resolvedSceneMode: SceneMode;
   isHoveringKeyRef: React.MutableRefObject<boolean>;
   onKeyPointerActiveChange?: (active: boolean) => void;
 }
 
 /**
- * 手机 3D 装配与交互核心：管理 B6 材质校准、LCD 动态纹理与着色器、桌面放下/拿起/立牌位姿平滑补间、振动与实体按键按压。
+ * 手机 3D 装配与交互核心：管理 B6 材质校准、LCD 动态纹理与着色器、振动与实体按键按压。
  */
 export function PhoneModelRig({
   gltfRoot,
   manifest,
-  hasDesk,
-  resolvedSceneMode,
   variant,
   quality,
   backlight,
@@ -57,7 +40,6 @@ export function PhoneModelRig({
   latestFrame,
   activePressedKeys,
   onKeyInteraction,
-  onPhoneClickInDesk,
   onHoveredKeyChange,
   onKeyPointerActiveChange,
   onMetrics,
@@ -66,19 +48,14 @@ export function PhoneModelRig({
   isHoveringKeyRef,
 }: PhoneModelRigProps) {
   const { gl, invalidate } = useThree();
-  const poseGroupRef = useRef<THREE.Group>(null);
   const vibGroupRef = useRef<THREE.Group>(null);
   const matHandleRef = useRef<AppliedMaterialsHandle | null>(null);
   const keyTargets = useMemo(() => buildKeyTargets(gltfRoot, manifest, variant), [gltfRoot, manifest, variant]);
   const pressedPointerKeys = useRef(new Map<number, { semanticKey: string; keyId: I518KeyId }>());
   const fpsTrackerRef = useRef<FpsMetricsTracker | null>(null);
   const lastHoveredSemanticRef = useRef<string | null>(null);
-  const poseInitializedRef = useRef(false);
 
   const lcdController = useMemo(() => new LcdTextureController(manifest.screen.uvFlipY), [manifest.screen.uvFlipY]);
-  const targetPose = resolveTargetPhonePose(resolvedSceneMode, hasDesk);
-  const [tx, ty, tz] = targetPose.position;
-  const [rx, ry, rz] = targetPose.rotation;
 
   const setCursorHover = (semanticKey: string | null) => {
     isHoveringKeyRef.current = semanticKey !== null;
@@ -139,17 +116,6 @@ export function PhoneModelRig({
   }, [gltfRoot, manifest, variant, invalidate]);
 
   useEffect(() => {
-    const poseGrp = poseGroupRef.current;
-    if (!poseGrp) return;
-    if (!poseInitializedRef.current) {
-      poseInitializedRef.current = true;
-      poseGrp.position.set(tx, ty, tz);
-      poseGrp.rotation.set(rx, ry, rz);
-    }
-    invalidate();
-  }, [tx, ty, tz, rx, ry, rz, invalidate]);
-
-  useEffect(() => {
     if (!latestFrame) return;
     if (
       lcdController.updateRgb24Frame(
@@ -189,27 +155,6 @@ export function PhoneModelRig({
 
   useFrame((state, delta) => {
     const dt = Math.min(0.05, Math.max(0.001, delta));
-    const poseGrp = poseGroupRef.current;
-    if (poseGrp) {
-      const posDist =
-        Math.abs(poseGrp.position.x - tx) + Math.abs(poseGrp.position.y - ty) + Math.abs(poseGrp.position.z - tz);
-      const rotDist =
-        Math.abs(poseGrp.rotation.x - rx) + Math.abs(poseGrp.rotation.y - ry) + Math.abs(poseGrp.rotation.z - rz);
-
-      if (posDist > 2e-4 || rotDist > 5e-4) {
-        poseGrp.position.x = THREE.MathUtils.damp(poseGrp.position.x, tx, 10, dt);
-        poseGrp.position.y = THREE.MathUtils.damp(poseGrp.position.y, ty, 10, dt);
-        poseGrp.position.z = THREE.MathUtils.damp(poseGrp.position.z, tz, 10, dt);
-        poseGrp.rotation.x = THREE.MathUtils.damp(poseGrp.rotation.x, rx, 10, dt);
-        poseGrp.rotation.y = THREE.MathUtils.damp(poseGrp.rotation.y, ry, 10, dt);
-        poseGrp.rotation.z = THREE.MathUtils.damp(poseGrp.rotation.z, rz, 10, dt);
-        state.invalidate();
-      } else if (posDist > 0 || rotDist > 0) {
-        poseGrp.position.set(tx, ty, tz);
-        poseGrp.rotation.set(rx, ry, rz);
-      }
-    }
-
     const grp = vibGroupRef.current;
     if (grp) {
       if (benchmarkSpin) {
@@ -249,11 +194,6 @@ export function PhoneModelRig({
   });
 
   const handlePointerDown = (e: ThreeEvent<PointerEvent>) => {
-    if (hasDesk && (resolvedSceneMode === 'desk' || resolvedSceneMode === 'onboarding')) {
-      e.stopPropagation();
-      onPhoneClickInDesk?.();
-      return;
-    }
     const target = keyTargets.byMesh.get(e.object);
     if (!target) return;
     e.stopPropagation();
@@ -274,10 +214,6 @@ export function PhoneModelRig({
   };
 
   const handlePointerMove = (e: ThreeEvent<PointerEvent>) => {
-    if (hasDesk && resolvedSceneMode === 'desk') {
-      if (typeof document !== 'undefined') document.body.style.cursor = 'pointer';
-      return;
-    }
     const target = keyTargets.byMesh.get(e.object);
     if (!target) {
       setCursorHover(null);
@@ -293,7 +229,7 @@ export function PhoneModelRig({
   };
 
   return (
-    <group ref={poseGroupRef}>
+    <group position={I518_PHONE_POSES.studio.position} rotation={I518_PHONE_POSES.studio.rotation}>
       <group
         ref={vibGroupRef}
         position={CENTER_PIVOT_OFFSET}
@@ -303,7 +239,7 @@ export function PhoneModelRig({
         onPointerOut={handlePointerOut}
       >
         <primitive object={gltfRoot} />
-        <KeyHintOverlay visible={showKeyHints && resolvedSceneMode !== 'desk'} targets={keyTargets.list} />
+        <KeyHintOverlay visible={showKeyHints} targets={keyTargets.list} />
       </group>
     </group>
   );

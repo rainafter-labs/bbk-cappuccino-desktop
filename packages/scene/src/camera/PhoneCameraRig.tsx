@@ -7,7 +7,6 @@ import type { SceneMode } from '@/types';
 
 export interface PhoneCameraRigProps {
   sceneMode: SceneMode;
-  hasDesk: boolean;
   cameraPreset?: I518InspectPreset;
   cameraViewNonce?: number;
   pointerLockedByKey: boolean;
@@ -16,30 +15,19 @@ export interface PhoneCameraRigProps {
   onDoubleClickToggle?: () => void;
 }
 
-function resolveCameraPresetName(
-  sceneMode: SceneMode,
-  hasDesk: boolean,
-  cameraPreset?: I518InspectPreset,
-): I518CameraPresetName {
-  if (sceneMode === 'panel' || sceneMode === 'form2d') {
-    return hasDesk ? 'panel' : 'use';
-  }
-  if (sceneMode === 'desk' || sceneMode === 'onboarding') {
-    return hasDesk ? 'desk' : 'use';
-  }
-  if (sceneMode === 'use') {
+function resolveCameraPresetName(sceneMode: SceneMode, cameraPreset?: I518InspectPreset): I518CameraPresetName {
+  if (sceneMode === 'use' || sceneMode === 'onboarding') {
     return 'use';
   }
   return cameraPreset ?? 'inspect';
 }
 
 /**
- * 基于 `CameraControls` 的全场景镜头状态机控制器（支持 Desk / Use / Inspect / Panel / Form2D 平滑变焦与焦距渐变）。
- * // Why: 使用 `CameraControls` 接管平滑 `setLookAt` 与阻尼，按下实体 3D 按键或拖拉台灯时临时锁定拖拽，避免镜头意外甩飞。
+ * 基于 `CameraControls` 的棚拍相机控制器（支持 Use 正面操作视角与 Inspect 360° 自由检视及焦距平滑渐变）。
+ * // Why: 拖拽机身时自动切入自由环绕并抑制自动回弹，双击空白处或按 F 一键回正至 Use 棚拍视角。
  */
 export function PhoneCameraRig({
   sceneMode,
-  hasDesk,
   cameraPreset,
   cameraViewNonce = 0,
   pointerLockedByKey,
@@ -52,11 +40,11 @@ export function PhoneCameraRig({
   const suppressNextAutoMoveRef = useRef(false);
   const initializedRef = useRef(false);
   const dragStartAnglesRef = useRef<{ azimuth: number; polar: number } | null>(null);
-  const targetFovRef = useRef<number>(42);
+  const targetFovRef = useRef<number>(34);
 
-  const presetName = resolveCameraPresetName(sceneMode, hasDesk, cameraPreset);
+  const presetName = resolveCameraPresetName(sceneMode, cameraPreset);
   const preset = I518_CAMERA_PRESETS[presetName];
-  const transitionKey = `${sceneMode}:${presetName}:${cameraViewNonce}:${hasDesk ? 'desk' : 'nodk'}`;
+  const transitionKey = `${sceneMode}:${presetName}:${cameraViewNonce}`;
 
   useEffect(() => {
     targetFovRef.current = preset.fov;
@@ -72,22 +60,18 @@ export function PhoneCameraRig({
       return;
     }
 
-    // Why: 无书桌兼容模式下机身中心仍位于 [0, 0, 0]，减去 held 偏移维持与 P0/P1 一致构图。
-    const offsetY = hasDesk || sceneMode === 'panel' || sceneMode === 'desk' ? 0 : -0.145;
-    const offsetZ = hasDesk || sceneMode === 'panel' || sceneMode === 'desk' ? 0 : -0.14;
-
     const animate = initializedRef.current;
     initializedRef.current = true;
     void controls.setLookAt(
       preset.position[0],
-      preset.position[1] + offsetY,
-      preset.position[2] + offsetZ,
+      preset.position[1],
+      preset.position[2],
       preset.target[0],
-      preset.target[1] + offsetY,
-      preset.target[2] + offsetZ,
+      preset.target[1],
+      preset.target[2],
       animate,
     );
-  }, [transitionKey, preset, hasDesk, sceneMode]);
+  }, [transitionKey, preset]);
 
   useEffect(() => {
     if (!onDoubleClickToggle) return;
@@ -116,19 +100,15 @@ export function PhoneCameraRig({
     }
   });
 
-  const maxDist = sceneMode === 'desk' || sceneMode === 'panel' ? 1.45 : 0.72;
-  const maxPolar = hasDesk ? Math.PI * 0.495 : Math.PI * 0.92;
-  const controlsEnabled = !pointerLockedByKey && sceneMode !== 'form2d';
-
   return (
     <CameraControls
       ref={controlsRef}
       makeDefault
-      enabled={controlsEnabled}
-      minDistance={0.07}
-      maxDistance={maxDist}
+      enabled={!pointerLockedByKey}
+      minDistance={0.075}
+      maxDistance={0.75}
       minPolarAngle={0.14}
-      maxPolarAngle={maxPolar}
+      maxPolarAngle={Math.PI * 0.92}
       smoothTime={0.28}
       draggingSmoothTime={0.09}
       onControlStart={() => {

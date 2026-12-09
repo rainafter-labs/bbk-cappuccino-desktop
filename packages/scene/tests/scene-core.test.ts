@@ -4,9 +4,9 @@ import { createActor } from 'xstate';
 import {
   areRenderOptionsEqual,
   buildKeyHintItems,
+  buildStudioEnvironmentMap,
   calibrateI518Materials,
   DPAD_HINT_RING_RADIUS_METERS,
-  evaluateTimeLighting,
   getDefaultRenderOptions,
   hasOffscreenPostPipeline,
   installSmoothPcfShadowPatch,
@@ -21,7 +21,6 @@ import {
   sceneModeToPersistedCameraMode,
   sceneStateMachine,
   stepKeyAnimations,
-  TIME_OF_DAY_PRESETS,
   type KeyTarget,
 } from '@/index';
 
@@ -184,64 +183,38 @@ describe('16 点 Vogel Disk PCF 软影着色器补丁', () => {
   });
 });
 
-describe('2009 书桌时序光照与场景状态机', () => {
-  it('evaluates smooth normalized lightmap weights, sunbeam windows, and exterior night factor', () => {
-    const afternoon = evaluateTimeLighting(TIME_OF_DAY_PRESETS.afternoon, false);
-    expect(afternoon.lightmapWeights.day).toBeGreaterThan(0.85);
-    expect(afternoon.sunbeamOpacity).toBeGreaterThan(0.8);
-    expect(afternoon.exteriorNightFactor).toBe(0);
-    expect(afternoon.lampIntensity).toBe(0);
+describe('高级棚拍场景状态机与 PMREM 导出', () => {
+  it('exposes studio environment map builder and transitions cleanly across 4 scene states', () => {
+    expect(typeof buildStudioEnvironmentMap).toBe('function');
 
-    const dusk = evaluateTimeLighting(TIME_OF_DAY_PRESETS.dusk, true);
-    const weightSumDusk = dusk.lightmapWeights.day + dusk.lightmapWeights.dusk + dusk.lightmapWeights.night;
-    expect(weightSumDusk).toBeCloseTo(1, 5);
-    expect(dusk.lightmapWeights.dusk).toBeGreaterThan(0.4);
-    expect(dusk.lampIntensity).toBeGreaterThan(2);
-
-    const night = evaluateTimeLighting(TIME_OF_DAY_PRESETS.night, true);
-    expect(night.lightmapWeights.night).toBeGreaterThan(0.95);
-    expect(night.exteriorNightFactor).toBe(1);
-    expect(night.sunbeamOpacity).toBe(0);
-    expect(night.screenSpillFactor).toBeGreaterThan(0.85);
-    expect(night.lampIntensity).toBeGreaterThan(4.5);
-  });
-
-  it('transitions cleanly across all 7 scene states via XState sceneStateMachine', () => {
     const actor = createActor(sceneStateMachine);
     actor.start();
-    expect(actor.getSnapshot().value).toBe('desk');
+    expect(actor.getSnapshot().value).toBe('use');
 
     actor.send({ type: 'SYNC_MODE', mode: 'onboarding' });
     expect(actor.getSnapshot().value).toBe('onboarding');
 
     actor.send({ type: 'COMPLETE_ONBOARDING' });
-    expect(actor.getSnapshot().value).toBe('desk');
-
-    actor.send({ type: 'PICK_UP_PHONE' });
     expect(actor.getSnapshot().value).toBe('use');
     expect(sceneModeToPersistedCameraMode('use')).toBe('use');
 
     actor.send({ type: 'TOGGLE_CAMERA' });
     expect(actor.getSnapshot().value).toBe('inspect');
+    expect(sceneModeToPersistedCameraMode('inspect')).toBe('inspect');
 
-    actor.send({ type: 'OPEN_PANEL', tab: 'scene' });
-    expect(actor.getSnapshot().value).toBe('panel');
-    expect(actor.getSnapshot().context.activePanelTab).toBe('scene');
-    expect(sceneModeToPersistedCameraMode('panel')).toBe('desk');
+    actor.send({ type: 'ENTER_INSPECT', preset: 'back' });
+    expect(actor.getSnapshot().value).toBe('inspect');
+    expect(actor.getSnapshot().context.inspectPreset).toBe('back');
 
-    actor.send({ type: 'OPEN_FORM2D', section: 'keymap' });
-    expect(actor.getSnapshot().value).toBe('form2d');
-    expect(actor.getSnapshot().context.activeFormSection).toBe('keymap');
-
-    actor.send({ type: 'CLOSE_FORM2D' });
-    expect(actor.getSnapshot().value).toBe('panel');
+    actor.send({ type: 'TOGGLE_CAMERA' });
+    expect(actor.getSnapshot().value).toBe('use');
 
     actor.send({ type: 'SET_CLASSIC_2D' });
     expect(actor.getSnapshot().value).toBe('classic2d');
     expect(sceneModeToPersistedCameraMode('classic2d')).toBe('classic2d');
 
-    actor.send({ type: 'EXIT_CLASSIC_2D', target: 'desk' });
-    expect(actor.getSnapshot().value).toBe('desk');
+    actor.send({ type: 'EXIT_CLASSIC_2D', target: 'use' });
+    expect(actor.getSnapshot().value).toBe('use');
     actor.stop();
   });
 });

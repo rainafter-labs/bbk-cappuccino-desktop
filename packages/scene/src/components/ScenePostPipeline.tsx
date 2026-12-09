@@ -49,7 +49,6 @@ class MaskedGtaoPass extends GTAOPass {
       if (
         obj.visible &&
         (obj.name.includes('FrontGlass') ||
-          obj.name.includes('FrontTrimRim') ||
           obj.name.includes('CamLensGlass') ||
           obj.name.includes('CrystalCap') ||
           obj.userData.bbkExcludeFromGtao === true)
@@ -133,9 +132,9 @@ export function ScenePostPipeline({ hdrOffscreen, msaa, gtao, smaa, bloom }: Sce
     }
 
     if (bloom) {
-      // Why: 高阈值 + Reinhard 峰值限幅 + 紧凑微辉光，仅让发光字符与极细微高光透亮而不致全键盘起雾或爆闪。
-      const threshold = hdrOffscreen ? 1.45 : 0.95;
-      const bloomPass = new UnrealBloomPass(new THREE.Vector2(physW, physH), 0.11, 0.18, threshold);
+      // Why: 高阈值 + Reinhard 峰值限幅 + 紧凑微辉光，防止 LCD 屏幕亮白壁纸与白瓷机身泛白起眩光。
+      const threshold = hdrOffscreen ? 1.85 : 1.08;
+      const bloomPass = new UnrealBloomPass(new THREE.Vector2(physW, physH), 0.075, 0.15, threshold);
       const highPassUniforms = bloomPass.highPassUniforms as Record<string, THREE.IUniform | undefined>;
       if (highPassUniforms.smoothWidth) {
         highPassUniforms.smoothWidth.value = 0.35;

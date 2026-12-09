@@ -81,12 +81,13 @@ export function createLcdScreenMaterial(
 
   const material = new THREE.MeshStandardMaterial({
     name,
-    color: new THREE.Color(0xffffff),
+    // Why: 压低漫反射基底并依靠自发光呈现 LCD 图像，防止强棚拍前光叠加自发光造成正面屏幕泛白眩光。
+    color: new THREE.Color(0x262930),
     map: lcdTexture,
     emissive: new THREE.Color(0xffffff),
     emissiveMap: lcdTexture,
-    emissiveIntensity: 0.82,
-    roughness: 0.24,
+    emissiveIntensity: 0.78,
+    roughness: 0.3,
     metalness: 0.04,
   });
 
