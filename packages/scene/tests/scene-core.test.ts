@@ -4,6 +4,7 @@ import { createActor } from 'xstate';
 import {
   areRenderOptionsEqual,
   buildKeyHintItems,
+  calibrateI518Materials,
   DPAD_HINT_RING_RADIUS_METERS,
   evaluateTimeLighting,
   getDefaultRenderOptions,
@@ -242,5 +243,58 @@ describe('2009 书桌时序光照与场景状态机', () => {
     actor.send({ type: 'EXIT_CLASSIC_2D', target: 'desk' });
     expect(actor.getSnapshot().value).toBe('desk');
     actor.stop();
+  });
+});
+
+describe('i518 屏幕与非全贴合黑色内腔材质校准', () => {
+  it('keeps matte black ScreenBezel on ScreenInnerBezel instead of binding LCD texture', () => {
+    const root = new THREE.Group();
+    const geom = new THREE.PlaneGeometry(1, 1);
+
+    const makeMesh = (nodeName: string, matName: string, color: number) => {
+      const mat = new THREE.MeshStandardMaterial({ name: matName, color });
+      const mesh = new THREE.Mesh(geom, mat);
+      mesh.name = nodeName;
+      mesh.castShadow = true;
+      mesh.receiveShadow = false;
+      root.add(mesh);
+      return { mesh, mat };
+    };
+
+    const whiteScreen = makeMesh('i518_White_ScreenLCD', 'M_i518_White_Screen', 0xffffff);
+    const whiteBezel = makeMesh('i518_White_ScreenInnerBezel', 'M_i518_White_ScreenBezel', 0x030304);
+    const blackScreen = makeMesh('i518_Black_ScreenLCD', 'M_i518_Black_Screen', 0xffffff);
+    const blackBezel = makeMesh('i518_Black_ScreenInnerBezel', 'M_i518_Black_ScreenBezel', 0x030304);
+    const frontGlass = makeMesh('i518_White_FrontGlass', 'M_i518_White_FrontGlass', 0xffffff);
+
+    const lcdCtrl = new LcdTextureController(false);
+    const mockRenderer = {
+      capabilities: { getMaxAnisotropy: () => 8 },
+      transmissionResolutionScale: 1,
+    } as unknown as THREE.WebGLRenderer;
+
+    const handle = calibrateI518Materials(root, mockRenderer, lcdCtrl.texture, 'high');
+
+    expect(handle.screenMaterials).toHaveLength(2);
+    expect(whiteScreen.mesh.material).not.toBe(whiteScreen.mat);
+    expect(blackScreen.mesh.material).not.toBe(blackScreen.mat);
+    expect((whiteScreen.mesh.material as THREE.MeshStandardMaterial).map).toBe(lcdCtrl.texture);
+    expect((blackScreen.mesh.material as THREE.MeshStandardMaterial).map).toBe(lcdCtrl.texture);
+
+    expect(whiteBezel.mesh.material).toBe(whiteBezel.mat);
+    expect(blackBezel.mesh.material).toBe(blackBezel.mat);
+    expect(whiteBezel.mat.map).toBeNull();
+    expect(blackBezel.mat.map).toBeNull();
+    expect(whiteBezel.mesh.castShadow).toBe(false);
+    expect(whiteBezel.mesh.receiveShadow).toBe(true);
+    expect(blackBezel.mesh.castShadow).toBe(false);
+    expect(blackBezel.mesh.receiveShadow).toBe(true);
+
+    expect((frontGlass.mesh.material as THREE.Material).name).toBe('M_i518_FrontGlass_Fresnel');
+    expect(frontGlass.mesh.castShadow).toBe(false);
+    expect(frontGlass.mesh.receiveShadow).toBe(false);
+
+    lcdCtrl.dispose();
+    geom.dispose();
   });
 });

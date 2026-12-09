@@ -190,7 +190,20 @@ export function calibrateI518Materials(
     const matName = mat.name || '';
     const objName = obj.name || '';
 
-    if (matName.includes('Screen') || objName.includes('ScreenLCD')) {
+    if (objName.includes('ScreenInnerBezel') || matName.includes('ScreenBezel')) {
+      // Why: 屏幕黑色空气层遮光内腔壁若开启阴影投射，斜射方向光会在凹槽底部的 LCD 平面切出阴影条纹锯齿；
+      // 且 `M_i518_*_ScreenBezel` 名称包含 `Screen`，必须先于 LCD 屏幕分支拦截，防止内腔壁被误贴显示屏内容。
+      obj.castShadow = false;
+      obj.receiveShadow = true;
+      return;
+    }
+
+    if (
+      objName.includes('ScreenLCD') ||
+      matName.endsWith('_Screen') ||
+      matName.includes('Screen_LCD') ||
+      matName === 'Screen'
+    ) {
       lcdTexture.anisotropy = maxAniso;
       lcdTexture.needsUpdate = true;
       const initLcdQuality = initialQuality === 'classic2d' ? 'low' : initialQuality;
@@ -205,13 +218,6 @@ export function calibrateI518Materials(
       obj.material = frontGlassMat;
       obj.castShadow = false;
       obj.receiveShadow = false;
-      return;
-    }
-
-    if (objName.includes('ScreenInnerBezel') || matName.includes('ScreenBezel')) {
-      // Why: 屏幕黑色空气层遮光内腔壁若开启阴影投射，斜射方向光会在凹槽底部的 LCD 平面切出阴影条纹锯齿。
-      obj.castShadow = false;
-      obj.receiveShadow = true;
       return;
     }
 
