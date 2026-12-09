@@ -1,6 +1,6 @@
 # BBK Cappuccino 3D 桌面模拟器 · 文档索引
 
-> 核对日期：2026-12-08。设计依据只有一份：[architecture-plan.md](architecture-plan.md)（v2.4）。本索引与 [UPSTREAM_UPGRADES.md](UPSTREAM_UPGRADES.md) 都由它派生，并已对照两个上游仓库的实际源码与落地提交；若与方案冲突，以方案为准，差异登记在升级清单 §6。
+> 核对日期：2026-12-09。设计依据只有一份：[architecture-plan.md](architecture-plan.md)（v2.5）。本索引与 [UPSTREAM_UPGRADES.md](UPSTREAM_UPGRADES.md) 都由它派生，并已对照两个上游仓库的实际源码与落地提交；若与方案冲突，以方案为准，差异登记在升级清单 §6。
 
 ## 1. 项目与三个仓库
 
@@ -10,7 +10,7 @@
 | --- | --- | --- | --- |
 | [bbk-cappuccino-emulator](https://github.com/rainafter-labs/bbk-cappuccino-emulator) | `../qemu` | MT6235B 模拟器（Python + Unicorn） | sidecar 制品、协议规范、金标样本 |
 | [bbk-cappuccino-blender](https://github.com/rainafter-labs/bbk-cappuccino-blender) | `../model/BBK-i518` | BBK i518 外观资产（Blender 脚本） | Web 资产包、manifest |
-| bbk-cappuccino-desktop（建议名） | `.`（即 `web/`） | 桌面壳、书桌场景、空间音频 | — |
+| bbk-cappuccino-desktop（建议名） | `.`（即 `web/`） | 桌面壳、高级棚拍 3D 舞台、空间音频 | — |
 
 两个上游通过「版本化制品 + 契约」集成，不用 submodule，也不合并成 monorepo（D5）。
 
@@ -61,11 +61,11 @@
 | D1 | Linux 下 WebKitGTK 不达标时，回退 Tauri CEF 运行时 |
 | D2 | 前端使用 React + R3F |
 | D3 | 音频转到前端 WebAudio，做空间音效 |
-| D4 | 场景为 2009 年的靠窗书桌，配台灯 |
+| D4 | 场景取消 2009 书桌，改为 Blender 同源高级棚拍舞台 |
 | D5 | emulator 与 blender 仓库保持独立 |
 | D6 | 不做网页版 |
 | D7 | 模拟器以 sidecar 子进程集成，走 stdio 二进制协议 |
-| D8 | 控制面板为 uikit 3D 面板 + DOM 表单，FLIP 交接 |
+| D8 | 取消 3D 立牌与桌面外设道具，统一改为在 2D 菜单中打开 |
 
 ## 6. 上游基线快照（2026-12-08 实测）
 

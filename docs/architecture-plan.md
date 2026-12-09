@@ -16,6 +16,7 @@
 | v2.2 | 2026-12-07 | 对齐 emulator 上游 E1–E10 本地落地：确认 `MachineRunner` 放 `core/runner.py`（`server/__init__.py` 重导出）、`boot` 前拒绝请求返回 `error(code="not_booted")`；因 PyPI `msgpack` 为 Apache-2.0 单许可与 `GPL-2.0-only` 冲突，采用内置零依赖 `_msgpack.py`（线协议兼容 Rust `rmp-serde` / TS `@msgpack/msgpack`）；实测 PyPI `av==19.0.2` 携带 `LGPL version 3 or later` (`--enable-version3`) FFmpeg，补入 fail-closed `probe_pyav_license()` 并在默认 `sidecar.spec` 排除；确认 `custom_cfg_gpio_set_level`（`device_state`）、`pmu_is_chr_det`/`bmt_set_chr_status`（`power_env`）与 E10 研究落点；Q10 定案为 emulator 仓库 5 平台 release CI 构建（`fail-fast: false`） |
 | v2.3 | 2026-12-08 | 对齐 emulator 首个正式发布 **`v0.2.0`**（commit `3d6b809`，已上传 5 平台 sidecar 制品与 `SHA256SUMS`）；同步修正 §4.6、§4.7、§15 中原预估的 `0.3.0` 版本号 |
 | v2.4 | 2026-12-08 | 实测 `cargo deny check licenses` 确认 Tauri v2 窗口生态强制传递依赖纯 `Apache-2.0` 的 `tao` / `sync_wrapper` 与 `Apache-2.0 AND MIT` 的 `dpi`；桌面壳仓库改用 `GPL-3.0-or-later`（兼容 `Apache-2.0` 与 blender `GPL-2.0-or-later` / `CC-BY-SA-4.0`，且与独立子进程 `bbk-cappuccino-emulator` 隔离） |
+| v2.5 | 2026-12-09 | 取消原 P2 2009 书桌资产与 3D 亚克力立牌/充电线/耳机/台灯道具（删除 `packages/assets-scene` 与 `@react-three/uikit`），改用 Blender `setup_studio_and_cameras` 同源高反差棚拍 3D 舞台（6 盏 `RectAreaLight` + 阴影主光 + 渐变反射地面 `StudioBackdrop`），所有外设与控制开关统一迁入顶部菜单与设置弹窗 |
 
 ## 决策记录（ADR 摘要）
 
@@ -24,11 +25,11 @@
 | D1 | Linux 下 WebKitGTK 不达标时，回退到 **Tauri CEF 运行时** | ✅ 已确认 | Rust 代码按 `R: Runtime` 泛型编写，构建时用 feature 切换（§11.2） |
 | D2 | 前端使用 **React + R3F** | ✅ 已确认 | 生态以 pmndrs 系为主 |
 | D3 | 音频从 sidecar 转到前端 **WebAudio，实现空间音效** | ✅ 已确认 | emulator 仓库新增 `AudioSink` 抽象；协议增加音频指令流（§8） |
-| D4 | 场景为 **2009 年的靠窗书桌，配台灯** | ✅ 已确认 | 场景资产放在桌面壳仓库，美术设定见 §7 |
+| D4 | 场景从原 2009 书桌取消并调整为 **Blender 同源高级棚拍效果场景** | ✅ 已确认（v2.5 修订） | 移除 `packages/assets-scene`，采用程序化 `RectAreaLight` + `PMREM` + 渐变反射底面（§6–§7） |
 | D5 | **emulator 与 blender 仓库保持独立**，桌面壳是第三个仓库 | ✅ 已确认 | 通过“版本化制品 + 契约”集成，不使用 monorepo 合并，也不使用 submodule（§4） |
 | D6 | **不做网页版** | ✅ 已确认 | 去掉 WASM 路线；Rust 重写核心降级为仅出于性能和体积考虑的可选项 |
 | D7 | 模拟器以 **sidecar 子进程**形式集成，通信走 stdio 二进制协议 | ✅（v1 提出，无异议） | 崩溃隔离，不监听端口 |
-| D8 | 控制面板采用 **uikit 3D 面板 + DOM 表单**，两者用 FLIP 交接 | ✅（v1 提出，无异议） | §6.4 |
+| D8 | 取消 3D 亚克力立牌与桌面道具，外设与参数统一在 **2D 菜单 / 设置弹窗** 中打开 | ✅ 已确认（v2.5 修订） | 移除 `@react-three/uikit` 与 FLIP 交接，状态机收口为 `onboarding / use / inspect / classic2d` |
 
 ---
 
@@ -820,7 +821,7 @@ pnpm dev            # Tauri dev：前端热更新；sidecar 通过 uv run 从 ..
 | --- | --- | --- | --- | --- | --- |
 | **P0 技术验证** | 1–2 周 | Tauri 骨架（wry + CEF 两个 feature）；GLB 渲染基准测试；`getUserMedia` 与 WebAudio 冒烟 | E1、E2 原型（分支）；E7 在 macOS 上签名测试 | `export_web.py` 原型（拆键 + 粗略材质） | High 档 ≥ 45 fps（Intel 核显 1080p）；按键到画面 ≤ 120 ms；三平台 sidecar 可运行；**确定 Linux 用 wry 还是 CEF** |
 | **P1 可玩 MVP** | 3–4 周 | 仓库初始化、upstreams 工具链、固件向导、Use / Inspect 镜头、可点击按键、LCD 纹理、基础光照 | E1、E2、E7 正式发布 v0.2.0 | 资产包 v1.0.0（manifest v1 + 5 锚点） | 从冷启动到待机桌面，菜单和游戏可以正常操作 |
-| **P2 场景与面板** | 5–7 周 | 书桌场景资产、时间光照、台灯、亚克力展示牌（uikit）、镜头状态机、FLIP、键位方案、画质分档、Classic2D | E3（ProtocolSink）、E4 | 烘焙质量打磨 | 镜头过渡稳定在 60 fps；面板操作期间模拟器不中断 |
+| **P2 棚拍与外设菜单** | 5–7 周 | Blender 同源高级棚拍（6×`RectAreaLight` + `StudioBackdrop`）、4 态状态机、顶部外设菜单（充电器/耳机/电量/SD 卡）、键位方案、多 GPU、画质分档、Classic2D | E3（ProtocolSink）、E4 | 烘焙质量打磨 | 镜头过渡稳定在 60 fps；菜单操作期间模拟器不中断 |
 | **P3 外设与音频** | 4–6 周 | WebAudio 空间化与路由、环境声、SD 管理、摄像头、电源、截图与录屏 | E5、E6、E8、E9 | — | 平放与拿起时遮挡音效明显不同；拍照能写入相册；切换 SD 镜像后音乐播放器能读到新曲目 |
 | **P4 发布** | 2–3 周 | 签名、公证、updater、中英文 i18n、文档、兼容矩阵、可选雨天 | 协议 v1 冻结 | — | 在全新系统上安装并通过冒烟测试 |
 | **P5 长期** | 持续 | 更多 bbk-cappuccino 机型（新增 `devices/<id>` + 资产包） | E10 研究项；视需要渐进移植 Rust 核心 | 新机型资产 | — |

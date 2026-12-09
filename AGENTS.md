@@ -11,12 +11,11 @@
 | **桌面壳与 Rust 中枢** | [apps/desktop/](apps/desktop/) · [apps/desktop/src-tauri/](apps/desktop/src-tauri/)           | Tauri v2 应用壳、wry/CEF 双运行时泛型封装、sidecar 监控、帧/音频桥接与基准壳    |
 | **3D 场景与材质**      | [packages/scene/](packages/scene/)                                                            | R3F 场景、B6 校准材质与后置 AgX-MHC、LCD 着色器、按键交互                       |
 | **空间音频引擎**       | [packages/audio/](packages/audio/)                                                            | WebAudio 8 通道混音、LRU 缓存、`PannerNode(HRTF)` 与房间混响                    |
-| **UI 与主题**          | [packages/ui/](packages/ui/)                                                                  | 设计 token、`@react-three/uikit` 主题与 DOM 表单组件                            |
+| **UI 与主题**          | [packages/ui/](packages/ui/)                                                                  | 设计 token 与 DOM 表单 / 菜单组件                                               |
 | **前端传输层**         | [packages/emu-client/](packages/emu-client/)                                                  | `EmuTransport` 抽象、`TauriTransport` 与 `MockTransport`                        |
 | **二进制协议契约**     | [packages/protocol/](packages/protocol/) · [packages/protocol/rust/](packages/protocol/rust/) | TypeScript 与 Rust 双端协议 v1 编解码、版本协商与 20 个金标样本契约测试         |
 | **设备描述**           | [packages/devices/i518/](packages/devices/i518/)                                              | `manifest.json` 校验、变体节点解析与 `KeyboardEvent.code` 键位映射              |
 | **手机资产管线**       | [packages/assets-i518/](packages/assets-i518/)                                                | 拉取 blender Web 资产包、契约校验与 `gltf-transform`（meshopt / 可选 KTX2）优化 |
-| **书桌场景资产**       | [packages/assets-scene/](packages/assets-scene/)                                              | 2009 靠窗书桌 Blender 脚本真源与 Poly Haven CC0 素材（P2）                      |
 | **共享工程配置**       | [packages/config/](packages/config/)                                                          | 共享 `tsconfig` 与基础工程配置                                                  |
 | **上游同步工具链**     | [tools/upstreams/](tools/upstreams/) · [upstreams.toml](upstreams.toml)                       | 上游 Release / 本地源码拉取、SHA256 校验与 `vendor/` 解析                       |
 | **架构与契约文档**     | [docs/](docs/)                                                                                | 规划、上游升级清单、B6 渲染对比报告与版本兼容矩阵                               |
@@ -84,7 +83,7 @@
 
 ### 允许的 `scope`
 
-`desktop`、`scene`、`audio`、`ui`、`emu-client`、`protocol`、`devices`、`assets-i518`、`assets-scene`、`upstreams`、`docs`、`dev-workflow`
+`desktop`、`scene`、`audio`、`ui`、`emu-client`、`protocol`、`devices`、`assets-i518`、`upstreams`、`docs`、`dev-workflow`
 
 ## 验证门禁
 
