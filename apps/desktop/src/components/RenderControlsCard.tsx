@@ -1,4 +1,4 @@
-import { Action } from '@bbk-cappuccino/ui';
+import { GlassTabs, PanelButton } from '@bbk-cappuccino/ui';
 import type { I518Variant } from '@bbk-cappuccino/device-i518';
 import type { QualityTier } from '@bbk-cappuccino/scene';
 import { MESSAGES, type Locale } from '@/i18n';
@@ -13,7 +13,7 @@ export interface RenderControlsCardProps {
   onRunBench: () => void;
 }
 
-/** 渲染机身配色、画质档位及 5 秒旋转基准触发卡片 */
+/** 渲染机身配色、画质档位及 5 秒旋转基准触发分组 */
 export function RenderControlsCard({
   t,
   variant,
@@ -24,34 +24,45 @@ export function RenderControlsCard({
   onRunBench,
 }: RenderControlsCardProps) {
   return (
-    <div className="card">
-      <div className="card-title">
-        {t.variant} / {t.quality}
+    <section className="lg-group">
+      <div className="lg-group-header">
+        <h3 className="lg-group-title">{t.sceneSettings}</h3>
       </div>
-      <div className="row">
-        <Action size="sm" aria-pressed={variant === 'White'} type="button" onClick={() => onVariantChange('White')}>
-          {t.white}
-        </Action>
-        <Action size="sm" aria-pressed={variant === 'Black'} type="button" onClick={() => onVariantChange('Black')}>
-          {t.black}
-        </Action>
-        {(['low', 'high', 'ultra', 'classic2d'] as const).map((tier) => (
-          <Action
+      <div className="lg-group-list">
+        <div className="lg-row">
+          <span className="text-[13px] font-medium text-neutral-900">{t.variant}</span>
+          <GlassTabs<I518Variant>
             size="sm"
-            key={tier}
-            aria-pressed={quality === tier}
-            type="button"
-            onClick={() => onQualityChange(tier)}
-          >
-            {tier === 'classic2d' ? t.qualityClassic2d : tier.toUpperCase()}
-          </Action>
-        ))}
+            aria-label={t.variant}
+            value={variant}
+            onValueChange={onVariantChange}
+            options={[
+              { value: 'White', label: t.white },
+              { value: 'Black', label: t.black },
+            ]}
+          />
+        </div>
+        <div className="lg-row">
+          <span className="text-[13px] font-medium text-neutral-900">{t.quality}</span>
+          <GlassTabs<QualityTier>
+            size="sm"
+            aria-label={t.quality}
+            value={quality}
+            onValueChange={onQualityChange}
+            options={[
+              { value: 'low', label: t.qualityLow },
+              { value: 'high', label: t.qualityHigh },
+              { value: 'ultra', label: t.qualityUltra },
+            ]}
+          />
+        </div>
+        <div className="lg-row">
+          <span className="text-[13px] font-medium text-neutral-900">{t.benchLabel}</span>
+          <PanelButton size="xs" onClick={onRunBench} disabled={benchmarkSpin}>
+            {benchmarkSpin ? t.benchRunning : t.runBench}
+          </PanelButton>
+        </div>
       </div>
-      <div className="row">
-        <Action size="sm" aria-pressed={benchmarkSpin} type="button" onClick={onRunBench} disabled={benchmarkSpin}>
-          {benchmarkSpin ? t.benchRunning : t.runBench}
-        </Action>
-      </div>
-    </div>
+    </section>
   );
 }

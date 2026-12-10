@@ -67,14 +67,14 @@ describe('@bbk-cappuccino/desktop keyboard, gamepad, and Zustand stores', () => 
     expect(keys.has('RSK')).toBe(false);
   });
 
-  it('hydrates and updates studio preferences, legacy desk migration, multi-GPU field, and Classic2D transitions', () => {
+  it('hydrates and updates studio preferences, legacy desk/classic2d migration, multi-GPU field, and camera presets', () => {
     const store = useAppStore.getState();
     store.hydrate({
       complianceAccepted: true,
       activeFirmwareId: 'fw-01',
       variant: 'Black',
-      quality: 'unknown-tier',
-      cameraMode: 'desk',
+      quality: 'classic2d',
+      cameraMode: 'classic2d',
       lightingPreset: 'warm',
       studioBackdrop: false,
       gpuPreference: 'pci:0000:01:00.0',
@@ -95,7 +95,7 @@ describe('@bbk-cappuccino/desktop keyboard, gamepad, and Zustand stores', () => 
     expect(afterHydrate.hydrated).toBe(true);
     expect(afterHydrate.variant).toBe('Black');
     expect(afterHydrate.quality).toBe('high');
-    // 旧版 desk 配置迁移后默认落入正面可操作的 use 棚拍视角
+    // 旧版 classic2d / desk 配置迁移后默认落入 3D 高画质与正面可操作的 use 棚拍视角
     expect(afterHydrate.sceneMode).toBe('use');
     expect(afterHydrate.cameraMode).toBe('use');
     expect(afterHydrate.studioBackdrop).toBe(false);
@@ -103,13 +103,12 @@ describe('@bbk-cappuccino/desktop keyboard, gamepad, and Zustand stores', () => 
     expect(afterHydrate.keymapPreset).toBe('wasd');
     expect(afterHydrate.masterVolume).toBe(1);
 
-    // 切换画质到 classic2d 自动同步 sceneMode/cameraMode；退出 2D 时恢复 3D 画质
-    afterHydrate.updatePrefs({ quality: 'classic2d' });
-    expect(useAppStore.getState().sceneMode).toBe('classic2d');
-    expect(useAppStore.getState().cameraMode).toBe('classic2d');
+    // 切换画质档位自动同步推荐渲染选项
+    afterHydrate.updatePrefs({ quality: 'low' });
+    expect(useAppStore.getState().quality).toBe('low');
+    expect(useAppStore.getState().renderOptions.hdrOffscreen).toBe(false);
 
-    useAppStore.getState().dispatchScene({ type: 'EXIT_CLASSIC_2D', target: 'use' });
-    expect(useAppStore.getState().sceneMode).toBe('use');
+    afterHydrate.updatePrefs({ quality: 'high' });
     expect(useAppStore.getState().quality).toBe('high');
 
     // 预设切换与相机视角同步

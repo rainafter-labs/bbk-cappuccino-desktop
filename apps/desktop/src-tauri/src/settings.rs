@@ -107,7 +107,7 @@ impl AppSettings {
         if self.variant != "White" && self.variant != "Black" {
             self.variant = "White".to_string();
         }
-        if !matches!(self.quality.as_str(), "ultra" | "high" | "low" | "classic2d") {
+        if !matches!(self.quality.as_str(), "ultra" | "high" | "low") {
             self.quality = "high".to_string();
         }
         if !matches!(
@@ -116,7 +116,7 @@ impl AppSettings {
         ) {
             self.render_options.supersample = "auto".to_string();
         }
-        if !matches!(self.camera_mode.as_str(), "use" | "inspect" | "classic2d") {
+        if !matches!(self.camera_mode.as_str(), "use" | "inspect") {
             self.camera_mode = "use".to_string();
         }
         if !matches!(self.lighting_preset.as_str(), "studio" | "warm") {
@@ -223,7 +223,7 @@ mod tests {
             compliance_accepted: true,
             active_firmware_id: Some("abc123".to_string()),
             variant: "Black".to_string(),
-            quality: "classic2d".to_string(),
+            quality: "low".to_string(),
             render_options: RenderPreferences {
                 hdr_offscreen: true,
                 msaa: false,
@@ -250,7 +250,7 @@ mod tests {
             },
         };
         let saved = store.update(updated).expect("save settings");
-        assert_eq!(saved.quality, "classic2d");
+        assert_eq!(saved.quality, "low");
         assert_eq!(saved.render_options.supersample, "auto");
         assert!(!saved.studio_backdrop);
         assert_eq!(saved.gpu_preference, "pci:0000:01:00.0");
@@ -262,13 +262,13 @@ mod tests {
         let reloaded = SettingsStore::new(tmp.clone()).get();
         assert_eq!(reloaded, saved);
 
-        // 旧版包含 desk 与书桌时段字段的 settings.json 应平滑向后兼容并迁移 cameraMode 为 use
+        // 旧版包含 desk、classic2d 与书桌时段字段的 settings.json 应平滑回退至 3D 默认值
         let legacy_json =
-            r#"{"complianceAccepted":true,"variant":"Black","quality":"ultra","cameraMode":"desk","sceneTimeHours":18.5,"lampEnabled":true}"#;
+            r#"{"complianceAccepted":true,"variant":"Black","quality":"classic2d","cameraMode":"classic2d","sceneTimeHours":18.5,"lampEnabled":true}"#;
         std::fs::write(tmp.join("settings.json"), legacy_json).unwrap();
         let migrated = SettingsStore::new(tmp.clone()).get();
         assert!(migrated.compliance_accepted);
-        assert_eq!(migrated.quality, "ultra");
+        assert_eq!(migrated.quality, "high");
         assert_eq!(migrated.camera_mode, "use");
         assert_eq!(migrated.gpu_preference, "auto");
         assert!(migrated.studio_backdrop);

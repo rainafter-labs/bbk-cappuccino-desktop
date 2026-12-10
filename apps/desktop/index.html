@@ -3,7 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>BBK i518 3D Desktop Simulator (P0)</title>
+    <title>BBK i518</title>
+    <!-- Why: 锁定 Tailwind v4 级联层序，防止 React 19 提前提升 Liquid Glass 的 @layer components 导致 preflight 覆盖组件样式 -->
+    <style>
+      @layer theme, base, components, utilities;
+    </style>
   </head>
   <body>
     <div id="root"></div>

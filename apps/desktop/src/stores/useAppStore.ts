@@ -4,7 +4,6 @@ import type { I518InspectPreset } from '@bbk-cappuccino/device-i518';
 import {
   type CameraInteractionMode,
   getDefaultRenderOptions,
-  type QualityTier,
   type SceneMachineEvent,
   sceneModeToPersistedCameraMode,
   sceneStateMachine,
@@ -25,7 +24,6 @@ export interface AppStoreState extends PersistentAppPrefs {
   settingsOpen: boolean;
   diagnosticsOpen: boolean;
   sceneMode: SceneMode;
-  last3dQuality: Exclude<QualityTier, 'classic2d'>;
   perfWarningFps: number | null;
   cameraPreset: I518InspectPreset;
   cameraViewNonce: number;
@@ -115,25 +113,15 @@ export const useAppStore = create<AppStoreState>((set, get) => {
     const snap = sceneActor.getSnapshot();
     const mode = snap.value as SceneMode;
     const ctx = snap.context;
-    const cur = get();
-
-    // 若从 classic2d 离开且当前画质停留在 classic2d，则恢复上一次有效的 3D 画质档位
-    let nextQualityPatch: Partial<PersistentAppPrefs> = {};
-    if (mode === 'classic2d' && cur.quality !== 'classic2d') {
-      nextQualityPatch = { quality: 'classic2d', renderOptions: getDefaultRenderOptions('classic2d') };
-    } else if (mode !== 'classic2d' && mode !== 'onboarding' && cur.quality === 'classic2d') {
-      nextQualityPatch = { quality: cur.last3dQuality, renderOptions: getDefaultRenderOptions(cur.last3dQuality) };
-    }
-
     const nextCameraMode = sceneModeToPersistedCameraMode(mode);
+
     set({
       sceneMode: mode,
       cameraPreset: ctx.inspectPreset,
       ...(persistMode ? { cameraMode: nextCameraMode } : {}),
-      ...nextQualityPatch,
     });
 
-    if (persistMode || Object.keys(nextQualityPatch).length > 0) {
+    if (persistMode) {
       persistPrefs(pickPersistentSnapshot(get()), false);
     }
   };
@@ -145,7 +133,6 @@ export const useAppStore = create<AppStoreState>((set, get) => {
     settingsOpen: false,
     diagnosticsOpen: false,
     sceneMode: 'use',
-    last3dQuality: 'high',
     perfWarningFps: null,
     cameraPreset: 'inspect',
     cameraViewNonce: 0,
@@ -155,13 +142,10 @@ export const useAppStore = create<AppStoreState>((set, get) => {
 
     hydrate: (raw) => {
       const clean = sanitizeAppPrefs(raw);
-      const nextMode: SceneMode =
-        clean.quality === 'classic2d' || clean.cameraMode === 'classic2d' ? 'classic2d' : clean.cameraMode;
-      sceneActor.send({ type: 'SYNC_MODE', mode: nextMode });
+      sceneActor.send({ type: 'SYNC_MODE', mode: clean.cameraMode });
       set({
         ...clean,
-        sceneMode: nextMode,
-        last3dQuality: clean.quality === 'classic2d' ? 'high' : clean.quality,
+        sceneMode: clean.cameraMode,
         hydrated: true,
       });
     },
@@ -178,13 +162,10 @@ export const useAppStore = create<AppStoreState>((set, get) => {
           loaded = DEFAULT_APP_PREFS;
         }
       }
-      const nextMode: SceneMode =
-        loaded.quality === 'classic2d' || loaded.cameraMode === 'classic2d' ? 'classic2d' : loaded.cameraMode;
-      sceneActor.send({ type: 'SYNC_MODE', mode: nextMode });
+      sceneActor.send({ type: 'SYNC_MODE', mode: loaded.cameraMode });
       set({
         ...loaded,
-        sceneMode: nextMode,
-        last3dQuality: loaded.quality === 'classic2d' ? 'high' : loaded.quality,
+        sceneMode: loaded.cameraMode,
         hydrated: true,
       });
     },
@@ -192,20 +173,13 @@ export const useAppStore = create<AppStoreState>((set, get) => {
     updatePrefs: (patch, immediate = false) => {
       const cur = get();
       const nextQuality = patch.quality ?? cur.quality;
-      const nextLast3d = nextQuality !== 'classic2d' ? nextQuality : cur.last3dQuality;
       const nextRenderOptions =
         patch.renderOptions !== undefined
           ? patch.renderOptions
           : patch.quality !== undefined
             ? getDefaultRenderOptions(nextQuality)
             : cur.renderOptions;
-
-      let nextCameraMode = patch.cameraMode ?? cur.cameraMode;
-      if (patch.quality === 'classic2d') {
-        nextCameraMode = 'classic2d';
-      } else if (patch.quality !== undefined && cur.sceneMode === 'classic2d') {
-        nextCameraMode = 'use';
-      }
+      const nextCameraMode = patch.cameraMode ?? cur.cameraMode;
 
       const next: PersistentAppPrefs = {
         ...pickPersistentSnapshot(cur),
@@ -216,17 +190,10 @@ export const useAppStore = create<AppStoreState>((set, get) => {
       };
       set({
         ...next,
-        last3dQuality: nextLast3d,
-        ...(patch.quality !== undefined && patch.quality !== 'classic2d' ? { perfWarningFps: null } : {}),
+        ...(patch.quality !== undefined ? { perfWarningFps: null } : {}),
       });
 
-      if (patch.quality === 'classic2d' || nextCameraMode === 'classic2d') {
-        sceneActor.send({ type: 'SET_CLASSIC_2D' });
-        syncFromActor(false);
-      } else if (patch.quality !== undefined && cur.sceneMode === 'classic2d') {
-        sceneActor.send({ type: 'EXIT_CLASSIC_2D', target: 'use' });
-        syncFromActor(false);
-      } else if (patch.cameraMode !== undefined) {
+      if (patch.cameraMode !== undefined) {
         sceneActor.send({ type: 'SYNC_MODE', mode: patch.cameraMode });
         syncFromActor(false);
       }
@@ -240,11 +207,7 @@ export const useAppStore = create<AppStoreState>((set, get) => {
     },
 
     setCameraMode: (mode) => {
-      if (mode === 'classic2d') {
-        sceneActor.send({ type: 'SET_CLASSIC_2D' });
-      } else {
-        sceneActor.send({ type: 'SYNC_MODE', mode });
-      }
+      sceneActor.send({ type: 'SYNC_MODE', mode });
       syncFromActor(true);
     },
 

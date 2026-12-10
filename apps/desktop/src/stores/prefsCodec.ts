@@ -60,14 +60,13 @@ function sanitizeSupersample(raw: unknown): SupersampleOption {
 }
 
 function sanitizeQuality(raw: unknown): QualityTier {
-  if (raw === 'ultra' || raw === 'high' || raw === 'low' || raw === 'classic2d') {
+  if (raw === 'ultra' || raw === 'high' || raw === 'low') {
     return raw;
   }
   return 'high';
 }
 
-function sanitizeCameraMode(raw: unknown, quality: QualityTier): CameraInteractionMode {
-  if (quality === 'classic2d' || raw === 'classic2d') return 'classic2d';
+function sanitizeCameraMode(raw: unknown): CameraInteractionMode {
   if (raw === 'inspect') return 'inspect';
   return 'use';
 }
@@ -101,7 +100,7 @@ export function sanitizeAppPrefs(raw: Partial<AppSettings_Serialize>): Persisten
   const variant: I518Variant = raw.variant === 'Black' ? 'Black' : 'White';
   const quality = sanitizeQuality(raw.quality);
   const renderOptions = sanitizeRenderOptions(raw.renderOptions, quality);
-  const cameraMode = sanitizeCameraMode(raw.cameraMode, quality);
+  const cameraMode = sanitizeCameraMode(raw.cameraMode);
   const lightingPreset: LightingPreset = raw.lightingPreset === 'warm' ? 'warm' : 'studio';
   const studioBackdrop = raw.studioBackdrop !== false;
   const gpuPreference =

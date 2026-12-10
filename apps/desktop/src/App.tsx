@@ -1,9 +1,15 @@
 import { useEffect, useCallback, useMemo, useRef, useState } from 'react';
 import { I518_KEY_LABELS, type I518SemanticKey, resolveKeymap } from '@bbk-cappuccino/device-i518';
 import { type GpuPowerPreference, PhoneBenchScene, type SceneBenchmarkMetrics } from '@bbk-cappuccino/scene';
-import { Action, GlassToaster, toast as showGlassToast } from '@bbk-cappuccino/ui';
-import { BootProgressBadge } from '@/components/BootProgressBadge';
-import { Classic2DView } from '@/components/Classic2DView';
+import {
+  GlassCard,
+  GlassToast,
+  GlassToastAction,
+  GlassToastDescription,
+  GlassToaster,
+  GlassToastTitle,
+  toast as showGlassToast,
+} from '@bbk-cappuccino/ui';
 import { DiagnosticsPanel } from '@/components/DiagnosticsPanel';
 import { FirmwareWizardModal } from '@/components/FirmwareWizardModal';
 import { SettingsModal } from '@/components/SettingsModal';
@@ -17,11 +23,14 @@ import { useAppStore } from '@/stores/useAppStore';
 import { useEmulatorStore } from '@/stores/useEmulatorStore';
 import { sleep } from '@/utils/timing';
 
-const TOAST_TYPES = { info: 'info', ok: 'success', warn: 'warning', danger: 'error' } as const;
 const I518_GLB_URL = '/assets/i518/i518.optimized.glb';
+const PERF_TOAST_ID = 'perf-low-fps';
+const LOAD_ERROR_TOAST_ID = 'asset-load-error';
+const CRASH_TOAST_ID = 'emulator-crashed';
+const RUNTIME_ERROR_TOAST_ID = 'emulator-runtime-error';
 
-/** BBK i518 桌面壳主应用视图：Blender 同源高级棚拍 3D 场景、菜单外设控制、Classic2D 零 WebGL 模式与多 GPU 支持 */
-export function App({ glassRendering = true }: { glassRendering?: boolean }) {
+/** BBK i518 桌面壳主应用视图 */
+export function App() {
   const isTauriEnv = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
   const locale = useAppStore((s) => s.locale);
@@ -56,6 +65,7 @@ export function App({ glassRendering = true }: { glassRendering?: boolean }) {
   const setDiagnosticsOpen = useAppStore((s) => s.setDiagnosticsOpen);
 
   const transportMode = useEmulatorStore((s) => s.transportMode);
+  const phase = useEmulatorStore((s) => s.phase);
   const runtimeInfo = useEmulatorStore((s) => s.runtimeInfo);
   const gpuStatus = useEmulatorStore((s) => s.gpuStatus);
   const backlight = useEmulatorStore((s) => s.backlight);
@@ -65,12 +75,15 @@ export function App({ glassRendering = true }: { glassRendering?: boolean }) {
   const latestFrame = useEmulatorStore((s) => s.latestFrame);
   const pressedKeys = useEmulatorStore((s) => s.pressedKeys);
   const loadError = useEmulatorStore((s) => s.loadError);
+  const crashDetail = useEmulatorStore((s) => s.crashDetail);
+  const lastError = useEmulatorStore((s) => s.lastError);
   const sidecarConnected = useEmulatorStore((s) => s.sidecarConnected);
   const pingRttMs = useEmulatorStore((s) => s.pingRttMs);
   const keyLatencyMs = useEmulatorStore((s) => s.keyLatencyMs);
   const statsText = useEmulatorStore((s) => s.statsText);
   const logs = useEmulatorStore((s) => s.logs);
   const setLoadError = useEmulatorStore((s) => s.setLoadError);
+  const setLastError = useEmulatorStore((s) => s.setLastError);
   const setTransportMode = useEmulatorStore((s) => s.setTransportMode);
 
   const [benchmarkSpin, setBenchmarkSpin] = useState(false);
@@ -81,12 +94,87 @@ export function App({ glassRendering = true }: { glassRendering?: boolean }) {
   const t = MESSAGES[locale];
 
   const resolvedCodeMap = useMemo(() => resolveKeymap(keymapPreset, customKeymap), [keymapPreset, customKeymap]);
-  const inputEnabled = !wizardOpen && !settingsOpen;
+  const inputEnabled = !wizardOpen && !settingsOpen && !diagnosticsOpen;
   const previousToast = useRef<typeof toast>(null);
   useEffect(() => {
-    if (toast && previousToast.current !== toast) showGlassToast(toast.text, { type: TOAST_TYPES[toast.tone] });
+    if (toast && previousToast.current !== toast) showGlassToast(toast.text);
     previousToast.current = toast;
   }, [toast]);
+
+  // Why: 3D 低帧率告警统一走官方单行左右 Toast（无左侧图标，点击跳转设置页，右侧按钮为“忽略”）。
+  useEffect(() => {
+    if (perfWarningFps === null) {
+      showGlassToast.dismiss(PERF_TOAST_ID);
+      return;
+    }
+    showGlassToast(t.perfWarningTitle, {
+      id: PERF_TOAST_ID,
+      description: t.perfWarningDesc,
+      duration: Infinity,
+      data: { kind: 'perf' },
+      action: {
+        label: t.perfDismiss,
+        onAction: () => setPerfWarningFps(null),
+      },
+      onDismiss: () => setPerfWarningFps(null),
+    });
+  }, [perfWarningFps, t.perfWarningTitle, t.perfWarningDesc, t.perfDismiss, setPerfWarningFps]);
+
+  // Why: 将 3D 资产加载失败、内核异常退出与运行错误统一收口到右下角 Toast，保持视口左上角干净。
+  useEffect(() => {
+    if (!loadError) {
+      showGlassToast.dismiss(LOAD_ERROR_TOAST_ID);
+      return;
+    }
+    showGlassToast(t.loadErrorTitle, {
+      id: LOAD_ERROR_TOAST_ID,
+      description: loadError,
+      duration: Infinity,
+      action: {
+        label: t.perfDismiss,
+        onAction: () => setLoadError(null),
+      },
+      onDismiss: () => setLoadError(null),
+    });
+  }, [loadError, t.loadErrorTitle, t.perfDismiss, setLoadError]);
+
+  const { handleRestartSidecar } = session;
+
+  useEffect(() => {
+    if (phase !== 'crashed') {
+      showGlassToast.dismiss(CRASH_TOAST_ID);
+      return;
+    }
+    showGlassToast(t.crashTitle, {
+      id: CRASH_TOAST_ID,
+      description: crashDetail ?? lastError ?? t.crashFallbackDesc,
+      duration: Infinity,
+      action: {
+        label: t.crashRestart,
+        onAction: () => void handleRestartSidecar(),
+      },
+    });
+  }, [phase, crashDetail, lastError, t.crashTitle, t.crashFallbackDesc, t.crashRestart, handleRestartSidecar]);
+
+  useEffect(() => {
+    if (phase !== 'error' || !lastError) {
+      showGlassToast.dismiss(RUNTIME_ERROR_TOAST_ID);
+      return;
+    }
+    showGlassToast(t.phaseError, {
+      id: RUNTIME_ERROR_TOAST_ID,
+      description: lastError,
+      duration: Infinity,
+      action: {
+        label: t.firmwareBtn,
+        onAction: () => {
+          setLastError(null);
+          setWizardOpen(true);
+        },
+      },
+      onDismiss: () => setLastError(null),
+    });
+  }, [phase, lastError, t.phaseError, t.firmwareBtn, setLastError, setWizardOpen]);
 
   useKeyboardMapping({
     enabled: inputEnabled,
@@ -128,25 +216,21 @@ export function App({ glassRendering = true }: { glassRendering?: boolean }) {
       ? gpuStatus.powerPreference
       : 'default';
 
-  const isClassic2D = quality === 'classic2d' || sceneMode === 'classic2d';
-  const hasUnusedDiscreteGpu = Boolean(
-    gpuStatus &&
-    gpuStatus.adapters.length > 1 &&
-    gpuStatus.powerPreference !== 'high-performance' &&
-    gpuStatus.adapters.some((a) => a.kind === 'discrete'),
-  );
-
   const hoverLabel =
     hoveredKey && hoveredKey in I518_KEY_LABELS
       ? `${t.hoverKeyPrefix}: ${locale === 'zh-CN' ? I518_KEY_LABELS[hoveredKey as I518SemanticKey].zh : I518_KEY_LABELS[hoveredKey as I518SemanticKey].en} (${I518_KEY_LABELS[hoveredKey as I518SemanticKey].hint})`
       : t.keypadHelp;
 
+  const openSettingsFromPerfToast = () => {
+    setPerfWarningFps(null);
+    showGlassToast.dismiss(PERF_TOAST_ID);
+    setSettingsOpen(true);
+  };
+
   return (
     <div className="app-shell" onPointerDown={session.unlockAudio}>
-      <div className="viewport-pane">
-        {isClassic2D ? (
-          <Classic2DView onKeyInteraction={session.handleKeyInteraction} />
-        ) : session.manifest ? (
+      <div className="viewport-pane" data-lighting={lightingPreset}>
+        {session.manifest ? (
           <PhoneBenchScene
             glbUrl={I518_GLB_URL}
             manifest={session.manifest}
@@ -181,95 +265,99 @@ export function App({ glassRendering = true }: { glassRendering?: boolean }) {
         ) : null}
 
         <TopControlBar
-          key={`toolbar-${glassRendering}`}
           onPowerOrBoot={() => void session.handleBootActiveFirmware()}
           onRunControl={session.handleRunControl}
           onSetSpeed={session.handleSetSpeed}
           onScreenshot={session.handleRequestScreenshot}
         />
 
-        <BootProgressBadge
-          key={`boot-status-${glassRendering}`}
-          onRestartAfterCrash={() => void session.handleRestartSidecar()}
-          onOpenWizard={() => setWizardOpen(true)}
-        />
-
-        {perfWarningFps !== null && !isClassic2D && (
-          <div className="perf-banner">
-            <span>
-              {t.perfWarningLowFps} ({perfWarningFps} FPS)
-            </span>
-            <Action size="sm" onClick={() => updatePrefs({ quality: 'low' })}>
-              {t.perfSwitchLow}
-            </Action>
-            <Action size="sm" onClick={() => updatePrefs({ quality: 'classic2d' })}>
-              {t.perfSwitch2d}
-            </Action>
-            {hasUnusedDiscreteGpu && (
-              <Action size="sm" emphasis="primary" onClick={() => setSettingsOpen(true)}>
-                {t.perfSwitchDgpu}
-              </Action>
-            )}
-            <Action size="sm" onClick={() => setPerfWarningFps(null)}>
-              {t.perfDismiss}
-            </Action>
-          </div>
-        )}
-
-        <div className="hud-hint">{isClassic2D ? t.classic2dSubtitle : hoverLabel}</div>
+        <div className="hud-hint-anchor">
+          <GlassCard className="rounded-full px-3.5 py-1.5 text-xs font-medium">{hoverLabel}</GlassCard>
+        </div>
       </div>
 
-      {diagnosticsOpen && (
-        <DiagnosticsPanel
-          key={`diagnostics-${glassRendering}`}
-          onClose={() => setDiagnosticsOpen(false)}
-          onSetPowerEnv={session.handleSetPowerEnv}
-          onToggleSd={() => session.handleToggleSd()}
-          onPickSdImage={() => void session.handlePickSdImage()}
-          locale={locale}
-          t={t}
-          loadError={loadError}
-          variant={variant}
-          quality={quality}
-          benchmarkSpin={benchmarkSpin}
-          runtimeInfo={runtimeInfo}
-          metrics={metrics}
-          keyLatencyMs={keyLatencyMs}
-          isTauriEnv={isTauriEnv}
-          transportMode={transportMode}
-          sidecarConnected={sidecarConnected}
-          sidecarBooted={sidecarBooted}
-          pingRttMs={pingRttMs}
-          statsText={statsText}
-          logs={logs}
-          onToggleLocale={() => updatePrefs({ locale: locale === 'zh-CN' ? 'en-US' : 'zh-CN' })}
-          onVariantChange={(v) => updatePrefs({ variant: v })}
-          onQualityChange={(q) => updatePrefs({ quality: q })}
-          onRunBench={() => void run5SecBenchmark()}
-          onTransportModeChange={setTransportMode}
-          onConnectSidecar={session.handleConnectSidecar}
-          onPing={session.handlePing}
-          onRestartSidecar={session.handleRestartSidecar}
-          onStopSidecar={session.handleStopSidecar}
-          onBootDefault={session.handleBootActiveFirmware}
-          onPickFirmwareAndBoot={session.handlePickFirmwareAndBoot}
-          onRunControl={session.handleRunControl}
-        />
-      )}
+      <DiagnosticsPanel
+        open={diagnosticsOpen}
+        onClose={() => setDiagnosticsOpen(false)}
+        onSetPowerEnv={session.handleSetPowerEnv}
+        onToggleSd={() => session.handleToggleSd()}
+        onPickSdImage={() => void session.handlePickSdImage()}
+        t={t}
+        loadError={loadError}
+        variant={variant}
+        quality={quality}
+        benchmarkSpin={benchmarkSpin}
+        runtimeInfo={runtimeInfo}
+        metrics={metrics}
+        keyLatencyMs={keyLatencyMs}
+        isTauriEnv={isTauriEnv}
+        transportMode={transportMode}
+        sidecarConnected={sidecarConnected}
+        sidecarBooted={sidecarBooted}
+        pingRttMs={pingRttMs}
+        statsText={statsText}
+        logs={logs}
+        onVariantChange={(v) => updatePrefs({ variant: v })}
+        onQualityChange={(q) => updatePrefs({ quality: q })}
+        onRunBench={() => void run5SecBenchmark()}
+        onTransportModeChange={setTransportMode}
+        onConnectSidecar={session.handleConnectSidecar}
+        onPing={session.handlePing}
+        onRestartSidecar={session.handleRestartSidecar}
+        onStopSidecar={session.handleStopSidecar}
+        onBootDefault={session.handleBootActiveFirmware}
+        onPickFirmwareAndBoot={session.handlePickFirmwareAndBoot}
+        onRunControl={session.handleRunControl}
+      />
 
       <FirmwareWizardModal
-        glassRendering={glassRendering}
         isTauriEnv={isTauriEnv}
         onRefreshProfiles={session.refreshFirmwareProfiles}
         onBootFirmware={session.bootFirmwareDir}
       />
 
-      <GlassToaster key={`toaster-${glassRendering}`} gather={false} side="top" align="end" offset={70} />
-      <SettingsModal
-        glassRendering={glassRendering}
-        onRefreshGpuStatus={session.refreshGpuStatus}
-        onRestartApp={session.handleRestartApp}
-      />
+      <GlassToaster
+        gather={false}
+        side="bottom"
+        align="end"
+        offset={16}
+        className="w-[min(25rem,calc(100vw-2rem))]!"
+        title={t.notificationsTitle}
+        labels={{ less: t.notificationsLess, clear: t.notificationsClear }}
+      >
+        {(item) => {
+          const data = item.data as { kind?: string } | undefined;
+          if (data?.kind === 'perf') {
+            return (
+              <GlassToast
+                icon={null}
+                className="cursor-pointer"
+                onClick={(event) => {
+                  if ((event.target as Element).closest('button')) return;
+                  openSettingsFromPerfToast();
+                }}
+              >
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5 py-0.5">
+                  <GlassToastTitle />
+                  <GlassToastDescription />
+                </div>
+                <GlassToastAction />
+              </GlassToast>
+            );
+          }
+          return (
+            <GlassToast icon={null}>
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5 py-0.5">
+                <GlassToastTitle />
+                <GlassToastDescription />
+              </div>
+              <GlassToastAction />
+            </GlassToast>
+          );
+        }}
+      </GlassToaster>
+
+      <SettingsModal onRefreshGpuStatus={session.refreshGpuStatus} onRestartApp={session.handleRestartApp} />
     </div>
   );
 }

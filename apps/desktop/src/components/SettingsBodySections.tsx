@@ -6,10 +6,10 @@ import {
   type RenderOptions,
   type SupersampleOption,
 } from '@bbk-cappuccino/scene';
-import { Action, StatusNotice, SettingSelect, Switch } from '@bbk-cappuccino/ui';
+import { PanelButton, PanelSelect, PanelSwitch, StatusNotice } from '@bbk-cappuccino/ui';
 import { GpuSelectorSection } from '@/components/GpuSelectorSection';
 import { KeymapEditorForm } from '@/components/KeymapEditorForm';
-import { MESSAGES } from '@/i18n';
+import { MESSAGES, type Locale } from '@/i18n';
 import { useAppStore } from '@/stores/useAppStore';
 
 type BooleanRenderKey = 'hdrOffscreen' | 'msaa' | 'gtao' | 'smaa' | 'agxOutput' | 'bloom';
@@ -20,7 +20,7 @@ export interface SettingsBodySectionsProps {
   section: 'display' | 'input' | 'general';
 }
 
-/** 偏好设置弹窗内容：画质档位、棚拍灯光与反射底面、多 GPU、独立后处理、启动参数与键位定制 */
+/** 偏好设置弹窗内容（面板内部统一使用无穿透轻量控件） */
 export function SettingsBodySections({ onRefreshGpuStatus, onRestartApp, section }: SettingsBodySectionsProps) {
   const locale = useAppStore((s) => s.locale);
   const quality = useAppStore((s) => s.quality);
@@ -52,110 +52,136 @@ export function SettingsBodySections({ onRefreshGpuStatus, onRestartApp, section
   };
 
   if (section === 'input') return <KeymapEditorForm />;
+
   if (section === 'general') {
     return (
-      <section className="glass-section">
-        <SettingSelect
-          label={t.language}
-          value={locale}
-          onChange={(value) => updatePrefs({ locale: value })}
-          options={[
-            { value: 'zh-CN', label: '简体中文' },
-            { value: 'en-US', label: 'English' },
-          ]}
-        />
-        <h3>{t.bootOptionsTitle}</h3>
-        <Switch
-          size="sm"
-          labelSide="left"
-          label={t.optSkipBootAnim}
-          checked={bootOptions.skipBootAnim}
-          onChange={(checked) => updatePrefs({ bootOptions: { ...bootOptions, skipBootAnim: checked } })}
-        />
-        <Switch
-          size="sm"
-          labelSide="left"
-          label={t.optVirtualSim}
-          checked={bootOptions.virtualSim}
-          onChange={(checked) => updatePrefs({ bootOptions: { ...bootOptions, virtualSim: checked } })}
-        />
-        <Switch
-          size="sm"
-          labelSide="left"
-          label={t.optEnableNet}
-          checked={bootOptions.enableNet}
-          onChange={(checked) => updatePrefs({ bootOptions: { ...bootOptions, enableNet: checked } })}
-        />
+      <>
+        <section className="lg-group">
+          <div className="lg-group-header">
+            <h3 className="lg-group-title">{t.generalSettings}</h3>
+          </div>
+          <div className="lg-group-list">
+            <PanelSelect
+              label={t.language}
+              value={locale}
+              onValueChange={(next) => {
+                if (next === 'zh-CN' || next === 'en-US') updatePrefs({ locale: next as Locale });
+              }}
+              options={[
+                { value: 'zh-CN', label: '简体中文' },
+                { value: 'en-US', label: 'English' },
+              ]}
+            />
+          </div>
+        </section>
+
+        <section className="lg-group">
+          <div className="lg-group-header">
+            <h3 className="lg-group-title">{t.bootOptionsTitle}</h3>
+          </div>
+          <div className="lg-group-list">
+            <PanelSwitch
+              label={t.optSkipBootAnim}
+              checked={bootOptions.skipBootAnim}
+              onChange={(checked) => updatePrefs({ bootOptions: { ...bootOptions, skipBootAnim: checked } })}
+            />
+            <PanelSwitch
+              label={t.optVirtualSim}
+              checked={bootOptions.virtualSim}
+              onChange={(checked) => updatePrefs({ bootOptions: { ...bootOptions, virtualSim: checked } })}
+            />
+            <PanelSwitch
+              label={t.optEnableNet}
+              checked={bootOptions.enableNet}
+              onChange={(checked) => updatePrefs({ bootOptions: { ...bootOptions, enableNet: checked } })}
+            />
+          </div>
+        </section>
+
         <StatusNotice tone="info" title={t.aboutTitle}>
           {t.aboutBody}
         </StatusNotice>
-      </section>
+      </>
     );
   }
 
   return (
     <>
-      <section className="glass-section">
-        <h3>{t.sceneSettings}</h3>
-        <SettingSelect<QualityTier>
-          label={t.quality}
-          value={quality}
-          onChange={(q) => updatePrefs({ quality: q })}
-          options={[
-            { value: 'low', label: 'LOW' },
-            { value: 'high', label: 'HIGH' },
-            { value: 'ultra', label: 'ULTRA' },
-            { value: 'classic2d', label: t.qualityClassic2d },
-          ]}
-        />
-        <SettingSelect<LightingPreset>
-          label={t.lighting}
-          value={lightingPreset}
-          onChange={(lp) => updatePrefs({ lightingPreset: lp })}
-          options={[
-            { value: 'studio', label: t.lightingStudio },
-            { value: 'warm', label: t.lightingWarm },
-          ]}
-        />
-        <Switch
-          size="sm"
-          labelSide="left"
-          checked={studioBackdrop}
-          label={t.studioBackdropLabel}
-          onChange={(checked) => updatePrefs({ studioBackdrop: checked })}
-        />
-        <GpuSelectorSection onRefreshGpuStatus={onRefreshGpuStatus} onRestartApp={onRestartApp} />
+      <section className="lg-group">
+        <div className="lg-group-header">
+          <h3 className="lg-group-title">{t.sceneSettings}</h3>
+        </div>
+        <div className="lg-group-list">
+          <PanelSelect
+            label={t.quality}
+            value={quality}
+            onValueChange={(next) => {
+              if (next === 'low' || next === 'high' || next === 'ultra') updatePrefs({ quality: next as QualityTier });
+            }}
+            options={[
+              { value: 'low', label: t.qualityLow },
+              { value: 'high', label: t.qualityHigh },
+              { value: 'ultra', label: t.qualityUltra },
+            ]}
+          />
+          <PanelSelect
+            label={t.lighting}
+            value={lightingPreset}
+            onValueChange={(next) => {
+              if (next === 'studio' || next === 'warm') updatePrefs({ lightingPreset: next as LightingPreset });
+            }}
+            options={[
+              { value: 'studio', label: t.lightingStudio },
+              { value: 'warm', label: t.lightingWarm },
+            ]}
+          />
+          <PanelSwitch
+            checked={studioBackdrop}
+            label={t.studioBackdropLabel}
+            onChange={(checked) => updatePrefs({ studioBackdrop: checked })}
+          />
+        </div>
       </section>
 
-      <section className="glass-section">
-        <div className="section-header-row">
-          <h3>{t.renderOptionsTitle}</h3>
-          <Action size="sm" disabled={!isCustomRender} onClick={() => updatePrefs({ renderOptions: presetDefaults })}>
+      <GpuSelectorSection onRefreshGpuStatus={onRefreshGpuStatus} onRestartApp={onRestartApp} />
+
+      <section className="lg-group">
+        <div className="lg-group-header">
+          <h3 className="lg-group-title">{t.renderOptionsTitle}</h3>
+          <PanelButton
+            size="xs"
+            disabled={!isCustomRender}
+            onClick={() => updatePrefs({ renderOptions: presetDefaults })}
+          >
             {t.renderResetPreset}
-          </Action>
+          </PanelButton>
         </div>
-        <SettingSelect<SupersampleOption>
-          label={t.renderSupersample}
-          value={renderOptions.supersample}
-          onChange={(supersample) => updatePrefs({ renderOptions: { ...renderOptions, supersample } })}
-          options={[
-            { value: 'auto', label: t.renderSupersampleAuto },
-            { value: '1x', label: '1×' },
-            { value: '1.25x', label: '1.25×' },
-            { value: '1.5x', label: '1.5×' },
-          ]}
-        />
-        {renderToggleItems.map((item) => (
-          <Switch
-            key={item.key}
-            size="sm"
-            labelSide="left"
-            label={item.label}
-            description={item.desc}
-            checked={renderOptions[item.key]}
-            onChange={(checked) => toggleRenderFlag(item.key, checked)}
+        <div className="lg-group-list">
+          <PanelSelect
+            label={t.renderSupersample}
+            value={renderOptions.supersample}
+            onValueChange={(next) => {
+              if (next === 'auto' || next === '1x' || next === '1.25x' || next === '1.5x') {
+                updatePrefs({ renderOptions: { ...renderOptions, supersample: next as SupersampleOption } });
+              }
+            }}
+            options={[
+              { value: 'auto', label: t.renderSupersampleAuto },
+              { value: '1x', label: '1×' },
+              { value: '1.25x', label: '1.25×' },
+              { value: '1.5x', label: '1.5×' },
+            ]}
           />
-        ))}
+          {renderToggleItems.map((item) => (
+            <PanelSwitch
+              key={item.key}
+              label={item.label}
+              description={item.desc}
+              checked={renderOptions[item.key]}
+              onChange={(checked) => toggleRenderFlag(item.key, checked)}
+            />
+          ))}
+        </div>
       </section>
     </>
   );

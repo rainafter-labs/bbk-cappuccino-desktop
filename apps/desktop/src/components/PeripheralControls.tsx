@@ -1,4 +1,4 @@
-import { Action, RangeSlider, StatusText, Switch } from '@bbk-cappuccino/ui';
+import { PanelButton, PanelSwitch, RangeSlider, StatusText } from '@bbk-cappuccino/ui';
 import { MESSAGES } from '@/i18n';
 import { useAppStore } from '@/stores/useAppStore';
 import { useEmulatorStore } from '@/stores/useEmulatorStore';
@@ -23,65 +23,86 @@ export function PeripheralControls({ onSetPowerEnv, onToggleSd, onPickSdImage }:
   const sdLabel = sdImage ? (sdImage.split(/[/\\]/).pop() ?? sdImage) : 'virtual-sd.img';
 
   return (
-    <div className="glass-section">
-      <StatusText tone={cameraActive ? 'ok' : 'neutral'} dot>
-        {cameraActive ? t.cameraActiveLabel : t.cameraStandbyLabel}
-      </StatusText>
-      <Switch
-        size="sm"
-        labelSide="left"
-        label={t.chargerLabel}
-        checked={chargerConnected}
-        description={chargerConnected ? t.chargerOnDesc : t.chargerOffDesc}
-        onChange={(charger) => onSetPowerEnv({ charger })}
-      />
-      <Switch
-        size="sm"
-        labelSide="left"
-        label={t.headsetLabel}
-        checked={headsetConnected}
-        description={headsetConnected ? t.headsetOnDesc : t.headsetOffDesc}
-        onChange={(headset) => onSetPowerEnv({ headset })}
-      />
-      <RangeSlider
-        size="sm"
-        label={t.batteryLevelLabel}
-        value={batteryPct}
-        min={5}
-        max={100}
-        step={5}
-        onChange={(value) => onSetPowerEnv({ batteryPct: value })}
-      />
-      <section className="glass-section">
-        <h3>{t.sdCardTitle}</h3>
-        <small className="muted-subtitle">
-          {sdMounted ? `${t.sdMountedPrefix}: ${sdLabel}` : t.sdNotMounted}
-          {sdRequiresReset ? ` · ${t.sdPendingReset}` : ''}
-        </small>
-        <div className="row">
-          <Action size="sm" emphasis={sdMounted ? 'danger' : undefined} onClick={onToggleSd}>
-            {sdMounted ? t.sdEjectBtn : t.sdInsertBtn}
-          </Action>
-          <Action size="sm" onClick={onPickSdImage}>
-            {t.sdPickFileBtn}
-          </Action>
+    <>
+      <section className="lg-group">
+        <div className="lg-group-header">
+          <h3 className="lg-group-title">{t.peripheralsBtn}</h3>
+          <StatusText tone={cameraActive ? 'ok' : 'neutral'} dot>
+            {cameraActive ? t.cameraActiveLabel : t.cameraStandbyLabel}
+          </StatusText>
+        </div>
+        <div className="lg-group-list">
+          <PanelSwitch
+            label={t.chargerLabel}
+            checked={chargerConnected}
+            description={chargerConnected ? t.chargerOnDesc : t.chargerOffDesc}
+            onChange={(charger) => onSetPowerEnv({ charger })}
+          />
+          <PanelSwitch
+            label={t.headsetLabel}
+            checked={headsetConnected}
+            description={headsetConnected ? t.headsetOnDesc : t.headsetOffDesc}
+            onChange={(headset) => onSetPowerEnv({ headset })}
+          />
+          <RangeSlider
+            size="sm"
+            label={t.batteryLevelLabel}
+            value={batteryPct}
+            min={5}
+            max={100}
+            step={5}
+            onChange={(value) => onSetPowerEnv({ batteryPct: value })}
+          />
         </div>
       </section>
-      <Switch
-        label={t.optVirtualSim}
-        labelSide="left"
-        size="sm"
-        checked={bootOptions.virtualSim}
-        onChange={(checked) => updatePrefs({ bootOptions: { ...bootOptions, virtualSim: checked } })}
-      />
-      <Switch
-        label={t.optEnableNet}
-        labelSide="left"
-        size="sm"
-        checked={bootOptions.enableNet}
-        onChange={(checked) => updatePrefs({ bootOptions: { ...bootOptions, enableNet: checked } })}
-      />
-      <small className="muted-subtitle">{t.bootFlagsHint}</small>
-    </div>
+
+      <section className="lg-group">
+        <div className="lg-group-header">
+          <h3 className="lg-group-title">{t.sdCardTitle}</h3>
+        </div>
+        <div className="lg-group-list">
+          <div className="lg-row">
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[13px] font-medium text-neutral-900">
+                {sdMounted ? sdLabel : t.sdNotMounted}
+              </div>
+              {sdMounted && (
+                <div className="muted-subtitle">
+                  {t.sdMountedPrefix}
+                  {sdRequiresReset ? ` · ${t.sdPendingReset}` : ''}
+                </div>
+              )}
+            </div>
+            <div className="lg-action-row shrink-0">
+              <PanelButton size="xs" variant={sdMounted ? 'destructive' : 'quiet'} onClick={onToggleSd}>
+                {sdMounted ? t.sdEjectBtn : t.sdInsertBtn}
+              </PanelButton>
+              <PanelButton size="xs" onClick={onPickSdImage}>
+                {t.sdPickFileBtn}
+              </PanelButton>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="lg-group">
+        <div className="lg-group-header">
+          <h3 className="lg-group-title">{t.bootOptionsTitle}</h3>
+        </div>
+        <div className="lg-group-list">
+          <PanelSwitch
+            label={t.optVirtualSim}
+            checked={bootOptions.virtualSim}
+            onChange={(checked) => updatePrefs({ bootOptions: { ...bootOptions, virtualSim: checked } })}
+          />
+          <PanelSwitch
+            label={t.optEnableNet}
+            checked={bootOptions.enableNet}
+            onChange={(checked) => updatePrefs({ bootOptions: { ...bootOptions, enableNet: checked } })}
+          />
+        </div>
+        <small className="muted-subtitle">{t.bootFlagsHint}</small>
+      </section>
+    </>
   );
 }

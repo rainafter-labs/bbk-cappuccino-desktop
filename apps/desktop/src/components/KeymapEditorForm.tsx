@@ -10,13 +10,13 @@ import {
   type KeymapPresetId,
   resolveKeymap,
 } from '@bbk-cappuccino/device-i518';
-import { Action, StatusNotice, SettingSelect } from '@bbk-cappuccino/ui';
+import { PanelButton, PanelSelect, StatusNotice } from '@bbk-cappuccino/ui';
 import { MESSAGES } from '@/i18n';
 import { useAppStore } from '@/stores/useAppStore';
 
 /**
- * 交互式键位编辑器：支持预设方案切换、单键录制覆盖、物理冲突检测告警与自定义复位。
- * // Why: 用户点击“重绑”进入录制态时，临时屏蔽模拟器转发并拦截下一物理键（Esc 取消）写入 `customKeymap`。
+ * 交互式键位编辑器：支持预设切换、点击录制、冲突检测与恢复默认。
+ * // Why: 录制态临时拦截下一次物理按键（Esc 取消）写入 customKeymap，避免转发给模拟器。
  */
 export function KeymapEditorForm() {
   const locale = useAppStore((s) => s.locale);
@@ -57,24 +57,27 @@ export function KeymapEditorForm() {
   const hasCustomOverrides = Object.keys(customKeymap).length > 0;
 
   return (
-    <section className="wizard-section">
-      <div className="section-header-row">
-        <h3>{t.keymapTitle}</h3>
-        <Action
-          size="sm"
-
+    <section className="lg-group">
+      <div className="lg-group-header">
+        <h3 className="lg-group-title">{t.keymapTitle}</h3>
+        <PanelButton
+          size="xs"
           disabled={!hasCustomOverrides && keymapPreset === 'default'}
           onClick={() => updatePrefs({ keymapPreset: 'default', customKeymap: {} }, true)}
         >
           {t.keymapResetCustom}
-        </Action>
+        </PanelButton>
       </div>
 
-      <div>
-        <SettingSelect<Exclude<KeymapPresetId, 'custom'>>
+      <div className="lg-group-list">
+        <PanelSelect
           label={t.keymapPresetLabel}
           value={keymapPreset === 'numpad' || keymapPreset === 'wasd' ? keymapPreset : 'default'}
-          onChange={(p) => updatePrefs({ keymapPreset: p }, true)}
+          onValueChange={(next) => {
+            if (next === 'default' || next === 'numpad' || next === 'wasd') {
+              updatePrefs({ keymapPreset: next as Exclude<KeymapPresetId, 'custom'> }, true);
+            }
+          }}
           options={I518_KEYMAP_PRESETS.map((p) => ({
             value: p.id,
             label: locale === 'zh-CN' ? p.labelZh : p.labelEn,
@@ -93,34 +96,33 @@ export function KeymapEditorForm() {
 
       {recordingKey && (
         <StatusNotice tone="info">
-          [{locale === 'zh-CN' ? I518_KEY_LABELS[recordingKey].zh : I518_KEY_LABELS[recordingKey].en}]{' '}
+          {locale === 'zh-CN' ? I518_KEY_LABELS[recordingKey].zh : I518_KEY_LABELS[recordingKey].en}：
           {t.keymapRecordPrompt}
         </StatusNotice>
       )}
 
-      <div className="keymap-table">
+      <div className="keymap-grid">
         {I518_SEMANTIC_KEYS.map((semantic) => {
           const info = I518_KEY_LABELS[semantic];
           const codes = bindingsBySemantic[semantic] ?? [];
           const hasConflict = codes.some((c) => conflictCodes.has(c));
           const isRecording = recordingKey === semantic;
           return (
-            <Action
-              size="sm"
+            <button
               key={semantic}
               type="button"
-              className={`keymap-item keymap-item--interactive ${isRecording ? 'recording' : ''} ${hasConflict ? 'conflict' : ''}`}
+              className={`keymap-cell ${isRecording ? 'is-recording' : ''} ${hasConflict ? 'is-conflict' : ''}`}
               onClick={() => setRecordingKey(isRecording ? null : semantic)}
             >
-              <span>{locale === 'zh-CN' ? info.zh : info.en}</span>
-              <code>
+              <span className="keymap-cell-name">{locale === 'zh-CN' ? info.zh : info.en}</span>
+              <kbd className="keymap-cell-kbd">
                 {isRecording
                   ? '…'
                   : codes.length > 0
                     ? codes.slice(0, 2).map(formatPhysicalKeyLabel).join(' / ')
                     : t.keymapClickToBind}
-              </code>
-            </Action>
+              </kbd>
+            </button>
           );
         })}
       </div>

@@ -59,12 +59,7 @@ export function useEmuTransportEvents({ isTauriEnv, getAudioEngine, audioEngineR
           cur.setStorageState(ev.data.sd_mounted, ev.data.sd_image, ev.data.requires_reset);
           cur.appendLog(`storage: mounted=${String(ev.data.sd_mounted)} image=${ev.data.sd_image ?? 'none'}`);
           if (ev.data.requires_reset) {
-            app.showToast(
-              app.locale === 'zh-CN'
-                ? '虚拟 SD 卡变更将在下次冷重启后生效'
-                : 'Virtual SD card change takes effect after cold reset',
-              'info',
-            );
+            app.showToast(t.sdResetToast, 'info');
           }
         } else if (ev.type === 'camera_request') {
           cur.setCameraActive(ev.data.active);

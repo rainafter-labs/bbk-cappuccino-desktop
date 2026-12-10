@@ -1,5 +1,14 @@
-import { useState } from 'react';
-import { Action, GlassCard, GlassTabs, panelOptics } from '@bbk-cappuccino/ui';
+import { useId, useState } from 'react';
+import {
+  GlassDialog,
+  GlassDialogClose,
+  GlassDialogContent,
+  GlassDialogDescription,
+  GlassDialogFooter,
+  GlassDialogTitle,
+  GlassTabs,
+  StatusNotice,
+} from '@bbk-cappuccino/ui';
 import { PeripheralControls, type PeripheralControlsProps } from '@/components/PeripheralControls';
 import type { I518Variant } from '@bbk-cappuccino/device-i518';
 import type { QualityTier, SceneBenchmarkMetrics } from '@bbk-cappuccino/scene';
@@ -11,8 +20,8 @@ import { MESSAGES, type Locale } from '@/i18n';
 import type { RuntimeInfo, TransportMode } from '@/types';
 
 export interface DiagnosticsPanelProps extends PeripheralControlsProps {
+  open: boolean;
   onClose: () => void;
-  locale: Locale;
   t: (typeof MESSAGES)[Locale];
   loadError: string | null;
   variant: I518Variant;
@@ -28,7 +37,6 @@ export interface DiagnosticsPanelProps extends PeripheralControlsProps {
   pingRttMs: number | null;
   statsText: string;
   logs: string[];
-  onToggleLocale: () => void;
   onVariantChange: (variant: I518Variant) => void;
   onQualityChange: (tier: QualityTier) => void;
   onRunBench: () => void;
@@ -42,9 +50,10 @@ export interface DiagnosticsPanelProps extends PeripheralControlsProps {
   onRunControl: (op: 'pause' | 'resume' | 'reset') => void;
 }
 
-/** 桌面壳右侧高级诊断抽屉（默认收起，保留 P0 帧率基准、Sidecar 调试与冒烟入口） */
+/** 外设与诊断居中模态框（与偏好设置、固件管理保持统一视觉与交互） */
 export function DiagnosticsPanel({
-  locale,
+  open,
+  onClose,
   t,
   loadError,
   variant,
@@ -60,7 +69,6 @@ export function DiagnosticsPanel({
   pingRttMs,
   statsText,
   logs,
-  onToggleLocale,
   onVariantChange,
   onQualityChange,
   onRunBench,
@@ -72,26 +80,35 @@ export function DiagnosticsPanel({
   onBootDefault,
   onPickFirmwareAndBoot,
   onRunControl,
-  onClose,
   ...peripherals
 }: DiagnosticsPanelProps) {
+  const headingId = useId();
   const [tab, setTab] = useState<'hardware' | 'diagnostics'>('hardware');
-  return (
-    <aside className="glass-inspector" aria-label={t.peripheralsAndDiagnostics}>
-      <GlassCard tint={0.42} blur={15} optics={panelOptics} className="glass-inspector-card rounded-[25px]">
-        <div className="glass-inspector-body">
-          <div className="panel-header">
-            <div className="row" style={{ justifyContent: 'space-between' }}>
-              <h2>{t.peripheralsAndDiagnostics}</h2>
-              <Action size="sm" aria-label={t.closeBtn} className="glass-inspector-close" onClick={onClose}>
-                ×
-              </Action>
-            </div>
-          </div>
 
+  return (
+    <GlassDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) {
+          setTab('hardware');
+          onClose();
+        }
+      }}
+    >
+      <GlassDialogContent
+        inline
+        className="w-[min(38rem,calc(100%-2rem))]!"
+        initialFocus={() => document.getElementById(headingId)}
+        finalFocus={() => document.getElementById('more-control')}
+      >
+        <GlassDialogTitle id={headingId} tabIndex={-1} className="outline-none">
+          {t.peripheralsAndDiagnostics}
+        </GlassDialogTitle>
+        <GlassDialogDescription>{t.diagnosticsSubtitle}</GlassDialogDescription>
+
+        <div className="flex shrink-0 justify-center">
           <GlassTabs
-            size="sm"
-            className="glass-panel-tabs"
+            size="md"
             aria-label={t.peripheralsAndDiagnostics}
             value={tab}
             onValueChange={setTab}
@@ -100,15 +117,14 @@ export function DiagnosticsPanel({
               { value: 'diagnostics', label: t.expand },
             ]}
           />
+        </div>
+
+        <div className="lg-scroll-area flex flex-col gap-4">
           {tab === 'hardware' ? (
             <PeripheralControls {...peripherals} />
           ) : (
             <>
-              {loadError && <div className="error-banner">{loadError}</div>}
-
-              <Action size="sm" onClick={onToggleLocale}>
-                {locale === 'zh-CN' ? 'EN' : '中文'}
-              </Action>
+              {loadError && <StatusNotice tone="danger">{loadError}</StatusNotice>}
 
               <RenderControlsCard
                 t={t}
@@ -143,13 +159,22 @@ export function DiagnosticsPanel({
 
               <SmokeTestsCard t={t} />
 
-              <div className="log-box">
-                {logs.length === 0 ? 'Logs...' : logs.map((line, idx) => <div key={`${idx}-${line}`}>{line}</div>)}
-              </div>
+              <section className="lg-group">
+                <div className="lg-group-header">
+                  <h3 className="lg-group-title">{t.logsTitle}</h3>
+                </div>
+                <div className="log-box">
+                  {logs.length === 0 ? t.logsEmpty : logs.map((line, idx) => <div key={`${idx}-${line}`}>{line}</div>)}
+                </div>
+              </section>
             </>
           )}
         </div>
-      </GlassCard>
-    </aside>
+
+        <GlassDialogFooter>
+          <GlassDialogClose variant="solid">{t.done}</GlassDialogClose>
+        </GlassDialogFooter>
+      </GlassDialogContent>
+    </GlassDialog>
   );
 }

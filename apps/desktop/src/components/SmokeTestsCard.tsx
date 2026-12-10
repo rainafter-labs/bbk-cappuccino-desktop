@@ -1,5 +1,5 @@
-import { Action } from '@bbk-cappuccino/ui';
 import { useState } from 'react';
+import { PanelButton } from '@bbk-cappuccino/ui';
 import {
   type CameraSmokeResult,
   runGetUserMediaSmoke,
@@ -12,36 +12,40 @@ export interface SmokeTestsCardProps {
   t: (typeof MESSAGES)[Locale];
 }
 
-/** WebAudio HRTF 空间化音频与 WebView getUserMedia 摄像头冒烟测试卡片 */
+/** 音频与摄像头快速检测分组 */
 export function SmokeTestsCard({ t }: SmokeTestsCardProps) {
   const [audioSmoke, setAudioSmoke] = useState<WebAudioSmokeResult | null>(null);
   const [cameraSmoke, setCameraSmoke] = useState<CameraSmokeResult | null>(null);
 
   return (
-    <div className="card">
-      <div className="card-title">{t.smokeTests}</div>
-      <div className="row">
-        <Action size="sm" type="button" onClick={async () => setAudioSmoke(await runWebAudioSpatialSmoke())}>
-          {t.webaudioSmoke}
-        </Action>
-        <Action size="sm" type="button" onClick={async () => setCameraSmoke(await runGetUserMediaSmoke())}>
-          {t.cameraSmoke}
-        </Action>
+    <section className="lg-group">
+      <div className="lg-group-header">
+        <h3 className="lg-group-title">{t.smokeTests}</h3>
       </div>
-      {audioSmoke && (
-        <div className="kv-val">
-          WebAudio: ok={String(audioSmoke.ok)} state={audioSmoke.state} rate={audioSmoke.sampleRate}Hz HRTF=
-          {String(audioSmoke.hrtfSupported)}
-          {audioSmoke.error ? ` err=${audioSmoke.error}` : ''}
+      <div className="lg-group-list">
+        <div className="lg-action-row">
+          <PanelButton size="xs" onClick={async () => setAudioSmoke(await runWebAudioSpatialSmoke())}>
+            {t.webaudioSmoke}
+          </PanelButton>
+          <PanelButton size="xs" onClick={async () => setCameraSmoke(await runGetUserMediaSmoke())}>
+            {t.cameraSmoke}
+          </PanelButton>
         </div>
-      )}
-      {cameraSmoke && (
-        <div className="kv-val">
-          Camera: status={cameraSmoke.status} devices={cameraSmoke.videoInputCount}
-          {cameraSmoke.resolution ? ` res=${cameraSmoke.resolution}` : ''}
-          {cameraSmoke.errorName ? ` (${cameraSmoke.errorName})` : ''}
-        </div>
-      )}
-    </div>
+        {audioSmoke && (
+          <div className="mono-small">
+            Audio: {audioSmoke.ok ? 'ok' : 'fail'} · {audioSmoke.state} · {audioSmoke.sampleRate}Hz · HRTF=
+            {String(audioSmoke.hrtfSupported)}
+            {audioSmoke.error ? ` · ${audioSmoke.error}` : ''}
+          </div>
+        )}
+        {cameraSmoke && (
+          <div className="mono-small">
+            Camera: {cameraSmoke.status} · devices={cameraSmoke.videoInputCount}
+            {cameraSmoke.resolution ? ` · ${cameraSmoke.resolution}` : ''}
+            {cameraSmoke.errorName ? ` (${cameraSmoke.errorName})` : ''}
+          </div>
+        )}
+      </div>
+    </section>
   );
 }
