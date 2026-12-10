@@ -21,12 +21,18 @@ export interface SceneBenchmarkMetrics {
   avgFps: number;
   p05Fps: number;
   minFps: number;
+  avgFrameMs?: number;
+  gpuFrameMs?: number | null;
+  fastPathRatio?: number;
   drawCalls: number;
   triangles: number;
   webglVersion: string;
   rendererName: string;
   vendorName: string;
 }
+
+/** 帧直通订阅函数（绕过 React state 重渲染直达 3D LCD 纹理控制器） */
+export type FrameSubscribeFn = (listener: (frame: EmuFrameEvent) => void) => () => void;
 
 /** 3D 可玩机模与 Blender 同源高级棚拍场景公开入参 */
 export interface PhoneBenchSceneProps {
@@ -48,7 +54,8 @@ export interface PhoneBenchSceneProps {
   cameraPreset?: I518InspectPreset;
   cameraViewNonce?: number;
   showKeyHints?: boolean;
-  latestFrame: EmuFrameEvent | null;
+  latestFrame?: EmuFrameEvent | null;
+  subscribeFrames?: FrameSubscribeFn;
   activePressedKeys?: ReadonlySet<string>;
   onKeyInteraction: (semanticKey: string, down: boolean) => void;
   onCameraModeChange?: (mode: CameraInteractionMode) => void;

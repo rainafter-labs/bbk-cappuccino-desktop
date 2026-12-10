@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useStore } from '@react-three/fiber';
+import { getSceneCoordinator } from '@/pipeline/renderCoordinator';
 import type { LightingPreset } from '@/types';
 
 export interface StudioBackdropProps {
@@ -137,12 +138,24 @@ export function StudioBackdrop({ visible, lightingPreset }: StudioBackdropProps)
     };
   }, [store]);
 
+  useEffect(() => {
+    const { scene, invalidate } = store.getState();
+    const coordinator = getSceneCoordinator(scene);
+    if (groupRef.current) {
+      groupRef.current.visible = visible;
+    }
+    coordinator.rebuildGtaoExcludeCache(scene);
+    coordinator.markStageDirty(false);
+    invalidate();
+  }, [visible, store]);
+
   useFrame((state) => {
     const grp = groupRef.current;
     if (!grp) return;
     const shouldShow = visible && state.camera.position.y >= -0.002;
     if (grp.visible !== shouldShow) {
       grp.visible = shouldShow;
+      getSceneCoordinator(state.scene).markStageDirty(false);
       state.invalidate();
     }
   });

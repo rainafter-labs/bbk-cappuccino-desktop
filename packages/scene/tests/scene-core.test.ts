@@ -8,6 +8,7 @@ import {
   calibrateI518Materials,
   DPAD_HINT_RING_RADIUS_METERS,
   getDefaultRenderOptions,
+  getSceneCoordinator,
   hasOffscreenPostPipeline,
   installSmoothPcfShadowPatch,
   KEY_PRESS_DEPTH_METERS,
@@ -16,6 +17,7 @@ import {
   LCD_HEIGHT,
   LCD_WIDTH,
   LcdTextureController,
+  projectObjectScissorRect,
   resolveEffectiveDpr,
   resolveSemanticKeyFromHit,
   sceneModeToPersistedCameraMode,
@@ -130,7 +132,9 @@ describe('@bbk-cappuccino/scene core interaction & LCD texture', () => {
       bloom: false,
       supersample: '1x',
     });
-    expect(high.hdrOffscreen && high.msaa && high.gtao && high.smaa && high.bloom).toBe(true);
+    expect(high.hdrOffscreen && high.msaa && high.gtao && high.bloom).toBe(true);
+    expect(high.smaa).toBe(false);
+    expect(ultra.smaa).toBe(false);
     expect(ultra.supersample).toBe('1.5x');
     expect(areRenderOptionsEqual(high, { ...high })).toBe(true);
     expect(areRenderOptionsEqual(high, ultra)).toBe(false);
@@ -170,16 +174,51 @@ describe('@bbk-cappuccino/scene core interaction & LCD texture', () => {
   });
 });
 
-describe('16 点 Vogel Disk PCF 软影着色器补丁', () => {
-  it('installSmoothPcfShadowPatch 应将 5 点 PCF 幂等替换为 16 点循环采样', () => {
+describe('8 点 Vogel Disk PCF 软影着色器补丁', () => {
+  it('installSmoothPcfShadowPatch 应将 5 点 PCF 幂等替换为 8 点循环采样', () => {
     installSmoothPcfShadowPatch();
     const first = THREE.ShaderChunk.shadowmap_pars_fragment;
-    expect(first).toContain('vogelDiskSample( pcfIdx, 16, phi )');
-    expect(first).toContain('shadow = pcfSum * 0.0625;');
+    expect(first).toContain('vogelDiskSample( pcfIdx, 8, phi )');
+    expect(first).toContain('shadow = pcfSum * 0.125;');
     expect(first).not.toContain('vogelDiskSample( 0, 5, phi )');
 
     installSmoothPcfShadowPatch();
     expect(THREE.ShaderChunk.shadowmap_pars_fragment).toBe(first);
+  });
+});
+
+describe('渲染脏状态协调器与视锥包围盒 Scissor 裁剪', () => {
+  it('separates stage/shadow dirty flags from LCD-only updates and projects tight screen scissor rect', () => {
+    const scene = new THREE.Scene();
+    const coord = getSceneCoordinator(scene);
+    const cam = new THREE.PerspectiveCamera(34, 16 / 9, 0.004, 32);
+    cam.position.set(0, 0.0725, 0.258);
+    cam.lookAt(0, 0.0725, 0);
+    cam.updateMatrixWorld(true);
+    cam.updateProjectionMatrix();
+
+    expect(coord.syncCameraMotion(cam)).toBe(true);
+    coord.stageDirty = false;
+    coord.shadowDirty = false;
+    coord.stageCacheValid = true;
+
+    // 相机静止且仅 LCD 更新时不得弄脏舞台与阴影
+    expect(coord.syncCameraMotion(cam)).toBe(false);
+    coord.markLcdDirty();
+    expect(coord.stageDirty).toBe(false);
+    expect(coord.shadowDirty).toBe(false);
+    expect(coord.stageCacheValid).toBe(true);
+
+    // 投影手机尺寸包围盒应远小于全屏面积
+    const phoneBox = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.11, 0.015), new THREE.MeshBasicMaterial());
+    phoneBox.position.set(0, 0.0725, 0);
+    phoneBox.updateMatrixWorld(true);
+    const rect = projectObjectScissorRect(phoneBox, cam, 1280, 720, 8);
+    expect(rect).not.toBeNull();
+    const areaRatio = (rect!.width * rect!.height) / (1280 * 720);
+    expect(areaRatio).toBeLessThan(0.35);
+    phoneBox.geometry.dispose();
+    (phoneBox.material as THREE.Material).dispose();
   });
 });
 

@@ -1,7 +1,13 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { type ThreeEvent, useFrame, useThree } from '@react-three/fiber';
-import { I518_PHONE_POSES, type I518KeyId, type I518ManifestV1 } from '@bbk-cappuccino/device-i518';
+import {
+  expandVariantManifest,
+  I518_PHONE_POSES,
+  type I518KeyId,
+  type I518ManifestV1,
+} from '@bbk-cappuccino/device-i518';
+import type { EmuFrameEvent } from '@bbk-cappuccino/emu-client';
 import { KeyHintOverlay } from '@/components/KeyHintOverlay';
 import {
   applyVariantVisibility,
@@ -9,13 +15,21 @@ import {
   resolveSemanticKeyFromHit,
   stepKeyAnimations,
 } from '@/interaction/keypadHit';
-import { type AppliedMaterialsHandle, calibrateI518Materials } from '@/materials/i518Materials';
+import {
+  type AppliedMaterialsHandle,
+  calibrateI518Materials,
+  releaseInactiveVariantTextures,
+} from '@/materials/i518Materials';
 import { LcdTextureController } from '@/materials/lcdTexture';
+import { batchStaticVariantMeshes } from '@/materials/meshBatcher';
 import { FpsMetricsTracker } from '@/metrics/fpsTracker';
+import { getSceneCoordinator } from '@/pipeline/renderCoordinator';
 import type { PhoneBenchSceneProps } from '@/types';
 
 // Why: i518 GLB 节点原点位于机身底面，向下偏移半高 -0.0565m 后外层定位组中心即严格对齐机身几何中心。
 const CENTER_PIVOT_OFFSET: [number, number, number] = [0, -0.0565, 0];
+const PHONE_CENTER_WORLD = new THREE.Vector3(0, 0.0725, 0);
+const tempCamDir = new THREE.Vector3();
 
 export interface PhoneModelRigProps extends Omit<PhoneBenchSceneProps, 'glbUrl' | 'manifest'> {
   gltfRoot: THREE.Group;
@@ -25,7 +39,7 @@ export interface PhoneModelRigProps extends Omit<PhoneBenchSceneProps, 'glbUrl' 
 }
 
 /**
- * 手机 3D 装配与交互核心：管理 B6 材质校准、LCD 动态纹理与着色器、振动与实体按键按压。
+ * 手机 3D 装配与交互核心：管理 B6 材质校准、静态壳体合批、零重渲染 LCD 纹理直通与实体按键按压。
  */
 export function PhoneModelRig({
   gltfRoot,
@@ -38,6 +52,7 @@ export function PhoneModelRig({
   screenPowered = true,
   showKeyHints = false,
   latestFrame,
+  subscribeFrames,
   activePressedKeys,
   onKeyInteraction,
   onHoveredKeyChange,
@@ -47,13 +62,18 @@ export function PhoneModelRig({
   benchmarkSpin,
   isHoveringKeyRef,
 }: PhoneModelRigProps) {
-  const { gl, invalidate } = useThree();
+  const { gl, scene, invalidate } = useThree();
   const vibGroupRef = useRef<THREE.Group>(null);
   const matHandleRef = useRef<AppliedMaterialsHandle | null>(null);
   const keyTargets = useMemo(() => buildKeyTargets(gltfRoot, manifest, variant), [gltfRoot, manifest, variant]);
   const pressedPointerKeys = useRef(new Map<number, { semanticKey: string; keyId: I518KeyId }>());
   const fpsTrackerRef = useRef<FpsMetricsTracker | null>(null);
   const lastHoveredSemanticRef = useRef<string | null>(null);
+  const onFrameRenderedRef = useRef(onFrameRendered);
+
+  useEffect(() => {
+    onFrameRenderedRef.current = onFrameRendered;
+  }, [onFrameRendered]);
 
   const lcdController = useMemo(() => new LcdTextureController(manifest.screen.uvFlipY), [manifest.screen.uvFlipY]);
 
@@ -73,65 +93,137 @@ export function PhoneModelRig({
       if (typeof document !== 'undefined') {
         document.body.style.cursor = 'auto';
       }
+      fpsTrackerRef.current?.dispose(gl);
     };
-  }, []);
+  }, [gl]);
 
+  // 模型首次加载：先校准材质并安全合批静态壳体，随后将关键节点注册给渲染协调器
   useEffect(() => {
     const handle = calibrateI518Materials(gltfRoot, gl, lcdController.texture, 'high');
     matHandleRef.current = handle;
+
+    batchStaticVariantMeshes(gltfRoot, manifest, 'White');
+    batchStaticVariantMeshes(gltfRoot, manifest, 'Black');
+
+    const coordinator = getSceneCoordinator(scene);
+    coordinator.phoneRoot = gltfRoot;
+    coordinator.flushLcdTexture = (renderer) => lcdController.flushToGpu(renderer);
+    coordinator.setUltraTransmissionMode = (enabled) => handle.setUltraTransmission(enabled);
+    coordinator.rebuildGtaoExcludeCache(scene);
+    coordinator.markShadowDirty();
     invalidate();
-  }, [gltfRoot, gl, lcdController, invalidate]);
+
+    return () => {
+      if (coordinator.phoneRoot === gltfRoot) {
+        coordinator.phoneRoot = null;
+        coordinator.activeScreenMesh = null;
+        coordinator.activeScreenBezelMesh = null;
+        coordinator.activeFrontGlassMesh = null;
+        coordinator.flushLcdTexture = null;
+        coordinator.setUltraTransmissionMode = null;
+      }
+    };
+  }, [gltfRoot, gl, lcdController, manifest, scene, invalidate]);
 
   useEffect(() => {
     fpsTrackerRef.current?.reset();
     matHandleRef.current?.setQuality(quality);
+    const coordinator = getSceneCoordinator(scene);
+    coordinator.ultraTransmissionActive = quality === 'ultra';
+    coordinator.markShadowDirty();
     invalidate();
-  }, [quality, invalidate]);
+  }, [quality, scene, invalidate]);
 
   useEffect(() => {
     matHandleRef.current?.setBacklight(backlight);
+    const coordinator = getSceneCoordinator(scene);
+    coordinator.markLcdDirty();
     invalidate();
-  }, [backlight, invalidate]);
+  }, [backlight, scene, invalidate]);
 
   useEffect(() => {
     matHandleRef.current?.setKeypadLed(keypadLed);
+    getSceneCoordinator(scene).markStageDirty(false);
     invalidate();
-  }, [keypadLed, invalidate]);
+  }, [keypadLed, scene, invalidate]);
 
   useEffect(() => {
     matHandleRef.current?.setScreenPowered(screenPowered);
     if (!screenPowered) {
       lcdController.clearToStandby();
     }
+    const coordinator = getSceneCoordinator(scene);
+    coordinator.markLcdDirty();
     invalidate();
-  }, [screenPowered, lcdController, invalidate]);
+  }, [screenPowered, lcdController, scene, invalidate]);
 
   useEffect(() => {
     return () => lcdController.dispose();
   }, [lcdController]);
 
+  // 切换白机/黑机：同步可见性、释放隐藏变体独占贴图显存、更新快路径屏幕/内腔/前玻璃索引
   useEffect(() => {
     applyVariantVisibility(gltfRoot, manifest, variant);
-    invalidate();
-  }, [gltfRoot, manifest, variant, invalidate]);
+    const activeRootName = manifest.variants[variant];
+    const inactiveRootName = manifest.variants[variant === 'White' ? 'Black' : 'White'];
+    releaseInactiveVariantTextures(gltfRoot, activeRootName, inactiveRootName);
 
-  useEffect(() => {
-    if (!latestFrame) return;
-    if (
-      lcdController.updateRgb24Frame(
-        latestFrame.pixels,
-        latestFrame.width,
-        latestFrame.height,
-        latestFrame.roiX,
-        latestFrame.roiY,
-      )
-    ) {
-      invalidate();
-      requestAnimationFrame(() => {
-        onFrameRendered?.(performance.now());
+    const expanded = expandVariantManifest(manifest, variant);
+    const activeRoot = gltfRoot.getObjectByName(activeRootName);
+    const coordinator = getSceneCoordinator(scene);
+    let screenMesh: THREE.Mesh | null = null;
+    let bezelMesh: THREE.Mesh | null = null;
+    let frontGlassMesh: THREE.Mesh | null = null;
+
+    if (activeRoot) {
+      activeRoot.traverse((obj) => {
+        if (!(obj instanceof THREE.Mesh)) return;
+        if (obj.name === expanded.screen.node || obj.name.includes('ScreenLCD')) {
+          screenMesh = obj;
+        } else if (obj.name.includes('ScreenInnerBezel')) {
+          bezelMesh = obj;
+        } else if (obj.name.includes('FrontGlass')) {
+          frontGlassMesh = obj;
+        }
       });
     }
-  }, [latestFrame, lcdController, invalidate, onFrameRendered]);
+
+    coordinator.activeScreenMesh = screenMesh;
+    coordinator.activeScreenBezelMesh = bezelMesh;
+    coordinator.activeFrontGlassMesh = frontGlassMesh;
+    coordinator.rebuildGtaoExcludeCache(scene);
+    coordinator.markShadowDirty();
+    invalidate();
+  }, [gltfRoot, manifest, variant, scene, invalidate]);
+
+  const applyIncomingFrame = useCallback(
+    (frame: EmuFrameEvent) => {
+      if (lcdController.updateRgb24Frame(frame.pixels, frame.width, frame.height, frame.roiX, frame.roiY)) {
+        // Why: 仅标记 lcdDirty 而不置脏舞台底图，使静止状态走 3~4 Draw Calls 的 LCD 局部合成快路径。
+        getSceneCoordinator(scene).markLcdDirty();
+        invalidate();
+        const cb = onFrameRenderedRef.current;
+        if (cb) {
+          requestAnimationFrame(() => {
+            cb(performance.now());
+          });
+        }
+      }
+    },
+    [lcdController, scene, invalidate],
+  );
+
+  // 零 React 重渲染帧直通订阅
+  useEffect(() => {
+    if (!subscribeFrames) return;
+    return subscribeFrames(applyIncomingFrame);
+  }, [subscribeFrames, applyIncomingFrame]);
+
+  // 兼容旧版 prop 传帧路径
+  useEffect(() => {
+    if (!latestFrame) return;
+    applyIncomingFrame(latestFrame);
+  }, [latestFrame, applyIncomingFrame]);
 
   useEffect(() => {
     const releaseAllPointers = () => {
@@ -141,6 +233,7 @@ export function PhoneModelRig({
       }
       pressedPointerKeys.current.clear();
       onKeyPointerActiveChange?.(false);
+      getSceneCoordinator(scene).markStageDirty(true);
       invalidate();
     };
     window.addEventListener('pointerup', releaseAllPointers);
@@ -151,17 +244,25 @@ export function PhoneModelRig({
       window.removeEventListener('pointercancel', releaseAllPointers);
       window.removeEventListener('blur', releaseAllPointers);
     };
-  }, [onKeyInteraction, onKeyPointerActiveChange, invalidate]);
+  }, [onKeyInteraction, onKeyPointerActiveChange, scene, invalidate]);
 
   useFrame((state, delta) => {
     const dt = Math.min(0.05, Math.max(0.001, delta));
+    const coordinator = getSceneCoordinator(state.scene);
     const grp = vibGroupRef.current;
+    let bodyMoved = false;
+
     if (grp) {
       if (benchmarkSpin) {
         grp.rotation.y += dt * 0.85;
+        bodyMoved = true;
       } else if (Math.abs(grp.rotation.y) > 0.0005) {
         grp.rotation.y = THREE.MathUtils.lerp(grp.rotation.y, 0, 0.15);
+        bodyMoved = true;
         state.invalidate();
+      } else if (grp.rotation.y !== 0) {
+        grp.rotation.y = 0;
+        bodyMoved = true;
       }
 
       if (vibrator) {
@@ -169,6 +270,7 @@ export function PhoneModelRig({
         grp.position.x = CENTER_PIVOT_OFFSET[0] + Math.sin(t * 95) * 0.00032;
         grp.position.y = CENTER_PIVOT_OFFSET[1] + Math.cos(t * 115) * 0.00022;
         grp.rotation.z = Math.sin(t * 80) * 0.008;
+        bodyMoved = true;
         state.invalidate();
       } else if (
         Math.abs(grp.position.x - CENTER_PIVOT_OFFSET[0]) > 1e-5 ||
@@ -178,19 +280,32 @@ export function PhoneModelRig({
         grp.position.x = THREE.MathUtils.lerp(grp.position.x, CENTER_PIVOT_OFFSET[0], 0.35);
         grp.position.y = THREE.MathUtils.lerp(grp.position.y, CENTER_PIVOT_OFFSET[1], 0.35);
         grp.rotation.z = THREE.MathUtils.lerp(grp.rotation.z, 0, 0.35);
+        bodyMoved = true;
         state.invalidate();
       }
     }
 
     const anyAnimating = stepKeyAnimations(keyTargets.list, pressedPointerKeys.current, activePressedKeys);
     if (anyAnimating) {
+      bodyMoved = true;
       state.invalidate();
     }
+
+    if (bodyMoved) {
+      coordinator.markStageDirty(true);
+    }
+
+    // 根据相机距离与视角倾角按需启停 LCD Mipmap（正面特写关闭全链 generateMipmap，远距/斜角开启各向异性 Mipmap）
+    const camPos = state.camera.position;
+    const camDist = camPos.distanceTo(PHONE_CENTER_WORLD);
+    tempCamDir.subVectors(camPos, PHONE_CENTER_WORLD).normalize();
+    const needLcdMipmap = camDist > 0.36 || Math.abs(tempCamDir.z) < 0.62;
+    lcdController.setMipmapEnabled(needLcdMipmap);
 
     if (!fpsTrackerRef.current) {
       fpsTrackerRef.current = new FpsMetricsTracker();
     }
-    fpsTrackerRef.current.recordFrame(state.gl, onMetrics);
+    fpsTrackerRef.current.recordFrame(state.gl, onMetrics, coordinator.lastFrameUsedFastPath);
   });
 
   const handlePointerDown = (e: ThreeEvent<PointerEvent>) => {
@@ -201,6 +316,7 @@ export function PhoneModelRig({
     pressedPointerKeys.current.set(e.pointerId, { semanticKey, keyId: target.keyId });
     onKeyPointerActiveChange?.(true);
     onKeyInteraction(semanticKey, true);
+    getSceneCoordinator(scene).markStageDirty(true);
     invalidate();
   };
 
@@ -210,6 +326,7 @@ export function PhoneModelRig({
     pressedPointerKeys.current.delete(e.pointerId);
     onKeyPointerActiveChange?.(pressedPointerKeys.current.size > 0);
     onKeyInteraction(prev.semanticKey, false);
+    getSceneCoordinator(scene).markStageDirty(true);
     invalidate();
   };
 

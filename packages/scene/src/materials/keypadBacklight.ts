@@ -16,149 +16,55 @@ export const DIRECT_AO_SNIPPET = /* glsl */ `
 const DEFAULT_BG_WHITE_SRGB = new THREE.Vector3(221 / 255, 219 / 255, 214 / 255);
 const DEFAULT_BG_BLACK_SRGB = new THREE.Vector3(25 / 255, 26 / 255, 29 / 255);
 
-const KEYPAD_GLYPH_PARS_SNIPPET = /* glsl */ `
+// 预烘焙键盘发光贴图缓存：多个按键共享同一张 Keypad BaseColor 贴图时只烘焙一次
+const bakedGlowCache = new WeakMap<THREE.Texture, THREE.CanvasTexture>();
+
+const KEYPAD_BAKED_PARS_SNIPPET = /* glsl */ `
 #include <emissivemap_pars_fragment>
 uniform float uKeypadLed;
 uniform float uIsWhiteVariant;
+uniform sampler2D uKeypadGlowMap;
+uniform float uUseBakedGlow;
 uniform vec3 uKeyBgSrgb;
-uniform vec2 uHaloRadiusUv;
-
-float evalKeypadGlyphSample(
-	sampler2D glyphMap,
-	vec2 uv,
-	vec3 bgSrgb,
-	float isWhite,
-	float lodLevel,
-	out vec3 coreCol,
-	out vec3 haloCol,
-	out float isColoredOut,
-	out float isGreenOut,
-	out float isRedOut
-) {
-	vec2 safeUv = clamp( uv, vec2( 0.002 ), vec2( 0.998 ) );
-	vec3 texLinear = lodLevel > 0.0
-		? textureLod( glyphMap, safeUv, lodLevel ).rgb
-		: texture2D( glyphMap, safeUv ).rgb;
-	vec3 texSrgb = pow( max( texLinear, vec3( 0.0 ) ), vec3( 1.0 / 2.2 ) );
-	// Why: 仅依据与按键底色的 sRGB 欧氏色差提取字符掩码，保证亚克力/油墨底面严格零发光。
-	float dist = length( texSrgb - bgSrgb );
-	float mask = smoothstep( 0.06, 0.23, dist );
-
-	isGreenOut = 0.0;
-	isRedOut = 0.0;
-	isColoredOut = 0.0;
-
-	if ( isWhite > 0.5 ) {
-		isGreenOut = smoothstep( 0.06, 0.18, texSrgb.g - max( texSrgb.r, texSrgb.b ) );
-		isRedOut = smoothstep( 0.22, 0.40, texSrgb.r - texSrgb.g )
-			* smoothstep( 0.14, 0.30, texSrgb.r - texSrgb.b );
-		isColoredOut = max( isGreenOut, isRedOut );
-
-		// Why: 校准白机字符 HDR 亮度区间，避开 AgX-MHC 高亮去饱和区（防止绿/红彩标漂白），
-		// 并仅保留克制的高阈值透光对比度与锐利字印轮廓。
-		vec3 warmWhiteCore = vec3( 1.92, 1.38, 0.76 );
-		vec3 greenCore = vec3( 0.06, 1.75, 0.42 );
-		vec3 redCore = vec3( 1.95, 0.20, 0.14 );
-		coreCol = mix( warmWhiteCore, greenCore, isGreenOut );
-		coreCol = mix( coreCol, redCore, isRedOut );
-
-		vec3 warmWhiteHalo = vec3( 0.74, 0.52, 0.28 );
-		vec3 greenHalo = vec3( 0.04, 0.68, 0.18 );
-		vec3 redHalo = vec3( 0.78, 0.09, 0.06 );
-		haloCol = mix( warmWhiteHalo, greenHalo, isGreenOut );
-		haloCol = mix( haloCol, redHalo, isRedOut );
-	} else {
-		coreCol = texLinear * 1.75;
-		haloCol = texLinear * 0.65;
-	}
-	return mask;
-}
 `;
 
-const KEYPAD_GLYPH_EMISSIVE_SNIPPET = /* glsl */ `
+const KEYPAD_BAKED_EMISSIVE_SNIPPET = /* glsl */ `
 #include <emissivemap_fragment>
 #ifdef USE_MAP
 	if ( uKeypadLed > 0.001 ) {
-		vec3 coreGlow;
-		vec3 _centerHaloCol;
-		float isColored;
-		float isGreen;
-		float isRed;
-		float glyphMask = evalKeypadGlyphSample(
-			map,
-			vMapUv,
-			uKeyBgSrgb,
-			uIsWhiteVariant,
-			0.0,
-			coreGlow,
-			_centerHaloCol,
-			isColored,
-			isGreen,
-			isRed
-		);
-
-		if ( uIsWhiteVariant > 0.5 ) {
-			// 仅对暖白数字/笔画/OK圈微调漫反射，严格保护拨号翠绿与挂机宝石红不被米白洗淡
-			diffuseColor.rgb = mix(
-				diffuseColor.rgb,
-				max( diffuseColor.rgb, vec3( 0.86, 0.80, 0.68 ) ),
-				glyphMask * ( 1.0 - isColored ) * uKeypadLed * 0.55
-			);
-			vec3 greenDiffuse = vec3( 0.08, 0.62, 0.22 );
-			vec3 redDiffuse = vec3( 0.76, 0.12, 0.09 );
-			vec3 tintedColoredDiffuse = mix( greenDiffuse, redDiffuse, isRed / max( isGreen + isRed, 1e-4 ) );
-			diffuseColor.rgb = mix(
-				diffuseColor.rgb,
-				tintedColoredDiffuse,
-				glyphMask * isColored * uKeypadLed * 0.50
-			);
+		if ( uUseBakedGlow > 0.5 ) {
+			// Why: 加载期已将字符掩码与柔和次表面光晕预烘焙进 uKeypadGlowMap，运行时从 9 次采样 + 9 次 pow 降至单次采样。
+			vec4 baked = texture2D( uKeypadGlowMap, vMapUv );
+			float glyphMask = baked.a;
+			vec3 glowLinear = baked.rgb * 2.15;
+			if ( uIsWhiteVariant > 0.5 ) {
+				diffuseColor.rgb = mix(
+					diffuseColor.rgb,
+					max( diffuseColor.rgb, baked.rgb * 0.92 ),
+					glyphMask * uKeypadLed * 0.52
+				);
+			}
+			totalEmissiveRadiance += glowLinear * uKeypadLed;
+		} else {
+			// 无 Canvas 环境（如 Node 单测）的极简 1-tap 兜底路径
+			vec3 texLinear = texture2D( map, vMapUv ).rgb;
+			vec3 texSrgb = sqrt( max( texLinear, vec3( 0.0 ) ) );
+			float dist = length( texSrgb - uKeyBgSrgb );
+			float glyphMask = smoothstep( 0.06, 0.23, dist );
+			vec3 coreCol = uIsWhiteVariant > 0.5 ? vec3( 1.92, 1.38, 0.76 ) : texLinear * 1.75;
+			totalEmissiveRadiance += coreCol * glyphMask * uKeypadLed;
 		}
-
-		// Why: 零额外贴图显存的 8 方向双环微半径 Mipmap 采样，只在笔画与 16 点圆环紧邻区域产生柔和次表面光晕。
-		vec3 haloAccum = vec3( 0.0 );
-		vec3 _sCore;
-		vec3 sHalo;
-		float _sColored;
-		float _sGreen;
-		float _sRed;
-		vec2 innerStep = uHaloRadiusUv * 0.48;
-		vec2 outerStep = uHaloRadiusUv;
-
-		float m0 = evalKeypadGlyphSample( map, vMapUv + vec2( innerStep.x, 0.0 ), uKeyBgSrgb, uIsWhiteVariant, 1.4, _sCore, sHalo, _sColored, _sGreen, _sRed );
-		haloAccum += sHalo * ( m0 * 0.15 );
-		float m1 = evalKeypadGlyphSample( map, vMapUv - vec2( innerStep.x, 0.0 ), uKeyBgSrgb, uIsWhiteVariant, 1.4, _sCore, sHalo, _sColored, _sGreen, _sRed );
-		haloAccum += sHalo * ( m1 * 0.15 );
-		float m2 = evalKeypadGlyphSample( map, vMapUv + vec2( 0.0, innerStep.y ), uKeyBgSrgb, uIsWhiteVariant, 1.4, _sCore, sHalo, _sColored, _sGreen, _sRed );
-		haloAccum += sHalo * ( m2 * 0.15 );
-		float m3 = evalKeypadGlyphSample( map, vMapUv - vec2( 0.0, innerStep.y ), uKeyBgSrgb, uIsWhiteVariant, 1.4, _sCore, sHalo, _sColored, _sGreen, _sRed );
-		haloAccum += sHalo * ( m3 * 0.15 );
-
-		float m4 = evalKeypadGlyphSample( map, vMapUv + outerStep, uKeyBgSrgb, uIsWhiteVariant, 2.4, _sCore, sHalo, _sColored, _sGreen, _sRed );
-		haloAccum += sHalo * ( m4 * 0.10 );
-		float m5 = evalKeypadGlyphSample( map, vMapUv - outerStep, uKeyBgSrgb, uIsWhiteVariant, 2.4, _sCore, sHalo, _sColored, _sGreen, _sRed );
-		haloAccum += sHalo * ( m5 * 0.10 );
-		float m6 = evalKeypadGlyphSample( map, vMapUv + vec2( outerStep.x, -outerStep.y ), uKeyBgSrgb, uIsWhiteVariant, 2.4, _sCore, sHalo, _sColored, _sGreen, _sRed );
-		haloAccum += sHalo * ( m6 * 0.10 );
-		float m7 = evalKeypadGlyphSample( map, vMapUv + vec2( -outerStep.x, outerStep.y ), uKeyBgSrgb, uIsWhiteVariant, 2.4, _sCore, sHalo, _sColored, _sGreen, _sRed );
-		haloAccum += sHalo * ( m7 * 0.10 );
-
-		float haloWeight = uIsWhiteVariant > 0.5 ? 0.22 : 0.16;
-		totalEmissiveRadiance += ( coreGlow * glyphMask + haloAccum * haloWeight * ( 1.0 - glyphMask * 0.6 ) ) * uKeypadLed;
 	}
 #endif
 `;
 
-function estimateHaloRadiusUv(materialName: string): THREE.Vector2 {
-  if (materialName.includes('Keypad')) {
-    return new THREE.Vector2(0.28 / 37.0, 0.28 / 22.0);
-  }
-  if (materialName.includes('Soft')) {
-    return new THREE.Vector2(0.26 / 8.5, 0.26 / 17.0);
-  }
-  if (materialName.includes('DpadOK')) {
-    return new THREE.Vector2(0.28 / 7.4, 0.28 / 7.4);
-  }
-  return new THREE.Vector2(0.012, 0.012);
+function clamp01(v: number): number {
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = clamp01((x - edge0) / Math.max(1e-6, edge1 - edge0));
+  return t * t * (3 - 2 * t);
 }
 
 function detectTextureCornerBgSrgb(tex: THREE.Texture | null | undefined, isWhite: boolean): THREE.Vector3 {
@@ -185,7 +91,6 @@ function detectTextureCornerBgSrgb(tex: THREE.Texture | null | undefined, isWhit
       const r = data[0]! / 255;
       const g = data[1]! / 255;
       const b = data[2]! / 255;
-      // 仅当边角采样符合预期明暗基调时采用实测底色，否则回退至标定常数
       const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
       if ((isWhite && luma > 0.65) || (!isWhite && luma < 0.25)) {
         return new THREE.Vector3(r, g, b);
@@ -197,13 +102,156 @@ function detectTextureCornerBgSrgb(tex: THREE.Texture | null | undefined, isWhit
   return fallback;
 }
 
+/**
+ * 一次性在 CPU Canvas 预烘焙字符发光核心与高斯次表面光晕贴图（按源贴图复用缓存），
+ * 将运行期每像素 9 次贴图采样 + 9 次 `pow(rgb, 1/2.2)` 彻底压缩为 1 次线性纹理读取。
+ */
+function bakeKeypadGlowTexture(
+  sourceTex: THREE.Texture | null | undefined,
+  isWhite: boolean,
+  bgSrgb: THREE.Vector3,
+): THREE.CanvasTexture | null {
+  if (!sourceTex || typeof document === 'undefined') return null;
+  const cached = bakedGlowCache.get(sourceTex);
+  if (cached) return cached;
+
+  const img = sourceTex.image as
+    | { width?: number; height?: number }
+    | HTMLImageElement
+    | HTMLCanvasElement
+    | ImageBitmap
+    | undefined;
+  if (!img || !img.width || !img.height) return null;
+
+  try {
+    // 降采至最高 512px 宽，兼顾锐利字印掩码与极低显存（< 1 MB）
+    const scale = Math.min(0.5, 512 / Math.max(img.width, img.height));
+    const w = Math.max(32, Math.round(img.width * scale));
+    const h = Math.max(32, Math.round(img.height * scale));
+
+    const srcCanvas = document.createElement('canvas');
+    srcCanvas.width = w;
+    srcCanvas.height = h;
+    const srcCtx = srcCanvas.getContext('2d', { willReadFrequently: true });
+    if (!srcCtx) return null;
+    srcCtx.drawImage(img as CanvasImageSource, 0, 0, w, h);
+    const pixels = srcCtx.getImageData(0, 0, w, h).data;
+
+    const coreCanvas = document.createElement('canvas');
+    coreCanvas.width = w;
+    coreCanvas.height = h;
+    const coreCtx = coreCanvas.getContext('2d');
+    if (!coreCtx) return null;
+    const coreImg = coreCtx.createImageData(w, h);
+    const coreData = coreImg.data;
+
+    const haloCanvas = document.createElement('canvas');
+    haloCanvas.width = w;
+    haloCanvas.height = h;
+    const haloCtx = haloCanvas.getContext('2d');
+    if (!haloCtx) return null;
+
+    const bgR = bgSrgb.x;
+    const bgG = bgSrgb.y;
+    const bgB = bgSrgb.z;
+
+    for (let i = 0; i < w * h; i++) {
+      const o = i * 4;
+      const r = pixels[o]! / 255;
+      const g = pixels[o + 1]! / 255;
+      const b = pixels[o + 2]! / 255;
+      const dr = r - bgR;
+      const dg = g - bgG;
+      const db = b - bgB;
+      const dist = Math.sqrt(dr * dr + dg * dg + db * db);
+      const mask = smoothstep(0.06, 0.23, dist);
+
+      if (mask <= 0.001) {
+        coreData[o] = 0;
+        coreData[o + 1] = 0;
+        coreData[o + 2] = 0;
+        coreData[o + 3] = 0;
+        continue;
+      }
+
+      let cr = 0;
+      let cg = 0;
+      let cb = 0;
+      if (isWhite) {
+        const isGreen = smoothstep(0.06, 0.18, g - Math.max(r, b));
+        const isRed = smoothstep(0.22, 0.4, r - g) * smoothstep(0.14, 0.3, r - b);
+        // 归一至 0..1 区间存储，着色器侧乘 2.15 还原 HDR 发光亮度
+        cr = 0.893;
+        cg = 0.642;
+        cb = 0.353;
+        cr = cr * (1 - isGreen) + 0.028 * isGreen;
+        cg = cg * (1 - isGreen) + 0.814 * isGreen;
+        cb = cb * (1 - isGreen) + 0.195 * isGreen;
+        cr = cr * (1 - isRed) + 0.907 * isRed;
+        cg = cg * (1 - isRed) + 0.093 * isRed;
+        cb = cb * (1 - isRed) + 0.065 * isRed;
+      } else {
+        // 黑机将字符 sRGB 转线性近似并放大
+        cr = Math.min(1, r * r * 0.85);
+        cg = Math.min(1, g * g * 0.85);
+        cb = Math.min(1, b * b * 0.85);
+      }
+
+      coreData[o] = Math.round(clamp01(cr * mask) * 255);
+      coreData[o + 1] = Math.round(clamp01(cg * mask) * 255);
+      coreData[o + 2] = Math.round(clamp01(cb * mask) * 255);
+      coreData[o + 3] = Math.round(clamp01(mask) * 255);
+    }
+
+    coreCtx.putImageData(coreImg, 0, 0);
+
+    // 叠加轻微高斯次表面扩散光晕并写回最终纹理（RGB = core + halo, A = core mask）
+    haloCtx.clearRect(0, 0, w, h);
+    haloCtx.filter = `blur(${Math.max(1.5, w * 0.0055).toFixed(1)}px)`;
+    haloCtx.globalAlpha = isWhite ? 0.32 : 0.24;
+    haloCtx.drawImage(coreCanvas, 0, 0);
+    haloCtx.filter = 'none';
+    haloCtx.globalAlpha = 1.0;
+
+    const haloPixels = haloCtx.getImageData(0, 0, w, h).data;
+    for (let i = 0; i < w * h; i++) {
+      const o = i * 4;
+      const mask = coreData[o + 3]! / 255;
+      const haloScale = 1 - mask * 0.6;
+      coreData[o] = Math.min(255, Math.round(coreData[o]! + haloPixels[o]! * haloScale));
+      coreData[o + 1] = Math.min(255, Math.round(coreData[o + 1]! + haloPixels[o + 1]! * haloScale));
+      coreData[o + 2] = Math.min(255, Math.round(coreData[o + 2]! + haloPixels[o + 2]! * haloScale));
+    }
+    coreCtx.putImageData(coreImg, 0, 0);
+
+    const bakedTex = new THREE.CanvasTexture(coreCanvas);
+    bakedTex.flipY = sourceTex.flipY;
+    bakedTex.wrapS = sourceTex.wrapS;
+    bakedTex.wrapT = sourceTex.wrapT;
+    bakedTex.colorSpace = THREE.NoColorSpace;
+    bakedTex.minFilter = THREE.LinearFilter;
+    bakedTex.magFilter = THREE.LinearFilter;
+    bakedTex.generateMipmaps = false;
+    bakedTex.needsUpdate = true;
+
+    bakedGlowCache.set(sourceTex, bakedTex);
+    return bakedTex;
+  } catch {
+    return null;
+  }
+}
+
 export interface KeypadGlyphLedHandle {
   setLevel: (level01: number) => void;
 }
 
+const dummyBlackTex = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1, THREE.RGBAFormat);
+dummyBlackTex.needsUpdate = true;
+
 /**
  * 为带字符贴图的按键基底材质安装纯字符掩码透光背光着色器（同时保留直接光 CreviceAO）。
- * // Why: 真机按键只有丝印字符与符号透光，整块按键亚克力/塑料底面保持不发光，避免呈现“整块灯箱”失真观感。
+ * // Why: 真机按键只有丝印字符与符号透光，通过加载期一次性预烘焙发光掩码+光晕贴图，
+ * // 兼顾柔和次表面透光质感与极低片元采样开销（9-tap -> 1-tap）。
  */
 export function applyKeypadGlyphBacklight(
   material: THREE.MeshStandardMaterial,
@@ -213,11 +261,15 @@ export function applyKeypadGlyphBacklight(
   material.emissiveMap = null;
   material.emissiveIntensity = 1.0;
 
+  const bgSrgb = detectTextureCornerBgSrgb(material.map, isWhite);
+  const bakedGlow = bakeKeypadGlowTexture(material.map, isWhite, bgSrgb);
+
   const uniforms = {
     uKeypadLed: { value: 0.0 },
     uIsWhiteVariant: { value: isWhite ? 1.0 : 0.0 },
-    uKeyBgSrgb: { value: detectTextureCornerBgSrgb(material.map, isWhite) },
-    uHaloRadiusUv: { value: estimateHaloRadiusUv(material.name || '') },
+    uKeypadGlowMap: { value: bakedGlow ?? dummyBlackTex },
+    uUseBakedGlow: { value: bakedGlow ? 1.0 : 0.0 },
+    uKeyBgSrgb: { value: bgSrgb },
   };
 
   const hasAo = Boolean(material.aoMap);
@@ -227,13 +279,14 @@ export function applyKeypadGlyphBacklight(
     prevCompile?.call(material, shader, renderer);
     Object.assign(shader.uniforms, uniforms);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <emissivemap_pars_fragment>', KEYPAD_GLYPH_PARS_SNIPPET)
-      .replace('#include <emissivemap_fragment>', KEYPAD_GLYPH_EMISSIVE_SNIPPET);
+      .replace('#include <emissivemap_pars_fragment>', KEYPAD_BAKED_PARS_SNIPPET)
+      .replace('#include <emissivemap_fragment>', KEYPAD_BAKED_EMISSIVE_SNIPPET);
     if (hasAo) {
       shader.fragmentShader = shader.fragmentShader.replace('#include <aomap_fragment>', DIRECT_AO_SNIPPET);
     }
   };
-  material.customProgramCacheKey = () => `bbk_keypad_glyph_led_${isWhite ? 'w' : 'b'}_${hasAo ? 'ao' : 'noao'}_v4`;
+  material.customProgramCacheKey = () =>
+    `bbk_keypad_glyph_led_baked_${isWhite ? 'w' : 'b'}_${hasAo ? 'ao' : 'noao'}_v5`;
   material.needsUpdate = true;
 
   return {

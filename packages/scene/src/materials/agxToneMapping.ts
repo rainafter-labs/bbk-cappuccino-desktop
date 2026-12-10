@@ -90,23 +90,23 @@ const PCF_FIVE_TAP_SNIPPET =
   '\t\t\t\t\ttexture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( 4, 5, phi ) * radius, shadowCoord.z ) )\n' +
   '\t\t\t\t) * 0.2;';
 
-const PCF_SIXTEEN_TAP_SNIPPET =
+const PCF_EIGHT_TAP_SNIPPET =
   '\t\t\t\tfloat pcfSum = 0.0;\n' +
-  '\t\t\t\tfor ( int pcfIdx = 0; pcfIdx < 16; pcfIdx ++ ) {\n' +
-  '\t\t\t\t\tpcfSum += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( pcfIdx, 16, phi ) * radius, shadowCoord.z ) );\n' +
+  '\t\t\t\tfor ( int pcfIdx = 0; pcfIdx < 8; pcfIdx ++ ) {\n' +
+  '\t\t\t\t\tpcfSum += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( pcfIdx, 8, phi ) * radius, shadowCoord.z ) );\n' +
   '\t\t\t\t}\n' +
-  '\t\t\t\tshadow = pcfSum * 0.0625;';
+  '\t\t\t\tshadow = pcfSum * 0.125;';
 
 /**
- * 将 `THREE.ShaderChunk.shadowmap_pars_fragment` 中的 5 点 Vogel Disk PCF 阴影采样升级为 16 点循环采样，
- * 消除 `PCFShadowMap` 在大 `radius` 下的阶梯状颗粒条纹。
- * // Why: Three.js 0.187.0 默认仅做 5 点 Vogel 采样（* 0.2），半影边缘只有 6 级离散量化；升级为 16 点后可获得平滑柔和的自然阴影过渡。
+ * 将 `THREE.ShaderChunk.shadowmap_pars_fragment` 中的 5 点 Vogel Disk PCF 阴影采样升级为 8 点旋转采样，
+ * 消除 `PCFShadowMap` 在大 `radius` 下的阶梯状颗粒条纹，同时相比 16 点采样节省一半阴影纹理带宽。
+ * // Why: Three.js 0.187.0 默认仅做 5 点 Vogel 采样（* 0.2），半影边缘离散感强；8 点旋转 Vogel Disk 在保持平滑柔影的同时大幅降低核显/移动 GPU 压力。
  */
 export function installSmoothPcfShadowPatch(): void {
   if (smoothPcfPatched) return;
   const chunk = THREE.ShaderChunk.shadowmap_pars_fragment;
   if (chunk.includes(PCF_FIVE_TAP_SNIPPET)) {
-    THREE.ShaderChunk.shadowmap_pars_fragment = chunk.replace(PCF_FIVE_TAP_SNIPPET, PCF_SIXTEEN_TAP_SNIPPET);
+    THREE.ShaderChunk.shadowmap_pars_fragment = chunk.replace(PCF_FIVE_TAP_SNIPPET, PCF_EIGHT_TAP_SNIPPET);
   }
   smoothPcfPatched = true;
 }

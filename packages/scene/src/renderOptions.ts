@@ -39,7 +39,8 @@ export function getDefaultRenderOptions(quality: QualityTier): RenderOptions {
       hdrOffscreen: true,
       msaa: true,
       gtao: true,
-      smaa: true,
+      // Why: 启用 4× MSAA 后 SMAA 形态学抗锯齿收益极微却增加 3 个全屏 Pass，默认关闭并保留独立开关供按需开启。
+      smaa: false,
       agxOutput: true,
       bloom: true,
       supersample: '1.5x',
@@ -49,7 +50,7 @@ export function getDefaultRenderOptions(quality: QualityTier): RenderOptions {
     hdrOffscreen: true,
     msaa: true,
     gtao: true,
-    smaa: true,
+    smaa: false,
     agxOutput: true,
     bloom: true,
     supersample: '1.25x',

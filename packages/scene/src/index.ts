@@ -10,5 +10,8 @@ export * from '@/materials/agxToneMapping';
 export * from '@/materials/i518Materials';
 export * from '@/materials/lcdScreenMaterial';
 export * from '@/materials/lcdTexture';
+export * from '@/materials/meshBatcher';
 export * from '@/metrics/AdaptiveQualityMonitor';
+export * from '@/pipeline/renderCoordinator';
+export * from '@/pipeline/SceneRenderPipeline';
 export * from '@/interaction/keypadHit';

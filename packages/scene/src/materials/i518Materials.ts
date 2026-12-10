@@ -153,6 +153,7 @@ export interface AppliedMaterialsHandle {
   setKeypadLed: (level01: number) => void;
   setScreenPowered: (powered: boolean) => void;
   setQuality: (tier: QualityTier) => void;
+  setUltraTransmission: (enabled: boolean) => void;
 }
 
 /**
@@ -302,14 +303,19 @@ export function calibrateI518Materials(
     obj.receiveShadow = true;
   });
 
-  const applyQuality = (tier: QualityTier) => {
+  const applyCrystalTransmission = (enabled: boolean) => {
     for (const entry of crystalKeycapMeshes) {
-      entry.mesh.material = tier === 'ultra' ? entry.ultraMaterial : entry.thinMaterial;
+      entry.mesh.material = enabled ? entry.ultraMaterial : entry.thinMaterial;
     }
+    renderer.transmissionResolutionScale = enabled ? 1.0 : 0.5;
+  };
+
+  const applyQuality = (tier: QualityTier) => {
+    // Why: Ultra 档默认在静止稳态启用真透射，旋转动态期间由 SceneRenderPipeline 临时切至 thinMaterial 避免二次全场景透射。
+    applyCrystalTransmission(tier === 'ultra');
     for (const sh of screenHandles) {
       sh.setQuality(tier);
     }
-    renderer.transmissionResolutionScale = tier === 'ultra' ? 1.0 : 0.5;
   };
 
   applyQuality(initialQuality);
@@ -332,12 +338,58 @@ export function calibrateI518Materials(
       }
     },
     setQuality: applyQuality,
+    setUltraTransmission: applyCrystalTransmission,
   };
 }
 
 /**
- * 构造高对比度暗室工作室环境贴图（`PMREMGenerator` 传入 `sigma = 0` 保留锐利灯箱边缘）。
- * // Why: 与 `docs/B6_THREEJS_COMPARISON.md` §1 & §5 保持一致，使烤漆与透明键帽高光锐度对齐离线渲染。
+ * 释放当前隐藏变体（White 或 Black）独占的 GPU 纹理缓冲，并将 `needsUpdate` 置为 `true` 以便切回时按需重新上传。
+ * // Why: i518 双变体共含 34 张未压缩贴图（含 mipmap 约 340 MB 显存），同一时刻仅展示一台，释放未激活变体可使贴图显存直接减半。
+ */
+export function releaseInactiveVariantTextures(
+  root: THREE.Object3D,
+  activeVariantRootName: string,
+  inactiveVariantRootName: string,
+): void {
+  const activeRoot = root.getObjectByName(activeVariantRootName);
+  const inactiveRoot = root.getObjectByName(inactiveVariantRootName);
+  if (!inactiveRoot) return;
+
+  const activeTextures = new Set<THREE.Texture>();
+  const collectTextures = (target: THREE.Object3D, out: Set<THREE.Texture>) => {
+    target.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const mat of mats) {
+        if (!(mat instanceof THREE.Material)) continue;
+        const rec = mat as unknown as Record<string, unknown>;
+        for (const slot of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']) {
+          const tex = rec[slot];
+          if (tex instanceof THREE.Texture) {
+            out.add(tex);
+          }
+        }
+      }
+    });
+  };
+
+  if (activeRoot) {
+    collectTextures(activeRoot, activeTextures);
+  }
+  const inactiveTextures = new Set<THREE.Texture>();
+  collectTextures(inactiveRoot, inactiveTextures);
+
+  for (const tex of inactiveTextures) {
+    if (activeTextures.has(tex)) continue;
+    tex.dispose();
+    tex.needsUpdate = true;
+  }
+}
+
+/**
+ * 构造高对比度暗室工作室 HDR 环境贴图（`PMREMGenerator` 传入 `sigma = 0` 保留锐利灯箱边缘）。
+ * // Why: 将原本 6 盏静态棚拍 `RectAreaLight` 中承担补光、轮廓光与顶部天窗反光的灯箱以线性 HDR 辐亮度精确烘焙进 PMREM，
+ * // 消除 64 个 Clearcoat 材质每像素 12 次 LTC 矩形积分，同时保持 B6 校准瓷釉亮度分位与锐利高光轮廓。
  */
 export function buildStudioEnvironmentMap(
   renderer: THREE.WebGLRenderer,
@@ -348,27 +400,83 @@ export function buildStudioEnvironmentMap(
 
   const isWarm = lightingPreset === 'warm';
   const envScene = new THREE.Scene();
-  envScene.background = new THREE.Color(isWarm ? 0x110e0c : 0x0b0c10);
+  envScene.background = new THREE.Color().setRGB(
+    isWarm ? 0.016 : 0.011,
+    isWarm ? 0.012 : 0.013,
+    isWarm ? 0.009 : 0.018,
+    THREE.LinearSRGBColorSpace,
+  );
 
   const panelGeo = new THREE.PlaneGeometry(1, 1);
+  // 对应原 build_i518.py 6 盏棚拍灯箱的方位、立体角与线性 HDR 辐亮度（HalfFloat PMREM 支持 > 1.0 HDR 亮度）
   const panels: Array<{
     pos: [number, number, number];
     look: [number, number, number];
     scale: [number, number, number];
     color: number;
+    hdrBoost: number;
   }> = [
-    // 左上方主柔光灯箱（抬高并移出正面直射区，减轻金属条正面泛白反光）
-    { pos: [-2.6, 2.9, 1.35], look: [0, 0, 0], scale: [2.2, 1.6, 1], color: isWarm ? 0xfff0dd : 0xffffff },
-    // 右侧轮廓高光板
-    { pos: [2.8, 1.4, -1.6], look: [0, 0, 0], scale: [1.6, 2.4, 1], color: isWarm ? 0xffd2a4 : 0xffe4cc },
-    // 顶部天窗/轮廓柔光反射
-    { pos: [0.0, 2.8, -2.5], look: [0, 0, 0], scale: [3.2, 1.2, 1], color: isWarm ? 0xffdfb8 : 0xcfe2ff },
-    // 正面压暗补光条（避免压平金属条与键槽反差）
-    { pos: [0.4, -0.8, 3.0], look: [0, 0, 0], scale: [2.8, 0.9, 1], color: isWarm ? 0x261f1a : 0x20242c },
+    // 左上方主柔光灯箱（协同保留的 1 盏正面主面光）
+    {
+      pos: [-2.6, 2.9, 1.45],
+      look: [0, 0, 0],
+      scale: [2.3, 1.8, 1],
+      color: isWarm ? 0xffdfc0 : 0xfffaf5,
+      hdrBoost: 2.6,
+    },
+    // 右前方补光灯箱（替代原 Light_Fill_FrontR）
+    {
+      pos: [2.7, 2.0, 1.75],
+      look: [0, 0, 0],
+      scale: [2.4, 2.4, 1],
+      color: isWarm ? 0xffe7d1 : 0xf2f7ff,
+      hdrBoost: 2.55,
+    },
+    // 水晶键帽高仰角高光板（替代原 Light_Spec_Crystal）
+    {
+      pos: [-1.7, 2.9, 2.0],
+      look: [0, 0, 0],
+      scale: [2.5, 1.7, 1],
+      color: isWarm ? 0xffe8ce : 0xfffcf9,
+      hdrBoost: 2.15,
+    },
+    // 右后侧强轮廓光板（替代原 Light_Rim_BackR）
+    {
+      pos: [2.5, 2.2, -2.4],
+      look: [0, 0, 0],
+      scale: [1.9, 3.1, 1],
+      color: isWarm ? 0xffd4ab : 0xfafaff,
+      hdrBoost: 3.3,
+    },
+    // 左后侧轮廓光板（替代原 Light_Rim_BackL）
+    {
+      pos: [-2.6, 1.9, -2.3],
+      look: [0, 0, 0],
+      scale: [2.3, 2.9, 1],
+      color: isWarm ? 0xffe0c4 : 0xf5f7ff,
+      hdrBoost: 2.5,
+    },
+    // 顶部天窗漫反射柔光板（替代原 Light_Top_Bounce）
+    {
+      pos: [0.0, 3.4, 0.15],
+      look: [0, 0, 0],
+      scale: [3.4, 2.2, 1],
+      color: isWarm ? 0xfff0dd : 0xffffff,
+      hdrBoost: 2.1,
+    },
+    // 正面压暗反差板（维持金属条与键槽深度反差）
+    {
+      pos: [0.4, -0.9, 3.0],
+      look: [0, 0, 0],
+      scale: [2.8, 0.9, 1],
+      color: isWarm ? 0x261f1a : 0x20242c,
+      hdrBoost: 0.65,
+    },
   ];
 
   for (const p of panels) {
-    const mat = new THREE.MeshBasicMaterial({ color: p.color, side: THREE.DoubleSide });
+    const col = new THREE.Color(p.color).multiplyScalar(p.hdrBoost);
+    const mat = new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide, toneMapped: false });
     const mesh = new THREE.Mesh(panelGeo, mat);
     mesh.position.set(...p.pos);
     mesh.scale.set(...p.scale);

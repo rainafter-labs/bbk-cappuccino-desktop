@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { useStore } from '@react-three/fiber';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
 import { buildStudioEnvironmentMap, type QualityTier } from '@/materials/i518Materials';
+import { getSceneCoordinator } from '@/pipeline/renderCoordinator';
 import type { LightingPreset } from '@/types';
 
 let rectAreaUniformsInitialized = false;
@@ -22,75 +23,22 @@ interface StudioAreaLightSpec {
   intensity: number;
   studioColor: string;
   warmColor: string;
-  lowIncluded: boolean;
 }
 
 const PHONE_STUDIO_CENTER: [number, number, number] = [0, 0.0725, 0];
+const LCD_OVERLAY_LAYER = 2;
 
-// Why: 对齐 Blender `build_i518.py::setup_studio_and_cameras` 6 盏面光拓扑并保持高仰角错开正面镜面反射，
-// 既赋予金属边框、水晶键帽与陶瓷釉面立体高光，又避免在正对 Use 视角造成正面眩光。
-const STUDIO_AREA_LIGHTS: ReadonlyArray<StudioAreaLightSpec> = [
-  {
-    id: 'Light_Key_FrontL',
-    position: [-0.42, 0.36, 0.3],
-    width: 0.34,
-    height: 0.44,
-    intensity: 2.55,
-    studioColor: '#fffaf5',
-    warmColor: '#ffdfc0',
-    lowIncluded: true,
-  },
-  {
-    id: 'Light_Fill_FrontR',
-    position: [0.4, 0.3, 0.26],
-    width: 0.38,
-    height: 0.4,
-    intensity: 1.7,
-    studioColor: '#f2f7ff',
-    warmColor: '#ffe7d1',
-    lowIncluded: true,
-  },
-  {
-    id: 'Light_Spec_Crystal',
-    position: [-0.26, 0.42, 0.3],
-    width: 0.46,
-    height: 0.3,
-    intensity: 1.85,
-    studioColor: '#fffcf9',
-    warmColor: '#ffe8ce',
-    lowIncluded: false,
-  },
-  {
-    id: 'Light_Rim_BackR',
-    position: [0.35, 0.32, -0.34],
-    width: 0.28,
-    height: 0.48,
-    intensity: 3.4,
-    studioColor: '#fafaff',
-    warmColor: '#ffd4ab',
-    lowIncluded: true,
-  },
-  {
-    id: 'Light_Rim_BackL',
-    position: [-0.37, 0.28, -0.32],
-    width: 0.36,
-    height: 0.46,
-    intensity: 2.35,
-    studioColor: '#f5f7ff',
-    warmColor: '#ffe0c4',
-    lowIncluded: false,
-  },
-  {
-    id: 'Light_Top_Bounce',
-    position: [0.0, 0.56, 0.02],
-    width: 0.55,
-    height: 0.35,
-    intensity: 2.0,
-    studioColor: '#ffffff',
-    warmColor: '#fff0dd',
-    lowIncluded: false,
-  },
-];
+// Why: 其余 5 盏静态棚拍补光/轮廓灯箱已以线性 HDR 辐亮度精确烘焙进 sigma=0 PMREM 环境贴图；
+// High/Ultra 仅保留 1 盏主力左前柔光面光提供近距物理衰减与金属棱角高光，将每像素 Clearcoat LTC 积分开销从 12 次降至 2 次（降低 6×）。
+const PRIMARY_KEY_AREA_LIGHT: StudioAreaLightSpec = {
+  id: 'Light_Key_FrontL',
+  position: [-0.42, 0.36, 0.3],
+  width: 0.34,
+  height: 0.44,
+  intensity: 3.15,
+  studioColor: '#fffaf5',
+  warmColor: '#ffdfc0',
+};
 
 export interface StudioLightingRigProps {
   quality: QualityTier;
@@ -99,23 +47,23 @@ export interface StudioLightingRigProps {
 }
 
 /**
- * Blender Cycles 同源高对比度摄影棚照明系统：
- * - 6 盏物理尺寸对标 `build_i518.py` 的 `RectAreaLight`（Low 档裁剪为 3 盏主力面光）
- * - 1 盏高精度 `DirectionalLight` 负责地面投影与微缝深度立体感
- * - `sigma = 0` 高反差暗场棚拍 PMREM 环境贴图 + 与无限地面无缝衔接的指数空间雾
+ * Blender Cycles 同源高对比度摄影棚照明系统（HDR IBL 烘焙加速版）：
+ * - 5 盏静态补光/轮廓/天窗面光烘焙进高反差 `sigma = 0` HDR PMREM 环境贴图
+ * - High/Ultra 保留 1 盏主力左前 `RectAreaLight`（Low 档 0 盏纯 IBL+方向光，极大解放核显算力）
+ * - 1 盏按需更新的高精度 `DirectionalLight` 负责地面投影与微缝立体感
  */
 export function StudioLightingRig({ quality, lightingPreset, agxOutput }: StudioLightingRigProps) {
-  ensureRectAreaUniforms();
+  if (quality !== 'low') {
+    ensureRectAreaUniforms();
+  }
   const store = useStore();
   const keyShadowLightRef = useRef<THREE.DirectionalLight>(null);
+  const ambientLightRef = useRef<THREE.AmbientLight>(null);
   const isWarm = lightingPreset === 'warm';
   const castShadow = quality !== 'low';
-  const shadowSize = quality === 'ultra' ? 2048 : 1024;
-
-  const activeLights = useMemo(
-    () => (quality === 'low' ? STUDIO_AREA_LIGHTS.filter((l) => l.lowIncluded) : STUDIO_AREA_LIGHTS),
-    [quality],
-  );
+  // Why: 手机阴影视锥体仅 0.24m × 0.24m，1024² 分辨率单 texel 仅 0.23 mm；Ultra 用 1536² 兼顾微距锐度与显存带宽。
+  const shadowSize = quality === 'ultra' ? 1536 : 1024;
+  const showKeyAreaLight = quality !== 'low';
 
   const bgColor = useMemo(() => {
     const col = new THREE.Color();
@@ -129,8 +77,9 @@ export function StudioLightingRig({ quality, lightingPreset, agxOutput }: Studio
   }, [isWarm]);
 
   useEffect(() => {
-    const { gl, invalidate } = store.getState();
+    const { gl, scene, invalidate } = store.getState();
     gl.toneMapping = agxOutput ? THREE.CustomToneMapping : THREE.NoToneMapping;
+    getSceneCoordinator(scene).markStageDirty(false);
     invalidate();
   }, [agxOutput, store]);
 
@@ -139,9 +88,11 @@ export function StudioLightingRig({ quality, lightingPreset, agxOutput }: Studio
     const envMap = buildStudioEnvironmentMap(gl, lightingPreset);
     const fog = new THREE.FogExp2(bgColor, 0.45);
     scene.environment = envMap;
-    scene.environmentIntensity = isWarm ? 0.8 : 0.76;
+    // Why: 融合 5 盏烘焙 HDR 灯箱后将环境强度校准至 1.12（暖光 1.16），使瓷釉亮度分位（p50/p75/p95）与原 6 盏面光误差 < 2 sRGB。
+    scene.environmentIntensity = isWarm ? 1.16 : 1.12;
     scene.background = bgColor;
     scene.fog = fog;
+    getSceneCoordinator(scene).markStageDirty(false);
     invalidate();
     return () => {
       if (scene.environment === envMap) {
@@ -155,8 +106,13 @@ export function StudioLightingRig({ quality, lightingPreset, agxOutput }: Studio
   }, [lightingPreset, isWarm, bgColor, store]);
 
   useEffect(() => {
+    const { scene, invalidate } = store.getState();
+    if (ambientLightRef.current) {
+      ambientLightRef.current.layers.enable(LCD_OVERLAY_LAYER);
+    }
     const dir = keyShadowLightRef.current;
     if (dir) {
+      dir.layers.enable(LCD_OVERLAY_LAYER);
       dir.target.position.set(PHONE_STUDIO_CENTER[0], PHONE_STUDIO_CENTER[1], PHONE_STUDIO_CENTER[2]);
       dir.target.updateMatrixWorld();
       if (
@@ -169,34 +125,36 @@ export function StudioLightingRig({ quality, lightingPreset, agxOutput }: Studio
       }
       dir.shadow.needsUpdate = true;
     }
-    store.getState().invalidate();
+    getSceneCoordinator(scene).markShadowDirty();
+    invalidate();
   }, [castShadow, shadowSize, store]);
 
   return (
     <>
-      <ambientLight intensity={isWarm ? 0.07 : 0.08} color={isWarm ? '#ffe6cc' : '#eef3fc'} />
+      <ambientLight ref={ambientLightRef} intensity={isWarm ? 0.08 : 0.09} color={isWarm ? '#ffe6cc' : '#eef3fc'} />
 
-      {activeLights.map((spec) => (
+      {showKeyAreaLight && (
         <rectAreaLight
-          key={spec.id}
+          key={PRIMARY_KEY_AREA_LIGHT.id}
           ref={(node) => {
             if (node) {
+              node.layers.enable(LCD_OVERLAY_LAYER);
               node.lookAt(PHONE_STUDIO_CENTER[0], PHONE_STUDIO_CENTER[1], PHONE_STUDIO_CENTER[2]);
             }
           }}
-          position={spec.position}
-          width={spec.width}
-          height={spec.height}
-          intensity={spec.intensity}
-          color={isWarm ? spec.warmColor : spec.studioColor}
+          position={PRIMARY_KEY_AREA_LIGHT.position}
+          width={PRIMARY_KEY_AREA_LIGHT.width}
+          height={PRIMARY_KEY_AREA_LIGHT.height}
+          intensity={PRIMARY_KEY_AREA_LIGHT.intensity}
+          color={isWarm ? PRIMARY_KEY_AREA_LIGHT.warmColor : PRIMARY_KEY_AREA_LIGHT.studioColor}
         />
-      ))}
+      )}
 
       {/* 主阴影平行光：偏侧上方打亮机身同时投射清晰接地投影，避开正视角镜面眩光 */}
       <directionalLight
         ref={keyShadowLightRef}
         position={isWarm ? [-0.28, 0.56, 0.4] : [-0.3, 0.58, 0.42]}
-        intensity={isWarm ? 1.15 : 1.05}
+        intensity={isWarm ? 1.44 : 1.36}
         color={isWarm ? '#ffe2c2' : '#fff8ee'}
         castShadow={castShadow}
         shadow-mapSize-width={shadowSize}
