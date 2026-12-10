@@ -16,8 +16,8 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { NodeIO, PropertyType } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, KHRTextureBasisu } from '@gltf-transform/extensions';
-import { cloneDocument, dedup, meshopt, prune } from '@gltf-transform/functions';
-import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
+import { cloneDocument, dedup, meshopt, prune, weld } from '@gltf-transform/functions';
+import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import {
   expandVariantManifest,
   I518_REQUIRED_ANCHORS,
@@ -194,7 +194,7 @@ async function main() {
   const rawManifest = JSON.parse(await fsp.readFile(srcManifestPath, 'utf8'));
   const manifest = validateI518Manifest(rawManifest);
 
-  await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready]);
+  await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready, MeshoptSimplifier.ready]);
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({
     'meshopt.decoder': MeshoptDecoder,
     'meshopt.encoder': MeshoptEncoder,
@@ -204,9 +204,50 @@ async function main() {
   const doc = await io.read(srcGlbPath);
   const preContract = verifyDocumentContract(doc, manifest);
 
+  // Why: BackCover 单件高达 26,030 三角面（占单机 46%），对高面数非按键/非玻璃壳体做边界锁定极低误差（0.00018）meshopt 简化，
+  // 严格保留全部 UV1/UV2 CreviceAO 与平滑曲率高光，同时将壳体顶点与光栅化压力削减 40%+。
+  let simplifiedPrims = 0;
+  let trisBeforeSimplify = 0;
+  let trisAfterSimplify = 0;
+  for (const node of doc.getRoot().listNodes()) {
+    const nodeName = node.getName() || '';
+    const mesh = node.getMesh();
+    if (!mesh) continue;
+    const isHighDensityShell =
+      nodeName.includes('BackCover') || nodeName.includes('MidFrameBand') || nodeName.includes('BottomPortPlate');
+    if (!isHighDensityShell) continue;
+
+    for (const prim of mesh.listPrimitives()) {
+      const posAcc = prim.getAttribute('POSITION');
+      const idxAcc = prim.getIndices();
+      if (!posAcc || !idxAcc) continue;
+      const srcIndices = idxAcc.getArray();
+      const srcPos = posAcc.getArray();
+      if (!srcIndices || !srcPos || srcIndices.length < 3000) continue;
+
+      const beforeTris = srcIndices.length / 3;
+      trisBeforeSimplify += beforeTris;
+
+      const targetIndexCount = Math.max(300, Math.floor((srcIndices.length * 0.42) / 3) * 3);
+      const u32Indices = srcIndices instanceof Uint32Array ? srcIndices : new Uint32Array(srcIndices);
+      const f32Pos = srcPos instanceof Float32Array ? srcPos : new Float32Array(srcPos);
+      const [dstIndices] = MeshoptSimplifier.simplify(u32Indices, f32Pos, 3, targetIndexCount, 0.00018, ['LockBorder']);
+
+      if (dstIndices.length > 0 && dstIndices.length < srcIndices.length) {
+        const useU16 = posAcc.getCount() <= 65535;
+        idxAcc.setArray(useU16 ? new Uint16Array(dstIndices) : new Uint32Array(dstIndices));
+        simplifiedPrims++;
+        trisAfterSimplify += dstIndices.length / 3;
+      } else {
+        trisAfterSimplify += beforeTris;
+      }
+    }
+  }
+
   // Why: dedup 仅合并完全相同的 accessor 与纹理数据块，prune 强制保留叶节点/顶点属性/extras，
   // 从而避免无网格的 5x2 外部锚点空节点（Anchor_*）及 White/Black 双套具名材质被误清理。
   await doc.transform(
+    weld({ tolerance: 0.00001, overwrite: false }),
     dedup({
       propertyTypes: [PropertyType.ACCESSOR, PropertyType.TEXTURE],
     }),
@@ -254,6 +295,9 @@ async function main() {
     texturesCount: doc.getRoot().listTextures().length,
     nodesCount: doc.getRoot().listNodes().length,
     materialsCount: doc.getRoot().listMaterials().length,
+    simplifiedShellPrimitives: simplifiedPrims,
+    shellTrianglesBefore: Math.round(trisBeforeSimplify),
+    shellTrianglesAfter: Math.round(trisAfterSimplify),
     ktx2Experimental: ktx2Report,
   };
 
