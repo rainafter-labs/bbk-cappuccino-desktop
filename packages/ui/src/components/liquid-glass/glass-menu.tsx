@@ -58,16 +58,20 @@ import {
   type MenuProps,
   type MenuSubProps,
 } from '@ui-sdk/react/menu'
-import { Children, useContext, type ComponentProps, type ReactElement, type ReactNode } from 'react'
+import { Children, createContext, useContext, useLayoutEffect, useRef, type ComponentProps, type ReactElement, type ReactNode } from 'react'
 
 import { GlassCard } from './glass-card'
 import type { GlassTempo } from './engine'
-import { GlassPopupAnchor, GlassPopupContext, GlassPopupSurface, SURFACE_CARD, useGlassPopup } from './glass-popup'
+import { GlassPopupAnchor, GlassPopupContext, GlassPopupSurface, SURFACE_CARD, useGlassPopup, type GlassPopupOpening } from './glass-popup'
 
 export type GlassMenuProps = MenuProps & {
+  /** `grow`（默认）由按钮本体液化变形为菜单；`stretch` 保留原按钮高光胶囊，菜单通过液态颈部拉丝分离（与官网 Select/Dropdown 一致）。 */
+  opening?: Extract<GlassPopupOpening, 'grow' | 'stretch'>
   /** `quick`: it opens in 250 ms and shuts in 200 (Emil Kowalski's timings for a list that opens), the same motion played faster. Default: the page's tempo (`setGlassTempo`), else `default`, the time it was made with. */
   tempo?: GlassTempo
 }
+
+const OpeningContext = createContext<'grow' | 'stretch'>('grow')
 
 export type GlassMenuTriggerProps = {
   children?: ReactNode
@@ -94,11 +98,13 @@ const SURFACE = 'min-w-44 rounded-3xl p-1.5 text-[15px] text-neutral-900 outline
 
 const icon = { 'aria-hidden': true, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
 
-export function GlassMenu({ children, tempo, ...options }: GlassMenuProps) {
-  const popup = useGlassPopup({ opening: 'grow', tempo })
+export function GlassMenu({ children, opening = 'grow', tempo, ...options }: GlassMenuProps) {
+  const popup = useGlassPopup({ opening, tempo })
   return (
     <Menu {...options}>
-      <GlassPopupContext.Provider value={popup}>{children}</GlassPopupContext.Provider>
+      <OpeningContext.Provider value={opening}>
+        <GlassPopupContext.Provider value={popup}>{children}</GlassPopupContext.Provider>
+      </OpeningContext.Provider>
     </Menu>
   )
 }
@@ -124,14 +130,29 @@ export function GlassMenuTrigger({ children, asChild = false, className = '', ..
 }
 
 /** The menu. `side` (default `bottom`) and `align` (default `start`) say where it lies against its button; it flips when there is no room. */
-export function GlassMenuContent({ children, className = '', side = 'bottom', align = 'start', sideOffset = 8, ...rest }: GlassMenuContentProps) {
+export function GlassMenuContent({ children, className = '', side = 'bottom', align = 'start', sideOffset, ...rest }: GlassMenuContentProps) {
   const popup = useContext(GlassPopupContext)
+  const opening = useContext(OpeningContext)
+  const listRef = useRef<HTMLDivElement>(null)
+  const resolvedSideOffset = sideOffset ?? (opening === 'stretch' ? 12 : 8)
+
+  // Why: `opening: 'stretch'` 依赖每个 `[role=menuitem]/[data-glass-item]` 上的 `--glass-i` 序号逐项错峰涌入；
+  // GlassMenu 支持嵌套 Group / RadioGroup，挂载后按真实 DOM 顺序自动编号即可无缝兼容任意分组结构。
+  useLayoutEffect(() => {
+    const list = listRef.current
+    if (!list || opening !== 'stretch') return
+    const items = list.querySelectorAll<HTMLElement>(':is([role=option],[role=menuitem],[role=menuitemradio],[role=menuitemcheckbox],[data-glass-item])')
+    items.forEach((el, idx) => {
+      el.style.setProperty('--glass-i', String(idx))
+    })
+  }, [opening, children])
+
   return (
-    <MenuContent data-glass-popup="" data-glass-skip="" side={side} align={align} sideOffset={sideOffset} className={`group/glass ${SURFACE} ${className}`} {...rest}>
+    <MenuContent data-glass-popup="" data-glass-skip="" side={side} align={align} sideOffset={resolvedSideOffset} className={`group/glass ${SURFACE} ${className}`} {...rest}>
       {popup && <GlassPopupSurface popup={popup} />}
       {/* A submenu inside is a surface of its own, not this menu's. */}
       <GlassPopupContext.Provider value={null}>
-        <div data-glass-list="" className="flex flex-col">
+        <div ref={listRef} data-glass-list="" className="flex flex-col">
           {children}
         </div>
       </GlassPopupContext.Provider>
@@ -182,7 +203,7 @@ export function GlassMenuGroup({ className = '', ...rest }: { className?: string
 
 /** The quiet heading of a group. */
 export function GlassMenuLabel({ className = '', ...rest }: { className?: string } & Omit<ComponentProps<typeof MenuGroupLabel>, 'className' | 'render'>) {
-  return <MenuGroupLabel className={`px-3.5 pt-2 pb-1 text-xs font-medium opacity-55 select-none ${className}`} {...rest} />
+  return <MenuGroupLabel data-glass-item="" className={`px-3.5 pt-2 pb-1 text-xs font-medium opacity-55 select-none ${className}`} {...rest} />
 }
 
 /** The keys of an item's shortcut, at its end: `⌘S`. */
@@ -192,7 +213,7 @@ export function GlassMenuShortcut({ className = '', ...rest }: { className?: str
 
 /** A hairline between items. */
 export function GlassMenuSeparator({ className = '' }: { className?: string }) {
-  return <MenuSeparator className={`mx-3.5 my-1 h-px shrink-0 bg-current/15 ${className}`} />
+  return <MenuSeparator data-glass-item="" className={`mx-3.5 my-1 h-px shrink-0 bg-current/15 ${className}`} />
 }
 
 /** A submenu: a GlassMenuSubTrigger and a GlassMenuSubContent, inside a menu's content. */

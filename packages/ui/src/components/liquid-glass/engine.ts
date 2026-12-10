@@ -267,6 +267,8 @@ export type GlassEngine = {
   remove: (view: GlassView) => void
   /** Schedule a frame (call after changing state the springs read). */
   wake: () => void
+  /** Request all visible glass surfaces to re-sample the backdrop on the next frame without forcing layout/colour re-reads. */
+  repaintBackdrops: () => void
   /**
    * Hands the engine a motion that resizes or moves glass from outside it (a spring on a host's
    * height, written to the DOM). `step` is called at the start of every frame, before any glass
@@ -3176,6 +3178,12 @@ function createEngine(): GlassEngine | null {
       gl.deleteTexture(p.front.tex)
     },
     wake,
+    repaintBackdrops: () => {
+      for (const v of views) {
+        if (v.visible) v.repaint = true
+      }
+      wake()
+    },
     light: (v, how) => {
       // (Not asked whether it takes presses: a button that has just finished its action takes none, and is the one this is for.)
       if (v.button === true || how?.press) flash(v, undefined, undefined, undefined, how?.on, how?.press === true && v.button !== true, how?.brief)
@@ -3200,4 +3208,10 @@ export function getGlassEngine(): GlassEngine | null {
   if (typeof window === 'undefined') return null
   if (engine === undefined) engine = createEngine()
   return engine
+}
+
+/** 通知当前可见的 Liquid Glass 视图在下一帧重采样底层背景（例如 3D 镜像背景层刷新后）。 */
+export function refreshGlassBackdrops(): void {
+  if (!engine) return
+  engine.repaintBackdrops()
 }
