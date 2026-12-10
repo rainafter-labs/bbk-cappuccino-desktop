@@ -23,6 +23,8 @@ export const ZH_CN_MESSAGES = {
   lightingStudio: '冷白',
   lightingWarm: '暖光',
   studioBackdropLabel: '显示台面与投影',
+  showHudHintLabel: '显示操作提示',
+  showHudHintDesc: '在视口左下角显示快捷操作与悬停按键提示',
   peripheralsBtn: '外设',
   chargerLabel: 'USB 充电',
   chargerOnDesc: '已接通电源',

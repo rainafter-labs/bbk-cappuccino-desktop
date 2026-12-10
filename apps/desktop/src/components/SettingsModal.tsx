@@ -25,14 +25,14 @@ export function SettingsModal({ onRefreshGpuStatus, onRestartApp }: SettingsModa
 
   const headingId = useId();
   const t = MESSAGES[locale];
-  const [section, setSection] = useState<'display' | 'input' | 'general'>('display');
+  const [section, setSection] = useState<'general' | 'display' | 'input'>('general');
 
   return (
     <GlassDialog
       open={open}
       onOpenChange={(next) => {
         if (!next) {
-          setSection('display');
+          setSection('general');
           setSettingsOpen(false);
         }
       }}
@@ -55,9 +55,9 @@ export function SettingsModal({ onRefreshGpuStatus, onRestartApp }: SettingsModa
             value={section}
             onValueChange={setSection}
             options={[
+              { value: 'general', label: t.generalSettings },
               { value: 'display', label: t.displaySettings },
               { value: 'input', label: t.keymapTab },
-              { value: 'general', label: t.generalSettings },
             ]}
           />
         </div>

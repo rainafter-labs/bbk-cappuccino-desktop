@@ -99,9 +99,14 @@ describe('@bbk-cappuccino/desktop keyboard, gamepad, and Zustand stores', () => 
     expect(afterHydrate.sceneMode).toBe('use');
     expect(afterHydrate.cameraMode).toBe('use');
     expect(afterHydrate.studioBackdrop).toBe(false);
+    // 旧配置未携带 showHudHint 时默认开启左下角提示
+    expect(afterHydrate.showHudHint).toBe(true);
     expect(afterHydrate.gpuPreference).toBe('pci:0000:01:00.0');
     expect(afterHydrate.keymapPreset).toBe('wasd');
     expect(afterHydrate.masterVolume).toBe(1);
+
+    afterHydrate.updatePrefs({ showHudHint: false });
+    expect(useAppStore.getState().showHudHint).toBe(false);
 
     // 切换画质档位自动同步推荐渲染选项
     afterHydrate.updatePrefs({ quality: 'low' });

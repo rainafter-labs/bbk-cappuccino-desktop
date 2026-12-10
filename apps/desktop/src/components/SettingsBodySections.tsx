@@ -17,7 +17,7 @@ type BooleanRenderKey = 'hdrOffscreen' | 'msaa' | 'gtao' | 'smaa' | 'agxOutput' 
 export interface SettingsBodySectionsProps {
   onRefreshGpuStatus?: () => Promise<unknown>;
   onRestartApp?: () => Promise<void>;
-  section: 'display' | 'input' | 'general';
+  section: 'general' | 'display' | 'input';
 }
 
 /** 偏好设置弹窗内容（面板内部统一使用无穿透轻量控件） */
@@ -27,6 +27,7 @@ export function SettingsBodySections({ onRefreshGpuStatus, onRestartApp, section
   const renderOptions = useAppStore((s) => s.renderOptions);
   const lightingPreset = useAppStore((s) => s.lightingPreset);
   const studioBackdrop = useAppStore((s) => s.studioBackdrop);
+  const showHudHint = useAppStore((s) => s.showHudHint);
   const bootOptions = useAppStore((s) => s.bootOptions);
   const updatePrefs = useAppStore((s) => s.updatePrefs);
 
@@ -71,6 +72,12 @@ export function SettingsBodySections({ onRefreshGpuStatus, onRestartApp, section
                 { value: 'zh-CN', label: '简体中文' },
                 { value: 'en-US', label: 'English' },
               ]}
+            />
+            <PanelSwitch
+              label={t.showHudHintLabel}
+              description={t.showHudHintDesc}
+              checked={showHudHint}
+              onChange={(checked) => updatePrefs({ showHudHint: checked })}
             />
           </div>
         </section>

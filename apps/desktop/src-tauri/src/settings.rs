@@ -70,6 +70,7 @@ pub struct AppSettings {
     pub camera_mode: String,
     pub lighting_preset: String,
     pub studio_backdrop: bool,
+    pub show_hud_hint: bool,
     pub gpu_preference: String,
     pub keymap_preset: String,
     pub custom_keymap: BTreeMap<String, String>,
@@ -90,6 +91,7 @@ impl Default for AppSettings {
             camera_mode: "use".to_string(),
             lighting_preset: "studio".to_string(),
             studio_backdrop: true,
+            show_hud_hint: true,
             gpu_preference: "auto".to_string(),
             keymap_preset: "default".to_string(),
             custom_keymap: BTreeMap::new(),
@@ -212,6 +214,7 @@ mod tests {
         assert_eq!(def.camera_mode, "use");
         assert_eq!(def.gpu_preference, "auto");
         assert!(def.studio_backdrop);
+        assert!(def.show_hud_hint);
         assert!(def.boot_options.virtual_sim);
         assert!(!def.compliance_accepted);
 
@@ -236,6 +239,7 @@ mod tests {
             camera_mode: "inspect".to_string(),
             lighting_preset: "warm".to_string(),
             studio_backdrop: false,
+            show_hud_hint: false,
             gpu_preference: "pci:0000:01:00.0".to_string(),
             keymap_preset: "wasd".to_string(),
             custom_keymap: custom_map,
@@ -253,6 +257,7 @@ mod tests {
         assert_eq!(saved.quality, "low");
         assert_eq!(saved.render_options.supersample, "auto");
         assert!(!saved.studio_backdrop);
+        assert!(!saved.show_hud_hint);
         assert_eq!(saved.gpu_preference, "pci:0000:01:00.0");
         assert_eq!(saved.keymap_preset, "wasd");
         assert_eq!(saved.custom_keymap.len(), 1);
@@ -272,6 +277,7 @@ mod tests {
         assert_eq!(migrated.camera_mode, "use");
         assert_eq!(migrated.gpu_preference, "auto");
         assert!(migrated.studio_backdrop);
+        assert!(migrated.show_hud_hint);
         assert_eq!(migrated.render_options, RenderPreferences::default());
 
         std::fs::write(tmp.join("settings.json"), b"{bad json").unwrap();

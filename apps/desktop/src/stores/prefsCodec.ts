@@ -20,6 +20,7 @@ export interface PersistentAppPrefs {
   cameraMode: CameraInteractionMode;
   lightingPreset: LightingPreset;
   studioBackdrop: boolean;
+  showHudHint: boolean;
   gpuPreference: string;
   keymapPreset: KeymapPresetId;
   customKeymap: Record<string, string>;
@@ -38,6 +39,7 @@ export const DEFAULT_APP_PREFS: PersistentAppPrefs = {
   cameraMode: 'use',
   lightingPreset: 'studio',
   studioBackdrop: true,
+  showHudHint: true,
   gpuPreference: 'auto',
   keymapPreset: 'default',
   customKeymap: {},
@@ -103,6 +105,7 @@ export function sanitizeAppPrefs(raw: Partial<AppSettings_Serialize>): Persisten
   const cameraMode = sanitizeCameraMode(raw.cameraMode);
   const lightingPreset: LightingPreset = raw.lightingPreset === 'warm' ? 'warm' : 'studio';
   const studioBackdrop = raw.studioBackdrop !== false;
+  const showHudHint = raw.showHudHint !== false;
   const gpuPreference =
     typeof raw.gpuPreference === 'string' && raw.gpuPreference.trim() ? raw.gpuPreference.trim() : 'auto';
   const keymapPreset = sanitizeKeymapPreset(raw.keymapPreset);
@@ -129,6 +132,7 @@ export function sanitizeAppPrefs(raw: Partial<AppSettings_Serialize>): Persisten
     cameraMode,
     lightingPreset,
     studioBackdrop,
+    showHudHint,
     gpuPreference,
     keymapPreset,
     customKeymap,
@@ -163,6 +167,7 @@ export function prefsToSettingsDto(prefs: PersistentAppPrefs): AppSettings_Deser
     cameraMode: prefs.cameraMode,
     lightingPreset: prefs.lightingPreset,
     studioBackdrop: prefs.studioBackdrop,
+    showHudHint: prefs.showHudHint,
     gpuPreference: prefs.gpuPreference,
     keymapPreset: prefs.keymapPreset,
     customKeymap: prefs.customKeymap,

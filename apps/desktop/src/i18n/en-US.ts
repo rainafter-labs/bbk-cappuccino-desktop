@@ -25,6 +25,8 @@ export const EN_US_MESSAGES: AppMessages = {
   lightingStudio: 'Cool',
   lightingWarm: 'Warm',
   studioBackdropLabel: 'Show floor & shadow',
+  showHudHintLabel: 'Show control hints',
+  showHudHintDesc: 'Display shortcut and hovered key hints in the bottom-left corner',
   peripheralsBtn: 'Peripherals',
   chargerLabel: 'USB Charger',
   chargerOnDesc: 'Charging',

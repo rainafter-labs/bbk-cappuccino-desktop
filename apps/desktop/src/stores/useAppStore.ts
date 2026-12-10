@@ -98,6 +98,7 @@ function pickPersistentSnapshot(s: PersistentAppPrefs): PersistentAppPrefs {
     cameraMode: s.cameraMode,
     lightingPreset: s.lightingPreset,
     studioBackdrop: s.studioBackdrop,
+    showHudHint: s.showHudHint,
     gpuPreference: s.gpuPreference,
     keymapPreset: s.keymapPreset,
     customKeymap: s.customKeymap,

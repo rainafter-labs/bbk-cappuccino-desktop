@@ -45,6 +45,7 @@ export function App() {
   const cameraViewNonce = useAppStore((s) => s.cameraViewNonce);
   const lightingPreset = useAppStore((s) => s.lightingPreset);
   const studioBackdrop = useAppStore((s) => s.studioBackdrop);
+  const showHudHint = useAppStore((s) => s.showHudHint);
   const keymapPreset = useAppStore((s) => s.keymapPreset);
   const customKeymap = useAppStore((s) => s.customKeymap);
   const perfWarningFps = useAppStore((s) => s.perfWarningFps);
@@ -292,9 +293,11 @@ export function App() {
           onScreenshot={session.handleRequestScreenshot}
         />
 
-        <div className="hud-hint-anchor">
-          <GlassCard className="rounded-full px-3.5 py-1.5 text-xs font-medium">{hoverLabel}</GlassCard>
-        </div>
+        {showHudHint ? (
+          <div className="hud-hint-anchor">
+            <GlassCard className="rounded-full px-3.5 py-1.5 text-xs font-medium">{hoverLabel}</GlassCard>
+          </div>
+        ) : null}
       </div>
 
       <DiagnosticsPanel
