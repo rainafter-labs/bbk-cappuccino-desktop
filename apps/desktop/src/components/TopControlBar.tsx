@@ -64,7 +64,7 @@ export function TopControlBar({ onPowerOrBoot, onRunControl, onSetSpeed, onScree
   return (
     <header className="lg-toolbar">
       <div className="lg-toolbar-clusters">
-        <GlassButtonGroup aria-label={t.runtimeControls}>
+        <GlassButtonGroup aria-label={t.runtimeControls} tempo="quick">
           <GlassButtonGroup material="clear">
             <GlassButtonGroupItem
               id="power-control"
@@ -96,7 +96,7 @@ export function TopControlBar({ onPowerOrBoot, onRunControl, onSetSpeed, onScree
             </GlassButtonGroupItem>
           </GlassButtonGroup>
 
-          <GlassMenu>
+          <GlassMenu tempo="quick">
             <GlassButtonGroup material="clear">
               <GlassMenuTrigger asChild>
                 <GlassButtonGroupItem aria-label={t.speed} title={t.speed} className="px-3 tabular-nums">
@@ -119,7 +119,7 @@ export function TopControlBar({ onPowerOrBoot, onRunControl, onSetSpeed, onScree
           </GlassMenu>
         </GlassButtonGroup>
 
-        <GlassPopover from="top">
+        <GlassPopover from="top" tempo="quick">
           <GlassPopoverTrigger title={t.volume} aria-label={t.volume} className="h-10! w-10 px-0!">
             <ToolbarIcon name={muted ? 'muted' : 'sound'} />
           </GlassPopoverTrigger>
@@ -138,8 +138,8 @@ export function TopControlBar({ onPowerOrBoot, onRunControl, onSetSpeed, onScree
           </GlassPopoverContent>
         </GlassPopover>
 
-        <GlassButtonGroup aria-label={t.viewTools}>
-          <GlassMenu>
+        <GlassButtonGroup aria-label={t.viewTools} tempo="quick">
+          <GlassMenu tempo="quick">
             <GlassButtonGroup material="clear">
               <GlassMenuTrigger asChild>
                 <GlassButtonGroupItem aria-label={t.viewMenu} title={t.viewMenu} className="gap-1 px-2.5">
@@ -204,7 +204,7 @@ export function TopControlBar({ onPowerOrBoot, onRunControl, onSetSpeed, onScree
             </GlassButtonGroupItem>
           </GlassButtonGroup>
 
-          <GlassMenu>
+          <GlassMenu tempo="quick">
             <GlassButtonGroup material="clear">
               <GlassMenuTrigger asChild>
                 <GlassButtonGroupItem
