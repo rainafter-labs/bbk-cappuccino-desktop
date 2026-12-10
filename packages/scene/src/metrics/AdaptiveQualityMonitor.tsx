@@ -14,7 +14,7 @@ export interface AdaptiveQualityMonitorProps {
 export function AdaptiveQualityMonitor({ quality, onPerfDegrade }: AdaptiveQualityMonitorProps) {
   const lastNotifiedQualityRef = useRef<QualityTier | null>(null);
 
-  if (quality === 'low' || quality === 'classic2d' || !onPerfDegrade) {
+  if (quality === 'low' || !onPerfDegrade) {
     return null;
   }
 

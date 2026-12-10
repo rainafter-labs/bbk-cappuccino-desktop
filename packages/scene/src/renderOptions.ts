@@ -23,7 +23,7 @@ export interface RenderOptions {
 
 /** 按预设画质档位返回推荐的独立画质选项组合 */
 export function getDefaultRenderOptions(quality: QualityTier): RenderOptions {
-  if (quality === 'low' || quality === 'classic2d') {
+  if (quality === 'low') {
     return {
       hdrOffscreen: false,
       msaa: false,

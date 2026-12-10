@@ -184,7 +184,7 @@ describe('16 点 Vogel Disk PCF 软影着色器补丁', () => {
 });
 
 describe('高级棚拍场景状态机与 PMREM 导出', () => {
-  it('exposes studio environment map builder and transitions cleanly across 4 scene states', () => {
+  it('exposes studio environment map builder and transitions cleanly across 3 scene states', () => {
     expect(typeof buildStudioEnvironmentMap).toBe('function');
 
     const actor = createActor(sceneStateMachine);
@@ -207,13 +207,6 @@ describe('高级棚拍场景状态机与 PMREM 导出', () => {
     expect(actor.getSnapshot().context.inspectPreset).toBe('back');
 
     actor.send({ type: 'TOGGLE_CAMERA' });
-    expect(actor.getSnapshot().value).toBe('use');
-
-    actor.send({ type: 'SET_CLASSIC_2D' });
-    expect(actor.getSnapshot().value).toBe('classic2d');
-    expect(sceneModeToPersistedCameraMode('classic2d')).toBe('classic2d');
-
-    actor.send({ type: 'EXIT_CLASSIC_2D', target: 'use' });
     expect(actor.getSnapshot().value).toBe('use');
     actor.stop();
   });

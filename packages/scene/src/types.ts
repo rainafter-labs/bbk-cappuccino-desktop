@@ -4,11 +4,11 @@ import type { EmuFrameEvent } from '@bbk-cappuccino/emu-client';
 import type { QualityTier } from '@/materials/i518Materials';
 import type { RenderOptions } from '@/renderOptions';
 
-/** 持久化镜头交互模式：棚拍正面使用 / 360° 检视 / 经典 2D */
-export type CameraInteractionMode = 'use' | 'inspect' | 'classic2d';
+/** 持久化镜头交互模式：棚拍正面使用 / 360° 检视 */
+export type CameraInteractionMode = 'use' | 'inspect';
 
-/** 精简 4 态 3D 场景交互状态 */
-export type SceneMode = 'onboarding' | 'use' | 'inspect' | 'classic2d';
+/** 精简 3 态 3D 场景交互状态 */
+export type SceneMode = 'onboarding' | 'use' | 'inspect';
 
 /** 传递给 WebGLRenderer 的 GPU 功耗/适配器偏好 */
 export type GpuPowerPreference = 'default' | 'low-power' | 'high-performance';

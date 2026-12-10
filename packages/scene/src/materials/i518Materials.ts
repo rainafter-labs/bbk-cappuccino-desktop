@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { applyKeypadGlyphBacklight, DIRECT_AO_SNIPPET, type KeypadGlyphLedHandle } from '@/materials/keypadBacklight';
 import { createLcdScreenMaterial, type LcdScreenMaterialHandle } from '@/materials/lcdScreenMaterial';
 
-export type QualityTier = 'ultra' | 'high' | 'low' | 'classic2d';
+export type QualityTier = 'ultra' | 'high' | 'low';
 
 function applyDirectCreviceAo(material: THREE.Material): void {
   const std = material as THREE.MeshStandardMaterial;
@@ -206,8 +206,7 @@ export function calibrateI518Materials(
     ) {
       lcdTexture.anisotropy = maxAniso;
       lcdTexture.needsUpdate = true;
-      const initLcdQuality = initialQuality === 'classic2d' ? 'low' : initialQuality;
-      const lcdHandle = createLcdScreenMaterial(matName || 'M_i518_Screen_LCD', lcdTexture, initLcdQuality);
+      const lcdHandle = createLcdScreenMaterial(matName || 'M_i518_Screen_LCD', lcdTexture, initialQuality);
       obj.material = lcdHandle.material;
       screenMaterials.push(lcdHandle.material);
       screenHandles.push(lcdHandle);
@@ -304,12 +303,11 @@ export function calibrateI518Materials(
   });
 
   const applyQuality = (tier: QualityTier) => {
-    const lcdTier = tier === 'classic2d' ? 'low' : tier;
     for (const entry of crystalKeycapMeshes) {
       entry.mesh.material = tier === 'ultra' ? entry.ultraMaterial : entry.thinMaterial;
     }
     for (const sh of screenHandles) {
-      sh.setQuality(lcdTier);
+      sh.setQuality(tier);
     }
     renderer.transmissionResolutionScale = tier === 'ultra' ? 1.0 : 0.5;
   };

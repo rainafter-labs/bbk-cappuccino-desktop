@@ -59,7 +59,7 @@ export function PhoneBenchScene(props: PhoneBenchSceneProps) {
   );
 
   const renderOptions = explicitRenderOptions ?? getDefaultRenderOptions(quality);
-  const resolvedSceneMode: SceneMode = sceneMode ?? (cameraMode === 'classic2d' ? 'classic2d' : cameraMode);
+  const resolvedSceneMode: SceneMode = sceneMode ?? cameraMode;
 
   const effectiveDpr = resolveEffectiveDpr(quality, renderOptions.supersample, devicePixelRatio);
   const offscreenPost = hasOffscreenPostPipeline(renderOptions);
@@ -99,7 +99,8 @@ export function PhoneBenchScene(props: PhoneBenchSceneProps) {
         antialias: true,
         alpha: false,
         powerPreference: gpuPowerPreference,
-        preserveDrawingBuffer: false,
+        // Why: Liquid Glass UI 的 dom-snapshot 通过 drawImage 读取 3D 画布实现真实透明折射；场景静止时走 frameloop="demand"。
+        preserveDrawingBuffer: true,
         toneMapping: renderOptions.agxOutput ? THREE.CustomToneMapping : THREE.NoToneMapping,
         toneMappingExposure: 1.0,
       }}
