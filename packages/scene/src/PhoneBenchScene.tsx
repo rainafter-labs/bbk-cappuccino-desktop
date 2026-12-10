@@ -50,11 +50,13 @@ export function PhoneBenchScene(props: PhoneBenchSceneProps) {
     onHoveredKeyChange,
     onMetrics,
     onFrameRendered,
+    onBackdropUpdated,
     onLoadError,
     benchmarkSpin = false,
   } = props;
 
   const isHoveringKeyRef = useRef(false);
+  const backdropCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const [pointerLockedByKey, setPointerLockedByKey] = useState(false);
   const [devicePixelRatio] = useState(() =>
     typeof window !== 'undefined' ? Math.min(2, window.devicePixelRatio || 1) : 1,
@@ -89,80 +91,98 @@ export function PhoneBenchScene(props: PhoneBenchSceneProps) {
   }, [resolvedSceneMode, onCameraModeChange, onSceneModeChange]);
 
   return (
-    // Why: 标记 data-glass-skip 让 Liquid Glass UI 采样 `.viewport-pane` 棚拍渐变背景而不对 WebGL 画布做同步 drawImage Readback，
-    // 从而安全关闭 preserveDrawingBuffer 恢复硬件零拷贝 SwapChain Page Flip。
-    <div data-glass-skip="" style={{ width: '100%', height: '100%' }}>
-      <Canvas
-        shadows={{ enabled: quality !== 'low', type: THREE.PCFShadowMap }}
-        dpr={effectiveDpr}
-        frameloop={benchmarkSpin || vibrator ? 'always' : 'demand'}
-        camera={{
-          position: [0, 0.111, 0.258],
-          fov: 34,
-          near: 0.004,
-          far: 32,
+    <div style={{ position: 'relative', width: '100%', height: '100%' }}>
+      {/* Why: 供 Liquid Glass dom-snapshot 真实折射 3D 手机与屏幕的低分辨率 2D 镜像背景层（置于不透明 3D 画布正下方对人眼不可见），
+          兼顾 preserveDrawingBuffer: false 零拷贝性能与官方液态玻璃折射效果。 */}
+      <canvas
+        ref={backdropCanvasRef}
+        aria-hidden="true"
+        style={{
+          position: 'absolute',
+          inset: 0,
+          width: '100%',
+          height: '100%',
+          pointerEvents: 'none',
+          zIndex: 0,
         }}
-        gl={{
-          antialias: !renderOptions.msaa,
-          alpha: false,
-          powerPreference: gpuPowerPreference,
-          preserveDrawingBuffer: false,
-          toneMapping: renderOptions.agxOutput ? THREE.CustomToneMapping : THREE.NoToneMapping,
-          toneMappingExposure: 1.0,
-        }}
-        onCreated={handleGlCreated}
-      >
-        <StudioLightingRig quality={quality} lightingPreset={lightingPreset} agxOutput={renderOptions.agxOutput} />
+      />
+      {/* Why: 标记 data-glass-skip 让 Liquid Glass 跳过 3D WebGL 画布而直接采样下方 2D 镜像层，
+          从而安全关闭 preserveDrawingBuffer 恢复硬件零拷贝 SwapChain Page Flip。 */}
+      <div data-glass-skip="" style={{ position: 'relative', zIndex: 1, width: '100%', height: '100%' }}>
+        <Canvas
+          shadows={{ enabled: quality !== 'low', type: THREE.PCFShadowMap }}
+          dpr={effectiveDpr}
+          frameloop={benchmarkSpin || vibrator ? 'always' : 'demand'}
+          camera={{
+            position: [0, 0.111, 0.258],
+            fov: 34,
+            near: 0.004,
+            far: 32,
+          }}
+          gl={{
+            antialias: !renderOptions.msaa,
+            alpha: false,
+            powerPreference: gpuPowerPreference,
+            preserveDrawingBuffer: false,
+            toneMapping: renderOptions.agxOutput ? THREE.CustomToneMapping : THREE.NoToneMapping,
+            toneMappingExposure: 1.0,
+          }}
+          onCreated={handleGlCreated}
+        >
+          <StudioLightingRig quality={quality} lightingPreset={lightingPreset} agxOutput={renderOptions.agxOutput} />
 
-        <StudioBackdrop visible={studioBackdrop} lightingPreset={lightingPreset} />
+          <StudioBackdrop visible={studioBackdrop} lightingPreset={lightingPreset} />
 
-        <LoadedPhoneContainer
-          glbUrl={glbUrl}
-          manifest={manifest}
-          variant={variant}
-          quality={quality}
-          backlight={backlight}
-          keypadLed={keypadLed}
-          vibrator={vibrator}
-          screenPowered={screenPowered}
-          showKeyHints={showKeyHints}
-          latestFrame={latestFrame}
-          subscribeFrames={subscribeFrames}
-          activePressedKeys={activePressedKeys}
-          isHoveringKeyRef={isHoveringKeyRef}
-          onKeyInteraction={onKeyInteraction}
-          onHoveredKeyChange={onHoveredKeyChange}
-          onKeyPointerActiveChange={setPointerLockedByKey}
-          onMetrics={onMetrics}
-          onFrameRendered={onFrameRendered}
-          onLoadError={onLoadError}
-          benchmarkSpin={benchmarkSpin}
-        />
+          <LoadedPhoneContainer
+            glbUrl={glbUrl}
+            manifest={manifest}
+            variant={variant}
+            quality={quality}
+            backlight={backlight}
+            keypadLed={keypadLed}
+            vibrator={vibrator}
+            screenPowered={screenPowered}
+            showKeyHints={showKeyHints}
+            latestFrame={latestFrame}
+            subscribeFrames={subscribeFrames}
+            activePressedKeys={activePressedKeys}
+            isHoveringKeyRef={isHoveringKeyRef}
+            onKeyInteraction={onKeyInteraction}
+            onHoveredKeyChange={onHoveredKeyChange}
+            onKeyPointerActiveChange={setPointerLockedByKey}
+            onMetrics={onMetrics}
+            onFrameRendered={onFrameRendered}
+            onLoadError={onLoadError}
+            benchmarkSpin={benchmarkSpin}
+          />
 
-        <PhoneCameraRig
-          sceneMode={resolvedSceneMode}
-          cameraPreset={cameraPreset}
-          cameraViewNonce={cameraViewNonce}
-          pointerLockedByKey={pointerLockedByKey}
-          isHoveringKeyRef={isHoveringKeyRef}
-          onEnterInspectByDrag={handleEnterInspectByDrag}
-          onDoubleClickToggle={handleDoubleClickToggle}
-        />
+          <PhoneCameraRig
+            sceneMode={resolvedSceneMode}
+            cameraPreset={cameraPreset}
+            cameraViewNonce={cameraViewNonce}
+            pointerLockedByKey={pointerLockedByKey}
+            isHoveringKeyRef={isHoveringKeyRef}
+            onEnterInspectByDrag={handleEnterInspectByDrag}
+            onDoubleClickToggle={handleDoubleClickToggle}
+          />
 
-        <AdaptiveQualityMonitor quality={quality} onPerfDegrade={onPerfDegrade} />
+          <AdaptiveQualityMonitor quality={quality} onPerfDegrade={onPerfDegrade} />
 
-        <SceneRenderPipeline
-          quality={quality}
-          hdrOffscreen={renderOptions.hdrOffscreen}
-          msaa={renderOptions.msaa}
-          gtao={renderOptions.gtao}
-          smaa={renderOptions.smaa}
-          bloom={renderOptions.bloom}
-          agxOutput={renderOptions.agxOutput}
-          benchmarkSpin={benchmarkSpin}
-          vibrator={vibrator}
-        />
-      </Canvas>
+          <SceneRenderPipeline
+            quality={quality}
+            hdrOffscreen={renderOptions.hdrOffscreen}
+            msaa={renderOptions.msaa}
+            gtao={renderOptions.gtao}
+            smaa={renderOptions.smaa}
+            bloom={renderOptions.bloom}
+            agxOutput={renderOptions.agxOutput}
+            benchmarkSpin={benchmarkSpin}
+            vibrator={vibrator}
+            backdropCanvasRef={backdropCanvasRef}
+            onBackdropUpdated={onBackdropUpdated}
+          />
+        </Canvas>
+      </div>
     </div>
   );
 }

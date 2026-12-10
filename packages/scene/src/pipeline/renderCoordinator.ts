@@ -100,6 +100,8 @@ export class SceneRenderCoordinator {
   lcdDirty = true;
   stageCacheValid = false;
   stableFrames = 0;
+  /** 仅由连续运动（相机移动/旋转、基准旋转、马达震动）清零的稳定计数，与按键微动等普通脏标解耦 */
+  motionStableFrames = 1;
   lastFrameUsedFastPath = false;
   isInteractingMotion = false;
   ultraTransmissionActive = false;
@@ -116,6 +118,8 @@ export class SceneRenderCoordinator {
   flushLcdTexture: ((gl: THREE.WebGLRenderer) => void) | null = null;
   /** 可选钩子：运动中临时降级/静止后恢复 Ultra 水晶键帽真透射 */
   setUltraTransmissionMode: ((enabled: boolean) => void) | null = null;
+  /** 可选钩子：在最终画面输出到默认帧缓冲后同步低分辨率 2D 镜像背景，供 Liquid Glass 真实折射 3D 场景 */
+  onBackdropFrameRendered: ((gl: THREE.WebGLRenderer, force: boolean) => void) | null = null;
 
   private lastViewMat = new Float32Array(16);
   private lastProjMat = new Float32Array(16);
@@ -156,7 +160,8 @@ export class SceneRenderCoordinator {
       this.lastViewMat.set(viewElems);
       this.lastProjMat.set(projElems);
       this.cameraInitialized = true;
-      // Why: 仅相机移动不会改变平行光与手机的相对位置，因此无需重绘 ShadowMap。
+      // Why: 仅相机移动不会改变平行光与手机的相对位置，因此无需重绘 ShadowMap；但需清零 motionStableFrames 供 Ultra 动态降级判断。
+      this.motionStableFrames = 0;
       this.markStageDirty(false);
       this.isInteractingMotion = true;
       return true;

@@ -18,6 +18,7 @@ import {
   LCD_WIDTH,
   LcdTextureController,
   projectObjectScissorRect,
+  renderLcdFastPathWithStencil,
   resolveEffectiveDpr,
   resolveSemanticKeyFromHit,
   sceneModeToPersistedCameraMode,
@@ -217,8 +218,129 @@ describe('渲染脏状态协调器与视锥包围盒 Scissor 裁剪', () => {
     expect(rect).not.toBeNull();
     const areaRatio = (rect!.width * rect!.height) / (1280 * 720);
     expect(areaRatio).toBeLessThan(0.35);
+
+    // 按键按压调用 markStageDirty 不得清零 motionStableFrames，仅相机移动才清零
+    coord.motionStableFrames = 3;
+    coord.markStageDirty(false);
+    expect(coord.stageDirty).toBe(true);
+    expect(coord.motionStableFrames).toBe(3);
+
+    cam.position.set(0.05, 0.0725, 0.258);
+    cam.updateMatrixWorld(true);
+    expect(coord.syncCameraMotion(cam)).toBe(true);
+    expect(coord.motionStableFrames).toBe(0);
+
     phoneBox.geometry.dispose();
     (phoneBox.material as THREE.Material).dispose();
+  });
+
+  it('masks FrontGlass to visible ScreenLCD pixels via Stencil two-pass and restores renderer/material states', () => {
+    const scene = new THREE.Scene();
+    const cam = new THREE.PerspectiveCamera(34, 16 / 9, 0.004, 32);
+    cam.position.set(0.08, 0.09, 0.22);
+    cam.lookAt(0, 0.0773, 0);
+    cam.updateMatrixWorld(true);
+    cam.updateProjectionMatrix();
+
+    const screenGeo = new THREE.PlaneGeometry(0.036, 0.048);
+    const screenMat = new THREE.MeshStandardMaterial();
+    const screenMesh = new THREE.Mesh(screenGeo, screenMat);
+    screenMesh.position.set(0, 0.0773, 0.00542);
+    screenMesh.updateMatrixWorld(true);
+
+    const glassGeo = new THREE.PlaneGeometry(0.048, 0.11);
+    const glassMat = new THREE.MeshPhysicalMaterial({ transparent: true, depthWrite: false });
+    const frontGlassMesh = new THREE.Mesh(glassGeo, glassMat);
+    frontGlassMesh.position.set(0, 0.05662, 0.00659);
+    frontGlassMesh.updateMatrixWorld(true);
+    scene.add(screenMesh, frontGlassMesh);
+
+    const passes: Array<{
+      screenOnLayer: boolean;
+      glassOnLayer: boolean;
+      screenStencilWrite: boolean;
+      screenStencilZPass: number;
+      glassStencilWrite: boolean;
+      glassStencilWriteMask: number;
+      glassStencilFunc: number;
+      glassStencilRef: number;
+    }> = [];
+    const calls: string[] = [];
+
+    const mockGl = {
+      autoClear: true,
+      toneMapping: THREE.CustomToneMapping,
+      shadowMap: { enabled: true },
+      state: {
+        buffers: {
+          stencil: {
+            setMask: (m: number) => calls.push(`stencilMask:${m}`),
+            setClear: (v: number) => calls.push(`stencilClear:${v}`),
+          },
+        },
+      },
+      setRenderTarget: () => calls.push('setRenderTarget'),
+      setScissor: () => calls.push('setScissor'),
+      setScissorTest: (on: boolean) => calls.push(`scissor:${on}`),
+      clear: (c: boolean, d: boolean, s: boolean) => calls.push(`clear:${c},${d},${s}`),
+      render: () => {
+        passes.push({
+          screenOnLayer: screenMesh.layers.isEnabled(2),
+          glassOnLayer: frontGlassMesh.layers.isEnabled(2),
+          screenStencilWrite: screenMat.stencilWrite,
+          screenStencilZPass: screenMat.stencilZPass,
+          glassStencilWrite: glassMat.stencilWrite,
+          glassStencilWriteMask: glassMat.stencilWriteMask,
+          glassStencilFunc: glassMat.stencilFunc,
+          glassStencilRef: glassMat.stencilRef,
+        });
+      },
+    } as unknown as THREE.WebGLRenderer;
+
+    const fakeTarget = {} as THREE.WebGLRenderTarget;
+    const ran = renderLcdFastPathWithStencil({
+      gl: mockGl,
+      scene,
+      camera: cam,
+      stageCacheTarget: fakeTarget,
+      screenMesh,
+      frontGlassMesh,
+      physW: 1280,
+      physH: 720,
+    });
+
+    expect(ran).toBe(true);
+    expect(calls).toContain('stencilMask:255');
+    expect(calls).toContain('clear:false,false,true');
+    expect(calls[calls.length - 1]).toBe('scissor:false');
+    expect(passes).toHaveLength(2);
+    // Pass 1：仅绘制 ScreenLCD 并写 stencil=1
+    expect(passes[0]!.screenOnLayer).toBe(true);
+    expect(passes[0]!.glassOnLayer).toBe(false);
+    expect(passes[0]!.screenStencilWrite).toBe(true);
+    expect(passes[0]!.screenStencilZPass).toBe(THREE.ReplaceStencilOp);
+    // Pass 2：仅绘制 FrontGlass 且开启 Stencil 测试（stencilWrite=true + mask=0x00 + EqualStencilFunc）
+    expect(passes[1]!.screenOnLayer).toBe(false);
+    expect(passes[1]!.glassOnLayer).toBe(true);
+    expect(passes[1]!.glassStencilWrite).toBe(true);
+    expect(passes[1]!.glassStencilWriteMask).toBe(0x00);
+    expect(passes[1]!.glassStencilFunc).toBe(THREE.EqualStencilFunc);
+    expect(passes[1]!.glassStencilRef).toBe(1);
+
+    // 退出后材质、layer 与渲染器状态必须完全恢复
+    expect(screenMesh.layers.isEnabled(2)).toBe(false);
+    expect(frontGlassMesh.layers.isEnabled(2)).toBe(false);
+    expect(screenMat.stencilWrite).toBe(false);
+    expect(glassMat.stencilWrite).toBe(false);
+    expect(glassMat.stencilWriteMask).toBe(0xff);
+    expect(glassMat.stencilFunc).toBe(THREE.AlwaysStencilFunc);
+    expect(mockGl.autoClear).toBe(true);
+    expect(mockGl.shadowMap.enabled).toBe(true);
+
+    screenGeo.dispose();
+    glassGeo.dispose();
+    screenMat.dispose();
+    glassMat.dispose();
   });
 });
 

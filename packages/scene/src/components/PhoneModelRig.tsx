@@ -130,6 +130,7 @@ export function PhoneModelRig({
     matHandleRef.current?.setQuality(quality);
     const coordinator = getSceneCoordinator(scene);
     coordinator.ultraTransmissionActive = quality === 'ultra';
+    coordinator.motionStableFrames = 1;
     coordinator.markShadowDirty();
     invalidate();
   }, [quality, scene, invalidate]);
@@ -233,7 +234,7 @@ export function PhoneModelRig({
       }
       pressedPointerKeys.current.clear();
       onKeyPointerActiveChange?.(false);
-      getSceneCoordinator(scene).markStageDirty(true);
+      getSceneCoordinator(scene).markStageDirty(false);
       invalidate();
     };
     window.addEventListener('pointerup', releaseAllPointers);
@@ -287,12 +288,14 @@ export function PhoneModelRig({
 
     const anyAnimating = stepKeyAnimations(keyTargets.list, pressedPointerKeys.current, activePressedKeys);
     if (anyAnimating) {
-      bodyMoved = true;
       state.invalidate();
     }
 
+    // Why: 机身整体旋转/震动需刷新 ShadowMap；单个按键仅 0.21mm 微动且 CrystalCap 不投射阴影，仅刷新舞台即可。
     if (bodyMoved) {
       coordinator.markStageDirty(true);
+    } else if (anyAnimating) {
+      coordinator.markStageDirty(false);
     }
 
     // 根据相机距离与视角倾角按需启停 LCD Mipmap（正面特写关闭全链 generateMipmap，远距/斜角开启各向异性 Mipmap）
@@ -316,7 +319,7 @@ export function PhoneModelRig({
     pressedPointerKeys.current.set(e.pointerId, { semanticKey, keyId: target.keyId });
     onKeyPointerActiveChange?.(true);
     onKeyInteraction(semanticKey, true);
-    getSceneCoordinator(scene).markStageDirty(true);
+    getSceneCoordinator(scene).markStageDirty(false);
     invalidate();
   };
 
@@ -326,7 +329,7 @@ export function PhoneModelRig({
     pressedPointerKeys.current.delete(e.pointerId);
     onKeyPointerActiveChange?.(pressedPointerKeys.current.size > 0);
     onKeyInteraction(prev.semanticKey, false);
-    getSceneCoordinator(scene).markStageDirty(true);
+    getSceneCoordinator(scene).markStageDirty(false);
     invalidate();
   };
 

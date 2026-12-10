@@ -64,6 +64,7 @@ export interface PhoneBenchSceneProps {
   onHoveredKeyChange?: (semanticKey: string | null) => void;
   onMetrics?: (metrics: SceneBenchmarkMetrics) => void;
   onFrameRendered?: (renderedAtMs: number) => void;
+  onBackdropUpdated?: () => void;
   onLoadError?: (err: Error) => void;
   benchmarkSpin?: boolean;
 }

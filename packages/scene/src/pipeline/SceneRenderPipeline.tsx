@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
 import { useFrame, useStore, useThree } from '@react-three/fiber';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
@@ -7,7 +7,8 @@ import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import type { QualityTier } from '@/materials/i518Materials';
 import { DualKawaseBloom } from '@/pipeline/DualKawaseBloom';
 import { FastGtaoController } from '@/pipeline/FastGtaoPass';
-import { getSceneCoordinator, projectObjectScissorRect } from '@/pipeline/renderCoordinator';
+import { renderLcdFastPathWithStencil } from '@/pipeline/lcdFastPath';
+import { getSceneCoordinator } from '@/pipeline/renderCoordinator';
 import { createLinearCopyMaterial, createUberOutputMaterial } from '@/pipeline/uberOutputShader';
 import type { RenderOptions } from '@/renderOptions';
 
@@ -18,9 +19,12 @@ export interface SceneRenderPipelineProps extends Pick<
   quality: QualityTier;
   benchmarkSpin?: boolean;
   vibrator?: boolean;
+  backdropCanvasRef?: RefObject<HTMLCanvasElement | null>;
+  onBackdropUpdated?: () => void;
 }
 
-const LCD_OVERLAY_LAYER = 2;
+const BACKDROP_SYNC_INTERVAL_MS = 240;
+const BACKDROP_MAX_WIDTH = 640;
 
 interface PipelineResources {
   mainTarget: THREE.WebGLRenderTarget;
@@ -67,12 +71,21 @@ export function SceneRenderPipeline({
   agxOutput,
   benchmarkSpin = false,
   vibrator = false,
+  backdropCanvasRef,
+  onBackdropUpdated,
 }: SceneRenderPipelineProps) {
   const size = useThree((s) => s.size);
   const dpr = useThree((s) => s.viewport.dpr);
   const store = useStore();
 
   const resRef = useRef<PipelineResources | null>(null);
+  const lastBackdropSyncAtRef = useRef(0);
+  const backdropCtxRef = useRef<CanvasRenderingContext2D | null>(null);
+  const onBackdropUpdatedRef = useRef(onBackdropUpdated);
+
+  useEffect(() => {
+    onBackdropUpdatedRef.current = onBackdropUpdated;
+  }, [onBackdropUpdated]);
 
   useEffect(() => {
     const state = store.getState();
@@ -91,12 +104,14 @@ export function SceneRenderPipeline({
       type: rtType,
       samples,
       depthBuffer: true,
-      stencilBuffer: false,
+      // Why: WebGL2 使用 DEPTH24_STENCIL8 打包缓冲（同为 4B/px 零额外显存），供 LCD 增量快路径做像素级 Stencil 遮罩，
+      // 防止 FrontGlass 在斜角 AABB Scissor 内对屏幕外机身区域反复叠加混合。
+      stencilBuffer: true,
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
     });
 
-    // 若开启 MSAA，则需要独立的非 MSAA 静态舞台缓存（含 Color + Depth）供 LCD 增量快路径局部覆写；
+    // 若开启 MSAA，则需要独立的非 MSAA 静态舞台缓存（含 Color + Depth + Stencil）供 LCD 增量快路径局部覆写；
     // 若未开启 MSAA，直接复用 mainTarget，零额外显存与拷贝开销。
     const stageCacheTarget =
       samples > 0
@@ -104,7 +119,7 @@ export function SceneRenderPipeline({
             type: rtType,
             samples: 0,
             depthBuffer: true,
-            stencilBuffer: false,
+            stencilBuffer: true,
             minFilter: THREE.LinearFilter,
             magFilter: THREE.LinearFilter,
           })
@@ -242,9 +257,13 @@ export function SceneRenderPipeline({
     // 在绘制前把本帧待提交的 LCD ROI 脏矩形通过 `texSubImage2D` 刷入显存
     coordinator.flushLcdTexture?.(gl);
 
-    // Ultra 自适应透射策略：动态旋转/拖拽期间切到高锐度薄层水晶键帽避免二次全场景透射，停稳后自动切回真透射并缓存
+    // Ultra 自适应透射策略：仅在相机连续拖拽/旋转/震动等连续运动期间临时切至薄层水晶键帽，
+    // 静态交互（如按动单个实体按键、背光变化）不触发全键盘材质切换，避免其余 15 个按键产生集体“下沉/回弹”假象。
+    if (continuousMotion) {
+      coordinator.motionStableFrames = 0;
+    }
     if (quality === 'ultra') {
-      const wantUltraTransmission = !continuousMotion && coordinator.stableFrames >= 1;
+      const wantUltraTransmission = !continuousMotion && coordinator.motionStableFrames >= 1;
       if (coordinator.ultraTransmissionActive !== wantUltraTransmission) {
         coordinator.setUltraTransmissionMode?.(wantUltraTransmission);
         coordinator.ultraTransmissionActive = wantUltraTransmission;
@@ -257,7 +276,6 @@ export function SceneRenderPipeline({
 
     const desiredToneMapping = agxOutput ? THREE.CustomToneMapping : THREE.NoToneMapping;
     const screenMesh = coordinator.activeScreenMesh;
-    const bezelMesh = coordinator.activeScreenBezelMesh;
     const frontGlassMesh = coordinator.activeFrontGlassMesh;
 
     const canUseLcdFastPath =
@@ -298,63 +316,56 @@ export function SceneRenderPipeline({
       }
     };
 
-    // ─── 路径 A：静态舞台缓存 + LCD 局部增量快路径（总计 3~4 Draw Calls）───
+    const syncBackdropCanvas = (force: boolean) => {
+      const dst = backdropCanvasRef?.current;
+      if (!dst) return;
+      const now = performance.now();
+      if (!force && now - lastBackdropSyncAtRef.current < BACKDROP_SYNC_INTERVAL_MS) {
+        return;
+      }
+      const src = gl.domElement;
+      if (src.width <= 0 || src.height <= 0) return;
+
+      // Why: Liquid Glass 采样背景后均叠加毛玻璃模糊与边缘折射，1/2 且上限 640px 宽的 2D 镜像层仅占原像素 1/16，
+      // 既可在默认帧缓冲 Swap 前同步抓取真实 3D 手机画面（无需 preserveDrawingBuffer: true），又不回退 3D 性能。
+      const scale = Math.min(0.5, BACKDROP_MAX_WIDTH / src.width);
+      const dstW = Math.max(1, Math.round(src.width * scale));
+      const dstH = Math.max(1, Math.round(src.height * scale));
+      if (dst.width !== dstW || dst.height !== dstH) {
+        dst.width = dstW;
+        dst.height = dstH;
+        backdropCtxRef.current = null;
+      }
+      const ctx = (backdropCtxRef.current ??= dst.getContext('2d'));
+      if (!ctx) return;
+      ctx.drawImage(src, 0, 0, dstW, dstH);
+      lastBackdropSyncAtRef.current = now;
+      onBackdropUpdatedRef.current?.();
+      coordinator.onBackdropFrameRendered?.(gl, force);
+    };
+
+    // ─── 路径 A：静态舞台缓存 + LCD 局部增量快路径（Stencil 像素级遮罩，总计 2 Draw Calls + 1 Uber）───
     if (canUseLcdFastPath && screenMesh && frontGlassMesh) {
       coordinator.lastFrameUsedFastPath = true;
+      let lcdUpdated = false;
       if (coordinator.lcdDirty) {
         coordinator.lcdDirty = false;
-        // Why: 以 ScreenLCD 紧凑 2D 投影区域裁剪，并同步重绘不透明 ScreenLCD 与 ScreenInnerBezel 再叠加 FrontGlass，
-        // 避免 FrontGlass 边缘在多次 LCD 刷新后于静态底图上重复混合发白。
-        const lcdScissor = projectObjectScissorRect(screenMesh, camera, res.physW, res.physH, 2);
-        if (lcdScissor) {
-          const prevAutoClear = gl.autoClear;
-          const prevShadowEnabled = gl.shadowMap.enabled;
-          const prevBg = scene.background;
-          const prevMask = camera.layers.mask;
-          const screenMat = screenMesh.material as THREE.Material;
-          const bezelMat = bezelMesh ? (bezelMesh.material as THREE.Material) : null;
-          const prevDepthWrite = screenMat.depthWrite;
-          const prevDepthFunc = screenMat.depthFunc;
-          const prevBezelDepthWrite = bezelMat?.depthWrite ?? true;
-          const prevBezelDepthFunc = bezelMat?.depthFunc ?? THREE.LessEqualDepth;
-
-          screenMesh.layers.enable(LCD_OVERLAY_LAYER);
-          if (bezelMesh) bezelMesh.layers.enable(LCD_OVERLAY_LAYER);
-          frontGlassMesh.layers.enable(LCD_OVERLAY_LAYER);
-          camera.layers.set(LCD_OVERLAY_LAYER);
-          scene.background = null;
-          gl.shadowMap.enabled = false;
-          gl.autoClear = false;
-          gl.toneMapping = THREE.NoToneMapping;
-          screenMat.depthWrite = false;
-          screenMat.depthFunc = THREE.LessEqualDepth;
-          if (bezelMat) {
-            bezelMat.depthWrite = false;
-            bezelMat.depthFunc = THREE.LessEqualDepth;
-          }
-
-          try {
-            gl.setRenderTarget(res.stageCacheTarget);
-            gl.setScissor(lcdScissor.x, lcdScissor.y, lcdScissor.width, lcdScissor.height);
-            gl.setScissorTest(true);
-            gl.render(scene, camera);
-          } finally {
-            gl.setScissorTest(false);
-            screenMat.depthWrite = prevDepthWrite;
-            screenMat.depthFunc = prevDepthFunc;
-            if (bezelMat) {
-              bezelMat.depthWrite = prevBezelDepthWrite;
-              bezelMat.depthFunc = prevBezelDepthFunc;
-            }
-            camera.layers.mask = prevMask;
-            scene.background = prevBg;
-            gl.shadowMap.enabled = prevShadowEnabled;
-            gl.autoClear = prevAutoClear;
-          }
-        }
+        lcdUpdated = renderLcdFastPathWithStencil({
+          gl,
+          scene,
+          camera,
+          stageCacheTarget: res.stageCacheTarget,
+          screenMesh,
+          frontGlassMesh,
+          physW: res.physW,
+          physH: res.physH,
+        });
       }
 
       runFinalOutput(res.stageCacheTarget.texture);
+      if (lcdUpdated) {
+        syncBackdropCanvas(false);
+      }
       return;
     }
 
@@ -389,55 +400,64 @@ export function SceneRenderPipeline({
     coordinator.stageDirty = false;
     coordinator.lcdDirty = false;
 
-    // 监测静止稳态：连续稳定后建立静态舞台底图 + 深度缓存，后续纯 LCD 刷新即切入 3 Draw Call 快路径
+    // 监测静止稳态：连续稳定后建立静态舞台底图 + 深度缓存，后续纯 LCD 刷新即切入 Stencil 快路径
+    let justSettled = false;
     if (continuousMotion) {
       coordinator.stableFrames = 0;
+      coordinator.motionStableFrames = 0;
       coordinator.stageCacheValid = false;
     } else {
       coordinator.stableFrames += 1;
-      // Ultra 模式下刚切到稳定帧时再触发一次重绘以切回真透射，完成后再锁定静态底图缓存
-      if (quality === 'ultra' && coordinator.stableFrames === 1 && !coordinator.ultraTransmissionActive) {
+      coordinator.motionStableFrames += 1;
+      if (quality === 'ultra' && !coordinator.ultraTransmissionActive && coordinator.motionStableFrames >= 1) {
         state.invalidate();
       } else if (coordinator.stableFrames >= 1 && !coordinator.stageCacheValid) {
-        if (res.useMsaaTarget) {
-          // 1. 将已 MSAA Resolve 的线性颜色拷贝到静态底图缓存
-          gl.autoClear = false;
-          gl.toneMapping = THREE.NoToneMapping;
-          gl.setRenderTarget(res.stageCacheTarget);
-          gl.clear(false, true, false);
-          res.copyMat.uniforms.tDiffuse!.value = res.mainTarget.texture;
-          res.fsQuad.material = res.copyMat;
-          res.fsQuad.render(gl);
-
-          // 2. 一次性写入静态不透明机身深度缓冲（临时隐藏透明玻璃以免覆盖 ScreenLCD 深度），保证任意斜角遮挡精确
-          const prevOverride = scene.overrideMaterial;
-          const prevBg = scene.background;
-          const prevShadow = gl.shadowMap.enabled;
-          const hiddenForDepth: THREE.Object3D[] = [];
-          for (let i = 0; i < coordinator.gtaoExcludedObjects.length; i++) {
-            const obj = coordinator.gtaoExcludedObjects[i]!;
-            if (obj.visible) {
-              obj.visible = false;
-              hiddenForDepth.push(obj);
-            }
-          }
-          scene.overrideMaterial = res.depthOnlyMat;
-          scene.background = null;
-          gl.shadowMap.enabled = false;
-          try {
-            gl.render(scene, camera);
-          } finally {
-            for (let i = 0; i < hiddenForDepth.length; i++) {
-              hiddenForDepth[i]!.visible = true;
-            }
-            scene.overrideMaterial = prevOverride;
-            scene.background = prevBg;
-            gl.shadowMap.enabled = prevShadow;
-          }
-          gl.autoClear = prevAutoClear;
-        }
-        coordinator.stageCacheValid = true;
+        justSettled = true;
       }
+    }
+
+    // Why: 在切换至离屏 stageCacheTarget 之前立即同步当前默认帧缓冲至 2D 镜像背景，避免驱动在 FBO 切换后隐式失效。
+    syncBackdropCanvas(justSettled);
+
+    if (justSettled) {
+      if (res.useMsaaTarget) {
+        // 1. 将已 MSAA Resolve 的线性颜色拷贝到静态底图缓存
+        gl.autoClear = false;
+        gl.toneMapping = THREE.NoToneMapping;
+        gl.setRenderTarget(res.stageCacheTarget);
+        gl.clear(false, true, true);
+        res.copyMat.uniforms.tDiffuse!.value = res.mainTarget.texture;
+        res.fsQuad.material = res.copyMat;
+        res.fsQuad.render(gl);
+
+        // 2. 一次性写入静态不透明机身深度缓冲（临时隐藏透明玻璃以免覆盖 ScreenLCD 深度），保证任意斜角遮挡精确
+        const prevOverride = scene.overrideMaterial;
+        const prevBg = scene.background;
+        const prevShadow = gl.shadowMap.enabled;
+        const hiddenForDepth: THREE.Object3D[] = [];
+        for (let i = 0; i < coordinator.gtaoExcludedObjects.length; i++) {
+          const obj = coordinator.gtaoExcludedObjects[i]!;
+          if (obj.visible) {
+            obj.visible = false;
+            hiddenForDepth.push(obj);
+          }
+        }
+        scene.overrideMaterial = res.depthOnlyMat;
+        scene.background = null;
+        gl.shadowMap.enabled = false;
+        try {
+          gl.render(scene, camera);
+        } finally {
+          for (let i = 0; i < hiddenForDepth.length; i++) {
+            hiddenForDepth[i]!.visible = true;
+          }
+          scene.overrideMaterial = prevOverride;
+          scene.background = prevBg;
+          gl.shadowMap.enabled = prevShadow;
+        }
+        gl.autoClear = prevAutoClear;
+      }
+      coordinator.stageCacheValid = true;
     }
   }, 1);
 
