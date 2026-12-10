@@ -1,9 +1,10 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type { I518ManifestV1 } from '@bbk-cappuccino/device-i518';
 import { MockTransport, TauriTransport } from '@bbk-cappuccino/emu-client';
 import type { QualityTier, SceneBenchmarkMetrics } from '@bbk-cappuccino/scene';
 import { runGetUserMediaSmoke, runWebAudioSpatialSmoke } from '@/diagnostics';
+import { getLatestSceneMetrics, subscribeSceneMetrics } from '@/stores/frameChannel';
 import { useAppStore } from '@/stores/useAppStore';
 import type { RuntimeInfo } from '@/types';
 import { roundNumber, sleep } from '@/utils/timing';
@@ -12,7 +13,6 @@ export interface UseP0AutoBenchOptions {
   isTauriEnv: boolean;
   runtimeInfo: RuntimeInfo | null;
   manifest: I518ManifestV1 | null;
-  metrics: SceneBenchmarkMetrics | null;
   metricsRef: React.RefObject<SceneBenchmarkMetrics | null>;
   setBenchmarkSpin: (spinning: boolean) => void;
   setQuality: (tier: QualityTier) => void;
@@ -70,18 +70,27 @@ export function useP0AutoBench({
   isTauriEnv,
   runtimeInfo,
   manifest,
-  metrics,
   metricsRef,
   setBenchmarkSpin,
   setQuality,
 }: UseP0AutoBenchOptions): void {
   const benchRanRef = useRef(false);
+  const [hasMetrics, setHasMetrics] = useState(() => getLatestSceneMetrics() !== null);
+
+  useEffect(() => {
+    if (hasMetrics) return;
+    return subscribeSceneMetrics(() => {
+      if (getLatestSceneMetrics() !== null) {
+        setHasMetrics(true);
+      }
+    });
+  }, [hasMetrics]);
 
   useEffect(() => {
     const isAutoBench =
       Boolean(runtimeInfo?.autoBench) ||
       (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('p0bench') === '1');
-    if (!isAutoBench || !manifest || !metrics || (isTauriEnv && !runtimeInfo) || benchRanRef.current) {
+    if (!isAutoBench || !manifest || !hasMetrics || (isTauriEnv && !runtimeInfo) || benchRanRef.current) {
       return;
     }
     benchRanRef.current = true;
@@ -128,7 +137,8 @@ export function useP0AutoBench({
       const camRes = await runGetUserMediaSmoke();
       const sidecarSmoke = isTauriEnv ? await runSidecarSmokeSuite(runtimeInfo) : { skipped: true };
 
-      const finalMetrics = metricsRef.current ?? metrics;
+      const finalMetrics = metricsRef.current ?? getLatestSceneMetrics();
+      if (!finalMetrics) return;
       const report = {
         runtime: runtimeInfo?.runtime ?? 'browser',
         viewport: {
@@ -150,5 +160,5 @@ export function useP0AutoBench({
         await invoke('report_p0_benchmark', { report });
       }
     })();
-  }, [manifest, metrics, isTauriEnv, runtimeInfo, metricsRef, setBenchmarkSpin, setQuality]);
+  }, [manifest, hasMetrics, isTauriEnv, runtimeInfo, metricsRef, setBenchmarkSpin, setQuality]);
 }

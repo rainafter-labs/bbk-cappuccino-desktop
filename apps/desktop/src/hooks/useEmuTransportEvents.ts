@@ -2,6 +2,7 @@ import { useCallback, type MutableRefObject } from 'react';
 import type { WebAudioEngine } from '@bbk-cappuccino/audio';
 import type { EmuEvent, EmuFrameEvent, EmuTransport } from '@bbk-cappuccino/emu-client';
 import { MESSAGES } from '@/i18n';
+import { publishEmuFrame } from '@/stores/frameChannel';
 import { useAppStore } from '@/stores/useAppStore';
 import { useEmulatorStore } from '@/stores/useEmulatorStore';
 import { saveScreenshotPayload } from '@/utils/screenshot';
@@ -22,8 +23,9 @@ export function useEmuTransportEvents({ isTauriEnv, getAudioEngine, audioEngineR
 
       const unsubFrame = target.onFrame((frame: EmuFrameEvent) => {
         if (!isCurrentKind()) return;
+        // Why: 高频 LCD 帧经由零 React 重渲染总线直通 Three.js 纹理控制器，仅在启动阶段切换一次 phase。
+        publishEmuFrame(frame);
         const cur = useEmulatorStore.getState();
-        cur.setLatestFrame(frame);
         if (cur.phase === 'booting' || cur.phase === 'connecting') {
           cur.setPhase('running');
         }

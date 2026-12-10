@@ -11,7 +11,7 @@ import {
 } from '@bbk-cappuccino/ui';
 import { PeripheralControls, type PeripheralControlsProps } from '@/components/PeripheralControls';
 import type { I518Variant } from '@bbk-cappuccino/device-i518';
-import type { QualityTier, SceneBenchmarkMetrics } from '@bbk-cappuccino/scene';
+import type { QualityTier } from '@bbk-cappuccino/scene';
 import { RenderControlsCard } from '@/components/RenderControlsCard';
 import { RuntimeMetricsCard } from '@/components/RuntimeMetricsCard';
 import { SmokeTestsCard } from '@/components/SmokeTestsCard';
@@ -28,7 +28,6 @@ export interface DiagnosticsPanelProps extends PeripheralControlsProps {
   quality: QualityTier;
   benchmarkSpin: boolean;
   runtimeInfo: RuntimeInfo | null;
-  metrics: SceneBenchmarkMetrics | null;
   keyLatencyMs: number | null;
   isTauriEnv: boolean;
   transportMode: TransportMode;
@@ -60,7 +59,6 @@ export function DiagnosticsPanel({
   quality,
   benchmarkSpin,
   runtimeInfo,
-  metrics,
   keyLatencyMs,
   isTauriEnv,
   transportMode,
@@ -136,7 +134,7 @@ export function DiagnosticsPanel({
                 onRunBench={onRunBench}
               />
 
-              <RuntimeMetricsCard t={t} runtimeInfo={runtimeInfo} metrics={metrics} keyLatencyMs={keyLatencyMs} />
+              <RuntimeMetricsCard t={t} runtimeInfo={runtimeInfo} keyLatencyMs={keyLatencyMs} />
 
               <TransportControlsCard
                 t={t}

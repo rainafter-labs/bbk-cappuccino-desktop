@@ -1,18 +1,19 @@
-import type { SceneBenchmarkMetrics } from '@bbk-cappuccino/scene';
+import { useSyncExternalStore } from 'react';
 import { MESSAGES, type Locale } from '@/i18n';
+import { getLatestSceneMetrics, subscribeSceneMetrics } from '@/stores/frameChannel';
 import { useEmulatorStore } from '@/stores/useEmulatorStore';
 import type { RuntimeInfo } from '@/types';
 
 export interface RuntimeMetricsCardProps {
   t: (typeof MESSAGES)[Locale];
   runtimeInfo: RuntimeInfo | null;
-  metrics: SceneBenchmarkMetrics | null;
   keyLatencyMs: number | null;
 }
 
-/** 展示宿主运行时、显卡状态、实时帧率与按键延迟 */
-export function RuntimeMetricsCard({ t, runtimeInfo, metrics, keyLatencyMs }: RuntimeMetricsCardProps) {
+/** 展示宿主运行时、显卡状态、实时帧率与按键延迟（仅在面板可见时按需订阅指标） */
+export function RuntimeMetricsCard({ t, runtimeInfo, keyLatencyMs }: RuntimeMetricsCardProps) {
   const gpuStatus = useEmulatorStore((s) => s.gpuStatus);
+  const metrics = useSyncExternalStore(subscribeSceneMetrics, getLatestSceneMetrics, getLatestSceneMetrics);
   return (
     <section className="lg-group">
       <div className="lg-group-header">

@@ -19,6 +19,7 @@ import { useGamepadMapping } from '@/hooks/useGamepadMapping';
 import { useKeyboardMapping } from '@/hooks/useKeyboardMapping';
 import { useP0AutoBench } from '@/hooks/useP0AutoBench';
 import { MESSAGES } from '@/i18n';
+import { publishSceneMetrics, subscribeEmuFrames } from '@/stores/frameChannel';
 import { useAppStore } from '@/stores/useAppStore';
 import { useEmulatorStore } from '@/stores/useEmulatorStore';
 import { sleep } from '@/utils/timing';
@@ -72,7 +73,6 @@ export function App() {
   const keypadLed = useEmulatorStore((s) => s.keypadLed);
   const vibrator = useEmulatorStore((s) => s.vibrator);
   const sidecarBooted = useEmulatorStore((s) => s.sidecarBooted);
-  const latestFrame = useEmulatorStore((s) => s.latestFrame);
   const pressedKeys = useEmulatorStore((s) => s.pressedKeys);
   const loadError = useEmulatorStore((s) => s.loadError);
   const crashDetail = useEmulatorStore((s) => s.crashDetail);
@@ -87,7 +87,6 @@ export function App() {
   const setTransportMode = useEmulatorStore((s) => s.setTransportMode);
 
   const [benchmarkSpin, setBenchmarkSpin] = useState(false);
-  const [metrics, setMetrics] = useState<SceneBenchmarkMetrics | null>(null);
   const metricsRef = useRef<SceneBenchmarkMetrics | null>(null);
 
   const session = useEmuSession({ isTauriEnv });
@@ -194,7 +193,6 @@ export function App() {
     isTauriEnv,
     runtimeInfo,
     manifest: session.manifest,
-    metrics,
     metricsRef,
     setBenchmarkSpin,
     setQuality: (tier) => updatePrefs({ quality: tier }),
@@ -202,7 +200,7 @@ export function App() {
 
   const handleMetrics = useCallback((m: SceneBenchmarkMetrics) => {
     metricsRef.current = m;
-    setMetrics(m);
+    publishSceneMetrics(m);
   }, []);
 
   const run5SecBenchmark = useCallback(async () => {
@@ -250,7 +248,7 @@ export function App() {
             cameraPreset={cameraPreset}
             cameraViewNonce={cameraViewNonce}
             showKeyHints={altHintsActive}
-            latestFrame={latestFrame}
+            subscribeFrames={subscribeEmuFrames}
             activePressedKeys={pressedKeys}
             onKeyInteraction={session.handleKeyInteraction}
             onCameraModeChange={setCameraMode}
@@ -288,7 +286,6 @@ export function App() {
         quality={quality}
         benchmarkSpin={benchmarkSpin}
         runtimeInfo={runtimeInfo}
-        metrics={metrics}
         keyLatencyMs={keyLatencyMs}
         isTauriEnv={isTauriEnv}
         transportMode={transportMode}
