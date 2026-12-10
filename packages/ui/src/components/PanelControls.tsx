@@ -10,6 +10,7 @@ import {
   SelectValue,
 } from '@ui-sdk/react/select';
 import { Switch, type SwitchProps } from '@/components/liquid-glass/controls/Switch';
+import { defaultPopupContainer } from '@/components/liquid-glass/glass-popup';
 
 export type PanelButtonVariant = 'quiet' | 'solid' | 'destructive' | 'ghost';
 export type PanelButtonSize = 'xs' | 'sm' | 'md';
@@ -96,6 +97,7 @@ export function PanelSelect({
 
   return (
     <Select
+      container={defaultPopupContainer()}
       {...controlled}
       {...initial}
       onValueChange={(next: unknown) => onValueChange?.((next as string | null) ?? null)}

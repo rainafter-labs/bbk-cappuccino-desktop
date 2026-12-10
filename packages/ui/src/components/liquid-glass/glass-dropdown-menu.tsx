@@ -34,7 +34,7 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, type MenuProps
 import { Children, cloneElement, createContext, isValidElement, useContext, type CSSProperties, type ComponentProps, type ReactElement, type ReactNode } from 'react'
 
 import type { GlassTempo } from './engine'
-import { GlassPopupAnchor, GlassPopupContext, GlassPopupSurface, OVER_CENTER, OVER_EDGE, spellLabel, useGlassPopup } from './glass-popup'
+import { GlassPopupAnchor, GlassPopupContext, GlassPopupSurface, OVER_CENTER, OVER_EDGE, defaultPopupContainer, spellLabel, useGlassPopup } from './glass-popup'
 
 export type GlassDropdownMenuProps = MenuProps & {
   /**
@@ -66,10 +66,10 @@ export type GlassDropdownMenuContentProps = { children?: ReactNode; className?: 
 
 export type GlassDropdownMenuItemProps = { className?: string } & Omit<ComponentProps<typeof MenuItem>, 'className' | 'render'>
 
-export function GlassDropdownMenu({ children, over, from = 'top', tempo, ...options }: GlassDropdownMenuProps) {
+export function GlassDropdownMenu({ children, over, from = 'top', tempo, container, ...options }: GlassDropdownMenuProps) {
   const popup = useGlassPopup({ opening: over ? 'morph' : 'stretch', from, tempo })
   return (
-    <Menu {...options}>
+    <Menu container={container ?? defaultPopupContainer()} {...options}>
       <OverContext.Provider value={over}>
         <GlassPopupContext.Provider value={popup}>{children}</GlassPopupContext.Provider>
       </OverContext.Provider>

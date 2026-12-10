@@ -14,7 +14,7 @@ import { Select, SelectContent, SelectItem, SelectLabel, SelectList, SelectTrigg
 import type { CSSProperties, ReactNode } from 'react'
 
 import type { GlassTempo } from './engine'
-import { GlassPopupAnchor, GlassPopupSurface, useGlassPopup } from './glass-popup'
+import { GlassPopupAnchor, GlassPopupSurface, defaultPopupContainer, useGlassPopup } from './glass-popup'
 
 export type GlassSelectOption = { value: string; label: ReactNode; disabled?: boolean }
 
@@ -39,6 +39,7 @@ export function GlassSelect({ label, options, value, defaultValue, onValueChange
 
   return (
     <Select
+      container={defaultPopupContainer()}
       {...controlled}
       {...initial}
       onValueChange={(next: unknown) => onValueChange?.((next as string | null) ?? null)}

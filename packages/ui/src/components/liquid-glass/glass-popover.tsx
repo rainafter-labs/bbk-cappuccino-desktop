@@ -26,7 +26,7 @@ import { Popover, PopoverClose, PopoverContent, PopoverDescription, PopoverTitle
 import { useContext, type ComponentProps, type ReactNode } from 'react'
 
 import type { GlassTempo } from './engine'
-import { GlassPopupAnchor, GlassPopupContext, GlassPopupSurface, OVER_CENTER, OVER_EDGE, spellLabel, useGlassPopup } from './glass-popup'
+import { GlassPopupAnchor, GlassPopupContext, GlassPopupSurface, OVER_CENTER, OVER_EDGE, defaultPopupContainer, spellLabel, useGlassPopup } from './glass-popup'
 
 export type GlassPopoverProps = PopoverProps & {
   /**
@@ -70,10 +70,10 @@ const OVER = {
   edge: OVER_EDGE,
 }
 
-export function GlassPopover({ children, from = 'bottom', tempo, ...options }: GlassPopoverProps) {
+export function GlassPopover({ children, from = 'bottom', tempo, container, ...options }: GlassPopoverProps) {
   const popup = useGlassPopup({ opening: 'morph', from, tempo })
   return (
-    <Popover {...options}>
+    <Popover container={container ?? defaultPopupContainer()} {...options}>
       <GlassPopupContext.Provider value={popup}>{children}</GlassPopupContext.Provider>
     </Popover>
   )

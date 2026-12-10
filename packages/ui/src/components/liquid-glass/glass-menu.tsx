@@ -62,7 +62,7 @@ import { Children, createContext, useContext, useLayoutEffect, useRef, type Comp
 
 import { GlassCard } from './glass-card'
 import type { GlassTempo } from './engine'
-import { GlassPopupAnchor, GlassPopupContext, GlassPopupSurface, SURFACE_CARD, useGlassPopup, type GlassPopupOpening } from './glass-popup'
+import { GlassPopupAnchor, GlassPopupContext, GlassPopupSurface, SURFACE_CARD, defaultPopupContainer, useGlassPopup, type GlassPopupOpening } from './glass-popup'
 
 export type GlassMenuProps = MenuProps & {
   /** `grow`（默认）由按钮本体液化变形为菜单；`stretch` 保留原按钮高光胶囊，菜单通过液态颈部拉丝分离（与官网 Select/Dropdown 一致）。 */
@@ -98,10 +98,10 @@ const SURFACE = 'min-w-44 rounded-3xl p-1.5 text-[15px] text-neutral-900 outline
 
 const icon = { 'aria-hidden': true, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
 
-export function GlassMenu({ children, opening = 'grow', tempo, ...options }: GlassMenuProps) {
+export function GlassMenu({ children, opening = 'grow', tempo, container, ...options }: GlassMenuProps) {
   const popup = useGlassPopup({ opening, tempo })
   return (
-    <Menu {...options}>
+    <Menu container={container ?? defaultPopupContainer()} {...options}>
       <OpeningContext.Provider value={opening}>
         <GlassPopupContext.Provider value={popup}>{children}</GlassPopupContext.Provider>
       </OpeningContext.Provider>

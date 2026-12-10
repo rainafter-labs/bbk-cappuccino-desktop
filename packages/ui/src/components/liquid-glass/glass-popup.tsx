@@ -1715,6 +1715,16 @@ export function GlassPopupText({ children, delay = 0, className }: { children: s
 /** A control's children, each plain text among them in GlassPopupText: its label comes back letter by letter. */
 export const spellLabel = (children: ReactNode) => Children.map(children, (child) => (typeof child === 'string' && child.trim() ? <GlassPopupText>{child}</GlassPopupText> : child))
 
+/**
+ * 默认弹出层 Portal 容器。
+ * // Why: @ui-sdk 在支持原生 Popover Top Layer 的引擎上默认返回 null（直接挂载于触发器所在的 flex/inline-flex 容器内），
+ * // 在 WebKitGTK 2.54.4 中会导致父 inline-flex 容器缓存弹出层的固有宽度且卸载后永不刷新，从而造成顶部工具栏永久左移。
+ * // 显式将弹出层默认 Portal 至 document.body 可根除该布局污染，同时完整保留 Anchor Positioning 与 Top Layer 行为。
+ */
+export function defaultPopupContainer(): HTMLElement | undefined {
+  return typeof document !== 'undefined' ? document.body : undefined
+}
+
 /** One gooey popup: hand the result to its GlassPopupAnchor and GlassPopupSurface. `matchWidth` keeps the surface as wide as the anchor; `opening` picks the motion (see GlassPopupOpening) and `from` the way a morphing surface comes in (see GlassPopupFrom). */
 export function useGlassPopup({ matchWidth = false, opening = 'stretch', from = 'top', tempo }: { matchWidth?: boolean; opening?: GlassPopupOpening; from?: GlassPopupFrom; tempo?: GlassTempo } = {}): GlassPopup {
   const popup = useMemo(() => createMorph(matchWidth, opening, from), [matchWidth, opening, from])
