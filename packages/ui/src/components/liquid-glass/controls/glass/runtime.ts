@@ -1,4 +1,3 @@
-import { createGlassContext, glassRenderingEpoch, isGlassRenderingEnabled } from '@/glass-rendering'
 // One shared WebGL2 context draws every glass control and copies the result into each control's
 // own <canvas>, so a page full of controls never runs into the browser's GPU context limit.
 //
@@ -372,7 +371,7 @@ function setVec3(u: Vec3, hex: string) {
 
 function createRuntime() {
   const glCanvas = document.createElement('canvas')
-  const context = createGlassContext(glCanvas, { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false })
+  const context = glCanvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false })
   if (!context) return null
   const gl = context
   let glW = 0
@@ -821,7 +820,6 @@ function createRuntime() {
     classObserver.disconnect()
     cancelAnimationFrame(raf)
     views.forEach(({ canvas }) => {
-      delete canvas.dataset.glassControlReady
       canvas.width = canvas.height = 0
     })
     views.clear()
@@ -876,16 +874,9 @@ function createRuntime() {
   return instance
 }
 
-let runtimeEpoch = -1
 let runtime: ReturnType<typeof createRuntime> | null = null
 
 /** Lazily creates the shared renderer (client only). */
 export function getGlassRuntime() {
-  if (!isGlassRenderingEnabled()) return null
-  const epoch = glassRenderingEpoch()
-  if (runtimeEpoch !== epoch) {
-    runtimeEpoch = epoch
-    runtime = createRuntime()
-  }
-  return runtime
+  return (runtime ??= createRuntime())
 }

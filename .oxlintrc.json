@@ -10,7 +10,7 @@
     "**/node_modules/**",
     "target/**",
     "vendor/**",
-    "packages/ui/src/upstream/**",
+    "packages/ui/src/components/liquid-glass/**",
     ".turbo/**",
     "apps/desktop/src/bindings.ts"
   ],

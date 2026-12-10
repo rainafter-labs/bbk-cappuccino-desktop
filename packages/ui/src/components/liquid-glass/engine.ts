@@ -1,4 +1,3 @@
-import { createGlassContext, glassRenderingEpoch, isGlassRenderingEnabled } from '@/glass-rendering'
 // Liquid Glass engine — one shared WebGL2 context that draws every glass surface on the
 // page and copies each result into the surface's own 2D <canvas>, so a page full of
 // glass never hits the browser's WebGL context limit.
@@ -1604,7 +1603,7 @@ void main() {
 
 function createEngine(): GlassEngine | null {
   const glCanvas = document.createElement('canvas')
-  const gl = createGlassContext(glCanvas, { alpha: true, premultipliedAlpha: true, antialias: false })
+  const gl = glCanvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false })
   if (!gl) return null
   const compile = (type: number, src: string) => {
     const s = gl.createShader(type)
@@ -3195,15 +3194,10 @@ function createEngine(): GlassEngine | null {
 }
 
 let engine: GlassEngine | null | undefined
-let engineEpoch = -1
 
 /** The shared engine (created on first use, client only). `null` = no WebGL2: use the CSS look. */
 export function getGlassEngine(): GlassEngine | null {
-  if (typeof window === 'undefined' || !isGlassRenderingEnabled()) return null
-  const epoch = glassRenderingEpoch()
-  if (engine === undefined || engineEpoch !== epoch) {
-    engineEpoch = epoch
-    engine = createEngine()
-  }
+  if (typeof window === 'undefined') return null
+  if (engine === undefined) engine = createEngine()
   return engine
 }

@@ -25,17 +25,13 @@ export function useGlassCanvas(spec: GlassViewSpec) {
       .then((view) => {
         if (!view) return
         if (disposed) view.dispose()
-        else {
-          handle.current = view
-          canvas.dataset.glassControlReady = ''
-        }
+        else handle.current = view
       })
       .catch((error) => console.warn('Liquid glass renderer unavailable', error))
     return () => {
       disposed = true
       handle.current?.dispose()
       handle.current = null
-      delete canvas.dataset.glassControlReady
     }
   }, [])
 

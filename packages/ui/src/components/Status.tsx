@@ -12,9 +12,9 @@ export function StatusText({
   children: ReactNode;
 }) {
   return (
-    <span className="glass-status" data-tone={tone}>
+    <span className="lg-status" data-tone={tone}>
       {dot && <i aria-hidden="true" />}
-      {children}
+      <span>{children}</span>
     </span>
   );
 }
@@ -31,10 +31,10 @@ export function StatusNotice({
   children: ReactNode;
 }) {
   return (
-    <div className="glass-notice" data-tone={tone} role={tone === 'danger' ? 'alert' : undefined}>
-      {title && <strong>{title}</strong>}
-      <div>{children}</div>
-      {actions && <div className="glass-notice-actions">{actions}</div>}
+    <div className="lg-notice" data-tone={tone} role={tone === 'danger' ? 'alert' : undefined}>
+      {title && <strong className="lg-notice-title">{title}</strong>}
+      <div className="lg-notice-body">{children}</div>
+      {actions && <div className="lg-notice-actions">{actions}</div>}
     </div>
   );
 }

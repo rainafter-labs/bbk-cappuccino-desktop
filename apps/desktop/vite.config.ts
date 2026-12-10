@@ -34,7 +34,7 @@ function serveAndBundleDesktopAssets(): Plugin {
     },
     {
       route: '/assets/licenses/liquid-glass.txt',
-      filePath: path.join(uiDir, 'src/upstream/liquid-glass/LICENSE'),
+      filePath: path.join(uiDir, 'src/components/liquid-glass/LICENSE'),
       mime: 'text/plain; charset=utf-8',
       required: true,
       hint: '检查 Liquid Glass UI 的上游许可文件',
