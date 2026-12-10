@@ -1,0 +1,7 @@
+@layer theme, base, components, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities) source(none);
+@source '../../../packages/ui/src';
+@source './';
+
+@custom-variant dark (&:where(.dark, .dark *));

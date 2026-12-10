@@ -10,6 +10,7 @@
     "**/node_modules/**",
     "target/**",
     "vendor/**",
+    "packages/ui/src/upstream/**",
     ".turbo/**",
     "apps/desktop/src/bindings.ts"
   ],

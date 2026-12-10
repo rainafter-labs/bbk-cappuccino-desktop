@@ -1,7 +1,7 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useEffect, useCallback, useMemo, useRef, useState } from 'react';
 import { I518_KEY_LABELS, type I518SemanticKey, resolveKeymap } from '@bbk-cappuccino/device-i518';
 import { type GpuPowerPreference, PhoneBenchScene, type SceneBenchmarkMetrics } from '@bbk-cappuccino/scene';
-import { Button } from '@bbk-cappuccino/ui';
+import { Action, GlassToaster, toast as showGlassToast } from '@bbk-cappuccino/ui';
 import { BootProgressBadge } from '@/components/BootProgressBadge';
 import { Classic2DView } from '@/components/Classic2DView';
 import { DiagnosticsPanel } from '@/components/DiagnosticsPanel';
@@ -17,10 +17,11 @@ import { useAppStore } from '@/stores/useAppStore';
 import { useEmulatorStore } from '@/stores/useEmulatorStore';
 import { sleep } from '@/utils/timing';
 
+const TOAST_TYPES = { info: 'info', ok: 'success', warn: 'warning', danger: 'error' } as const;
 const I518_GLB_URL = '/assets/i518/i518.optimized.glb';
 
 /** BBK i518 桌面壳主应用视图：Blender 同源高级棚拍 3D 场景、菜单外设控制、Classic2D 零 WebGL 模式与多 GPU 支持 */
-export function App() {
+export function App({ glassRendering = true }: { glassRendering?: boolean }) {
   const isTauriEnv = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
   const locale = useAppStore((s) => s.locale);
@@ -52,6 +53,7 @@ export function App() {
   const setHoveredKey = useAppStore((s) => s.setHoveredKey);
   const setWizardOpen = useAppStore((s) => s.setWizardOpen);
   const setSettingsOpen = useAppStore((s) => s.setSettingsOpen);
+  const setDiagnosticsOpen = useAppStore((s) => s.setDiagnosticsOpen);
 
   const transportMode = useEmulatorStore((s) => s.transportMode);
   const runtimeInfo = useEmulatorStore((s) => s.runtimeInfo);
@@ -80,6 +82,11 @@ export function App() {
 
   const resolvedCodeMap = useMemo(() => resolveKeymap(keymapPreset, customKeymap), [keymapPreset, customKeymap]);
   const inputEnabled = !wizardOpen && !settingsOpen;
+  const previousToast = useRef<typeof toast>(null);
+  useEffect(() => {
+    if (toast && previousToast.current !== toast) showGlassToast(toast.text, { type: TOAST_TYPES[toast.tone] });
+    previousToast.current = toast;
+  }, [toast]);
 
   useKeyboardMapping({
     enabled: inputEnabled,
@@ -138,10 +145,7 @@ export function App() {
     <div className="app-shell" onPointerDown={session.unlockAudio}>
       <div className="viewport-pane">
         {isClassic2D ? (
-          <Classic2DView
-            onKeyInteraction={session.handleKeyInteraction}
-            onExit2D={() => dispatchScene({ type: 'EXIT_CLASSIC_2D', target: 'use' })}
-          />
+          <Classic2DView onKeyInteraction={session.handleKeyInteraction} />
         ) : session.manifest ? (
           <PhoneBenchScene
             glbUrl={I518_GLB_URL}
@@ -177,16 +181,15 @@ export function App() {
         ) : null}
 
         <TopControlBar
+          key={`toolbar-${glassRendering}`}
           onPowerOrBoot={() => void session.handleBootActiveFirmware()}
           onRunControl={session.handleRunControl}
           onSetSpeed={session.handleSetSpeed}
           onScreenshot={session.handleRequestScreenshot}
-          onSetPowerEnv={session.handleSetPowerEnv}
-          onToggleSd={() => session.handleToggleSd()}
-          onPickSdImage={() => void session.handlePickSdImage()}
         />
 
         <BootProgressBadge
+          key={`boot-status-${glassRendering}`}
           onRestartAfterCrash={() => void session.handleRestartSidecar()}
           onOpenWizard={() => setWizardOpen(true)}
         />
@@ -196,29 +199,33 @@ export function App() {
             <span>
               {t.perfWarningLowFps} ({perfWarningFps} FPS)
             </span>
-            <Button size="sm" onClick={() => updatePrefs({ quality: 'low' })}>
+            <Action size="sm" onClick={() => updatePrefs({ quality: 'low' })}>
               {t.perfSwitchLow}
-            </Button>
-            <Button size="sm" onClick={() => updatePrefs({ quality: 'classic2d' })}>
+            </Action>
+            <Action size="sm" onClick={() => updatePrefs({ quality: 'classic2d' })}>
               {t.perfSwitch2d}
-            </Button>
+            </Action>
             {hasUnusedDiscreteGpu && (
-              <Button size="sm" variant="primary" onClick={() => setSettingsOpen(true)}>
+              <Action size="sm" emphasis="primary" onClick={() => setSettingsOpen(true)}>
                 {t.perfSwitchDgpu}
-              </Button>
+              </Action>
             )}
-            <Button size="sm" variant="ghost" onClick={() => setPerfWarningFps(null)}>
+            <Action size="sm" onClick={() => setPerfWarningFps(null)}>
               {t.perfDismiss}
-            </Button>
+            </Action>
           </div>
         )}
 
-        <div className="hud-hint">{hoverLabel}</div>
-        {toast && <div className={`toast-pill toast-pill--${toast.tone}`}>{toast.text}</div>}
+        <div className="hud-hint">{isClassic2D ? t.classic2dSubtitle : hoverLabel}</div>
       </div>
 
       {diagnosticsOpen && (
         <DiagnosticsPanel
+          key={`diagnostics-${glassRendering}`}
+          onClose={() => setDiagnosticsOpen(false)}
+          onSetPowerEnv={session.handleSetPowerEnv}
+          onToggleSd={() => session.handleToggleSd()}
+          onPickSdImage={() => void session.handlePickSdImage()}
           locale={locale}
           t={t}
           loadError={loadError}
@@ -251,12 +258,18 @@ export function App() {
       )}
 
       <FirmwareWizardModal
+        glassRendering={glassRendering}
         isTauriEnv={isTauriEnv}
         onRefreshProfiles={session.refreshFirmwareProfiles}
         onBootFirmware={session.bootFirmwareDir}
       />
 
-      <SettingsModal onRefreshGpuStatus={session.refreshGpuStatus} onRestartApp={session.handleRestartApp} />
+      <GlassToaster key={`toaster-${glassRendering}`} gather={false} side="top" align="end" offset={70} />
+      <SettingsModal
+        glassRendering={glassRendering}
+        onRefreshGpuStatus={session.refreshGpuStatus}
+        onRestartApp={session.handleRestartApp}
+      />
     </div>
   );
 }

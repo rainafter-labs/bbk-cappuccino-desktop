@@ -16,6 +16,12 @@ describe('@bbk-cappuccino/desktop keyboard, gamepad, and Zustand stores', () => 
     expect(isEditableElement(textAreaEl)).toBe(true);
     expect(isEditableElement(editableEl)).toBe(true);
     expect(isEditableElement(bodyEl)).toBe(false);
+    const glassControl = {
+      tagName: 'BUTTON',
+      closest: (selector: string) => (selector.includes('[role="combobox"]') ? {} : null),
+    } as unknown as EventTarget;
+    expect(classifyKeyDown({ code: 'ArrowDown' }, true, glassControl)).toEqual({ kind: 'ignore' });
+    expect(classifyKeyDown({ code: 'Space' }, true, glassControl)).toEqual({ kind: 'ignore' });
 
     // 弹窗打开或焦点在输入框内时屏蔽转发
     expect(classifyKeyDown({ code: 'Escape' }, false, bodyEl)).toEqual({ kind: 'ignore' });

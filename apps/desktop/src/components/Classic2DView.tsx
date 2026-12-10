@@ -1,13 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { LCD_HEIGHT, LCD_WIDTH } from '@bbk-cappuccino/scene';
-import { Button } from '@bbk-cappuccino/ui';
-import { MESSAGES } from '@/i18n';
 import { useAppStore } from '@/stores/useAppStore';
 import { useEmulatorStore } from '@/stores/useEmulatorStore';
 
 export interface Classic2DViewProps {
   onKeyInteraction: (semanticKey: string, down: boolean) => void;
-  onExit2D: () => void;
 }
 
 const SOFTKEY_ROWS = [
@@ -41,18 +38,15 @@ const NUMPAD_ROWS = [
  * 零 WebGL 轻量 `Classic2D` 怀旧交互视图：
  * 使用原生 2D `<canvas>` 进行 240×320 像素级锐利显示（`image-rendering: pixelated`）并复现 BBK i518 黑白双色实体面板。
  */
-export function Classic2DView({ onKeyInteraction, onExit2D }: Classic2DViewProps) {
+export function Classic2DView({ onKeyInteraction }: Classic2DViewProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const imgDataRef = useRef<ImageData | null>(null);
 
-  const locale = useAppStore((s) => s.locale);
   const variant = useAppStore((s) => s.variant);
   const latestFrame = useEmulatorStore((s) => s.latestFrame);
   const backlight = useEmulatorStore((s) => s.backlight);
   const pressedKeys = useEmulatorStore((s) => s.pressedKeys);
   const sidecarBooted = useEmulatorStore((s) => s.sidecarBooted);
-
-  const t = MESSAGES[locale];
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -151,13 +145,6 @@ export function Classic2DView({ onKeyInteraction, onExit2D }: Classic2DViewProps
             </button>
           ))}
         </div>
-      </div>
-
-      <div className="classic2d-footer">
-        <span className="muted-subtitle">{t.classic2dSubtitle}</span>
-        <Button size="sm" variant="primary" onClick={onExit2D}>
-          {t.classic2dSwitch3d}
-        </Button>
       </div>
     </div>
   );

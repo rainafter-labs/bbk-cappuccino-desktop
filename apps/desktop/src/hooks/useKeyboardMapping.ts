@@ -13,9 +13,23 @@ export type ClassifiedKeyDownAction =
  */
 export function isEditableElement(target: EventTarget | null): boolean {
   if (!target || typeof target !== 'object') return false;
-  const el = target as { tagName?: string; isContentEditable?: boolean };
+  const el = target as {
+    tagName?: string;
+    isContentEditable?: boolean;
+    closest?: (selector: string) => Element | null;
+  };
   const tag = (el.tagName ?? '').toUpperCase();
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(el.isContentEditable);
+  return (
+    tag === 'INPUT' ||
+    tag === 'TEXTAREA' ||
+    tag === 'SELECT' ||
+    Boolean(el.isContentEditable) ||
+    Boolean(
+      el.closest?.(
+        '[role="menu"], [role="listbox"], [role="combobox"], [role="slider"], [role="toolbar"], [role="dialog"], [data-glass-host]',
+      ),
+    )
+  );
 }
 
 /**
@@ -85,7 +99,9 @@ export function useKeyboardMapping({
   }, [enabled, onReleaseAllKeys, onAltHintsChange]);
 
   useEffect(() => {
+    const pressed = new Map<string, string>();
     const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.defaultPrevented || isEditableElement(ev.target)) return;
       const action = classifyKeyDown(ev, enabled, document.activeElement, { codeMap });
       if (action.kind === 'ignore') return;
       if (action.kind === 'alt_on') {
@@ -98,6 +114,7 @@ export function useKeyboardMapping({
         return;
       }
       ev.preventDefault();
+      pressed.set(ev.code, action.semanticKey);
       onKeyInteraction(action.semanticKey, true);
     };
 
@@ -106,14 +123,16 @@ export function useKeyboardMapping({
         onAltHintsChange(false);
         return;
       }
-      if (!enabled || isEditableElement(document.activeElement)) return;
-      const mapped = mapKeyboardEvent(ev, codeMap);
+      // Why: UI 获得焦点后仍必须释放此前已发送给模拟器的按键。
+      const mapped = pressed.get(ev.code);
       if (!mapped) return;
-      ev.preventDefault();
+      pressed.delete(ev.code);
+      if (!isEditableElement(document.activeElement)) ev.preventDefault();
       onKeyInteraction(mapped, false);
     };
 
     const onBlur = () => {
+      pressed.clear();
       onReleaseAllKeys();
       onAltHintsChange(false);
     };
@@ -125,6 +144,7 @@ export function useKeyboardMapping({
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
+      if (pressed.size > 0) onReleaseAllKeys();
     };
   }, [enabled, codeMap, onKeyInteraction, onReleaseAllKeys, onAltHintsChange, onToggleCamera]);
 }

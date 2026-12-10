@@ -1,4 +1,4 @@
-import { Badge, Button, NoticeBanner } from '@bbk-cappuccino/ui';
+import { StatusText, Action, StatusNotice } from '@bbk-cappuccino/ui';
 import { MESSAGES } from '@/i18n';
 import { useAppStore } from '@/stores/useAppStore';
 import { useEmulatorStore } from '@/stores/useEmulatorStore';
@@ -26,48 +26,48 @@ export function BootProgressBadge({ onRestartAfterCrash, onOpenWizard }: BootPro
   return (
     <div className="floating-status-stack">
       {loadError && (
-        <NoticeBanner tone="danger" title="3D Asset Error">
+        <StatusNotice tone="danger" title="3D Asset Error">
           {loadError}
-        </NoticeBanner>
+        </StatusNotice>
       )}
 
       {phase === 'crashed' && (
-        <NoticeBanner
+        <StatusNotice
           tone="danger"
           title={t.crashTitle}
           actions={
             <>
-              <Button variant="primary" size="sm" onClick={onRestartAfterCrash}>
+              <Action emphasis="primary" size="sm" onClick={onRestartAfterCrash}>
                 {t.crashRestart}
-              </Button>
-              <Button size="sm" onClick={onOpenWizard}>
+              </Action>
+              <Action size="sm" onClick={onOpenWizard}>
                 {t.firmwareBtn}
-              </Button>
+              </Action>
             </>
           }
         >
           <div className="mono-small">{crashDetail ?? lastError ?? 'Unexpected exit'}</div>
-        </NoticeBanner>
+        </StatusNotice>
       )}
 
       {phase === 'error' && lastError && (
-        <NoticeBanner
+        <StatusNotice
           tone="warn"
           actions={
-            <Button size="sm" onClick={onOpenWizard}>
+            <Action size="sm" onClick={onOpenWizard}>
               {t.firmwareBtn}
-            </Button>
+            </Action>
           }
         >
           {lastError}
-        </NoticeBanner>
+        </StatusNotice>
       )}
 
       {(phase === 'connecting' || phase === 'booting' || (phase === 'running' && !reachedIdle)) && (
         <div className="milestone-pill">
-          <Badge tone="accent" dot>
+          <StatusText tone="accent" dot>
             {phase === 'connecting' ? t.phaseConnecting : t.phaseBooting}
-          </Badge>
+          </StatusText>
           <div className="milestone-steps">
             {ORDERED_MILESTONES.map((step) => {
               const hit = milestones.includes(step);

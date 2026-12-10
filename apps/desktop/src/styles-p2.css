@@ -25,44 +25,6 @@
   color: #8f9bb0;
 }
 
-.gpu-adapter-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.gpu-adapter-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  width: 100%;
-  text-align: left;
-  padding: 8px 10px;
-  border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(0, 0, 0, 0.24);
-  color: #e6ebf2;
-  cursor: pointer;
-}
-
-.gpu-adapter-row.selected {
-  border-color: rgba(229, 131, 46, 0.78);
-  background: rgba(229, 131, 46, 0.14);
-}
-
-.gpu-adapter-meta,
-.gpu-adapter-badges {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-}
-
-.gpu-adapter-meta {
-  flex-direction: column;
-  align-items: flex-start;
-}
-
 .perf-banner {
   position: absolute;
   top: 58px;
@@ -77,77 +39,6 @@
   background: rgba(24, 28, 36, 0.92);
   border: 1px solid rgba(245, 158, 11, 0.55);
   font-size: 12px;
-}
-
-.peripherals-menu-wrap {
-  position: relative;
-}
-
-.peripherals-popover {
-  position: absolute;
-  top: calc(100% + 10px);
-  left: 0;
-  z-index: 40;
-  width: 318px;
-  max-width: 90vw;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: rgba(20, 24, 33, 0.96);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(14px);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.peripherals-popover-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: #f3c195;
-  padding-bottom: 6px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.peripherals-section {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-}
-
-.peripherals-section:last-child {
-  padding-bottom: 0;
-  border-bottom: none;
-}
-
-.peripherals-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.peripherals-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  font-size: 12px;
-}
-
-.peripherals-copy small {
-  font-size: 11px;
-  color: #96a4ba;
-}
-
-.peripherals-range {
-  width: 110px;
-  accent-color: #d48446;
-  cursor: pointer;
 }
 
 .classic2d-stage {
@@ -247,10 +138,4 @@
 .classic2d-key .num-sub {
   font-size: 9px;
   opacity: 0.72;
-}
-
-.classic2d-footer {
-  display: flex;
-  align-items: center;
-  gap: 12px;
 }

@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 
@@ -13,8 +14,9 @@ interface AssetRouteEntry {
   hint: string;
 }
 
-// 开发期通过中间件直接挂载、构建期将优化后手机资产打入 dist/assets/*，避免冗余副本。
-function serveAndBundleBbkAssets(): Plugin {
+// 开发期挂载手机资产和第三方许可证，构建期将同一组文件打入 dist/assets。
+function serveAndBundleDesktopAssets(): Plugin {
+  const uiDir = path.resolve(import.meta.dirname, '../../packages/ui');
   const files: AssetRouteEntry[] = [
     {
       route: '/assets/i518/i518.optimized.glb',
@@ -30,6 +32,20 @@ function serveAndBundleBbkAssets(): Plugin {
       required: true,
       hint: 'pnpm --filter @bbk-cappuccino/assets-i518 run optimize',
     },
+    {
+      route: '/assets/licenses/liquid-glass.txt',
+      filePath: path.join(uiDir, 'src/upstream/liquid-glass/LICENSE'),
+      mime: 'text/plain; charset=utf-8',
+      required: true,
+      hint: '检查 Liquid Glass UI 的上游许可文件',
+    },
+    ...['core', 'react'].map((name) => ({
+      route: `/assets/licenses/ui-sdk-${name}.txt`,
+      filePath: path.join(uiDir, 'node_modules/@ui-sdk', name, 'LICENSE'),
+      mime: 'text/plain; charset=utf-8',
+      required: true,
+      hint: 'pnpm install --frozen-lockfile',
+    })),
   ];
 
   return {
@@ -67,7 +83,7 @@ function serveAndBundleBbkAssets(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), serveAndBundleBbkAssets()],
+  plugins: [react(), tailwindcss(), serveAndBundleDesktopAssets()],
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, 'src'),

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
-import { Badge, Button, Modal, NoticeBanner } from '@bbk-cappuccino/ui';
+import { StatusText, Action, SurfaceDialog, StatusNotice, Checkbox, Switch } from '@bbk-cappuccino/ui';
 import { type FirmwareProbeResultDto_Serialize, type FirmwareProfileDto_Serialize, commands } from '@/bindings';
 import { MESSAGES } from '@/i18n';
 import { useAppStore } from '@/stores/useAppStore';
@@ -10,15 +10,22 @@ import type { BootPreferencesState } from '@/types';
 const MILESTONE_KEYS = ['INT_Initialize', 'MMI_task', 'IdleTask', 'EntryIdleScreen'] as const;
 
 export interface FirmwareWizardModalProps {
+  glassRendering: boolean;
   isTauriEnv: boolean;
   onRefreshProfiles: () => Promise<FirmwareProfileDto_Serialize[]>;
   onBootFirmware: (firmwareDir: string | undefined, opts: BootPreferencesState) => Promise<void>;
 }
 
 /** 首次引导与日常固件管理三段式弹窗（合规确认 / 目录与 ZIP 导入 / 探测摘要与开机参数） */
-export function FirmwareWizardModal({ isTauriEnv, onRefreshProfiles, onBootFirmware }: FirmwareWizardModalProps) {
+export function FirmwareWizardModal({
+  glassRendering,
+  isTauriEnv,
+  onRefreshProfiles,
+  onBootFirmware,
+}: FirmwareWizardModalProps) {
   const open = useAppStore((s) => s.wizardOpen);
   const locale = useAppStore((s) => s.locale);
+  const hydrated = useAppStore((s) => s.hydrated);
   const complianceAccepted = useAppStore((s) => s.complianceAccepted);
   const activeFirmwareId = useAppStore((s) => s.activeFirmwareId);
   const bootOptions = useAppStore((s) => s.bootOptions);
@@ -64,34 +71,23 @@ export function FirmwareWizardModal({ isTauriEnv, onRefreshProfiles, onBootFirmw
     setErrorMsg(null);
   };
 
-  const handleImportDir = async (explicitDir?: string) => {
-    if (!isTauriEnv) return;
+  const handleImport = async (kind: 'directory' | 'archive', explicitDir?: string) => {
+    if (!isTauriEnv || !hydrated || !complianceAccepted || busy) return;
     setErrorMsg(null);
-    const dir = explicitDir ?? (await openDialog({ directory: true, multiple: false }));
-    if (typeof dir !== 'string' || !dir) return;
     setBusy(true);
     try {
-      const profile = await commands.firmwareImportDir(dir, explicitDir ? 'Local Default' : null);
-      await handleImportResult(profile);
-    } catch (err) {
-      setErrorMsg(String(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleImportZip = async () => {
-    if (!isTauriEnv) return;
-    setErrorMsg(null);
-    const zipPath = await openDialog({
-      directory: false,
-      multiple: false,
-      filters: [{ name: 'Firmware Archive (.zip)', extensions: ['zip', 'rar'] }],
-    });
-    if (typeof zipPath !== 'string' || !zipPath) return;
-    setBusy(true);
-    try {
-      const profile = await commands.firmwareImportZip(zipPath, null);
+      const path =
+        explicitDir ??
+        (await openDialog({
+          directory: kind === 'directory',
+          multiple: false,
+          filters: kind === 'archive' ? [{ name: 'Firmware Archive', extensions: ['zip', 'rar'] }] : undefined,
+        }));
+      if (typeof path !== 'string' || !path) return;
+      const profile =
+        kind === 'directory'
+          ? await commands.firmwareImportDir(path, explicitDir ? 'Local Default' : null)
+          : await commands.firmwareImportZip(path, null);
       await handleImportResult(profile);
     } catch (err) {
       setErrorMsg(String(err));
@@ -149,63 +145,74 @@ export function FirmwareWizardModal({ isTauriEnv, onRefreshProfiles, onBootFirmw
   };
 
   return (
-    <Modal
+    <SurfaceDialog
+      key={String(glassRendering)}
       open={open}
       title={t.wizardTitle}
       subtitle={t.wizardSubtitle}
-      closable={complianceAccepted || !isTauriEnv}
+      closable={!busy && (complianceAccepted || !isTauriEnv)}
       onClose={() => setWizardOpen(false)}
       closeLabel={t.closeBtn}
+      returnFocus={() => document.getElementById('more-control')}
       footer={
         <>
-          <Button onClick={handleTryMock}>{t.tryMockBtn}</Button>
+          <Action disabled={busy} onClick={handleTryMock}>
+            {t.tryMockBtn}
+          </Action>
           {isTauriEnv && (
-            <Button
-              variant="primary"
+            <Action
+              emphasis="primary"
               disabled={!complianceAccepted || !selectedProfile?.validOnDisk || busy}
               onClick={() => void handleSaveAndBoot()}
             >
               {t.saveAndBootBtn}
-            </Button>
+            </Action>
           )}
         </>
       }
     >
-      <NoticeBanner tone="warn" title={t.complianceTitle}>
+      <StatusNotice tone="warn" title={t.complianceTitle}>
         <div>{t.complianceBody}</div>
-        <label className="checkbox-row" style={{ marginTop: '8px' }}>
-          <input
-            type="checkbox"
-            checked={complianceAccepted}
-            onChange={(ev) => updatePrefs({ complianceAccepted: ev.target.checked })}
-          />
-          <span>{t.complianceCheck}</span>
-        </label>
-      </NoticeBanner>
+        <Checkbox
+          size="sm"
+          disabled={!hydrated || busy}
+          checked={complianceAccepted}
+          onChange={(checked) => updatePrefs({ complianceAccepted: checked })}
+          label={t.complianceCheck}
+        />
+      </StatusNotice>
 
-      {errorMsg && <NoticeBanner tone="danger">{errorMsg}</NoticeBanner>}
-      {busy && <NoticeBanner tone="info">{t.probingTip}</NoticeBanner>}
+      {errorMsg && <StatusNotice tone="danger">{errorMsg}</StatusNotice>}
+      {busy && <StatusNotice tone="info">{t.probingTip}</StatusNotice>}
 
       {isTauriEnv && (
         <section className="wizard-section">
           <div className="section-header-row">
             <h3>{t.savedProfilesTitle}</h3>
             <div className="row">
-              <Button size="sm" disabled={busy} onClick={() => void handleImportDir()}>
+              <Action
+                size="sm"
+                disabled={!hydrated || !complianceAccepted || busy}
+                onClick={() => void handleImport('directory')}
+              >
                 {t.importDirBtn}
-              </Button>
-              <Button size="sm" disabled={busy} onClick={() => void handleImportZip()}>
+              </Action>
+              <Action
+                size="sm"
+                disabled={!hydrated || !complianceAccepted || busy}
+                onClick={() => void handleImport('archive')}
+              >
                 {t.importZipBtn}
-              </Button>
+              </Action>
               {localDefaultDir && (
-                <Button
+                <Action
                   size="sm"
-                  variant="primary"
-                  disabled={busy}
-                  onClick={() => void handleImportDir(localDefaultDir)}
+                  emphasis="primary"
+                  disabled={!hydrated || !complianceAccepted || busy}
+                  onClick={() => void handleImport('directory', localDefaultDir)}
                 >
                   {t.detectLocalBtn}
-                </Button>
+                </Action>
               )}
             </div>
           </div>
@@ -221,20 +228,24 @@ export function FirmwareWizardModal({ isTauriEnv, onRefreshProfiles, onBootFirmw
                     <div className="profile-meta">
                       <div className="row">
                         <strong>{p.label}</strong>
-                        <Badge tone="accent">{p.sourceKind === 'zip' ? t.sourceZip : t.sourceDir}</Badge>
-                        {!p.validOnDisk && <Badge tone="danger">{t.missingOnDisk}</Badge>}
+                        <StatusText tone="accent">{p.sourceKind === 'zip' ? t.sourceZip : t.sourceDir}</StatusText>
+                        {!p.validOnDisk && <StatusText tone="danger">{t.missingOnDisk}</StatusText>}
                       </div>
                       <div className="mono-small">
                         {p.firmwareDir} · {t.symbolsLabel}: {p.symbolsCount}
                       </div>
                     </div>
                     <div className="row">
-                      <Button size="sm" active={isSelected} onClick={() => updatePrefs({ activeFirmwareId: p.id })}>
+                      <Action
+                        size="sm"
+                        aria-pressed={isSelected}
+                        onClick={() => updatePrefs({ activeFirmwareId: p.id })}
+                      >
                         {t.useProfileBtn}
-                      </Button>
-                      <Button size="sm" variant="danger" disabled={busy} onClick={() => void handleRemove(p.id)}>
+                      </Action>
+                      <Action size="sm" emphasis="danger" disabled={busy} onClick={() => void handleRemove(p.id)}>
                         {t.removeProfileBtn}
-                      </Button>
+                      </Action>
                     </div>
                   </div>
                 );
@@ -270,9 +281,9 @@ export function FirmwareWizardModal({ isTauriEnv, onRefreshProfiles, onBootFirmw
           </div>
           <div className="row" style={{ marginTop: '6px' }}>
             {MILESTONE_KEYS.map((mk) => (
-              <Badge key={mk} tone={probeSummary.milestones[mk] ? 'ok' : 'warn'}>
+              <StatusText key={mk} tone={probeSummary.milestones[mk] ? 'ok' : 'warn'}>
                 {mk}: {probeSummary.milestones[mk] ?? '—'}
-              </Badge>
+              </StatusText>
             ))}
           </div>
         </section>
@@ -280,48 +291,45 @@ export function FirmwareWizardModal({ isTauriEnv, onRefreshProfiles, onBootFirmw
 
       <section className="wizard-section">
         <h3>{t.bootOptionsTitle}</h3>
-        <label className="checkbox-row">
-          <input
-            type="checkbox"
-            checked={bootOptions.skipBootAnim}
-            onChange={(ev) => updatePrefs({ bootOptions: { ...bootOptions, skipBootAnim: ev.target.checked } })}
-          />
-          <span>{t.optSkipBootAnim}</span>
-        </label>
-        <label className="checkbox-row">
-          <input
-            type="checkbox"
-            checked={bootOptions.virtualSim}
-            onChange={(ev) => updatePrefs({ bootOptions: { ...bootOptions, virtualSim: ev.target.checked } })}
-          />
-          <span>{t.optVirtualSim}</span>
-        </label>
-        <label className="checkbox-row">
-          <input
-            type="checkbox"
-            checked={bootOptions.enableNet}
-            onChange={(ev) => updatePrefs({ bootOptions: { ...bootOptions, enableNet: ev.target.checked } })}
-          />
-          <span>{t.optEnableNet}</span>
-        </label>
+        <Switch
+          size="sm"
+          checked={bootOptions.skipBootAnim}
+          onChange={(checked) => updatePrefs({ bootOptions: { ...bootOptions, skipBootAnim: checked } })}
+          label={t.optSkipBootAnim}
+          labelSide="left"
+        />
+        <Switch
+          size="sm"
+          checked={bootOptions.virtualSim}
+          onChange={(checked) => updatePrefs({ bootOptions: { ...bootOptions, virtualSim: checked } })}
+          label={t.optVirtualSim}
+          labelSide="left"
+        />
+        <Switch
+          size="sm"
+          checked={bootOptions.enableNet}
+          onChange={(checked) => updatePrefs({ bootOptions: { ...bootOptions, enableNet: checked } })}
+          label={t.optEnableNet}
+          labelSide="left"
+        />
         {isTauriEnv && (
           <div className="row" style={{ justifyContent: 'space-between', marginTop: '4px' }}>
             <span className="mono-small">
               {t.optSdCard}: {bootOptions.sdImg ?? '—'}
             </span>
             <div className="row">
-              <Button size="sm" onClick={() => void handlePickSd()}>
+              <Action size="sm" onClick={() => void handlePickSd()}>
                 {t.pickSdBtn}
-              </Button>
+              </Action>
               {bootOptions.sdImg && (
-                <Button size="sm" onClick={() => updatePrefs({ bootOptions: { ...bootOptions, sdImg: null } })}>
+                <Action size="sm" onClick={() => updatePrefs({ bootOptions: { ...bootOptions, sdImg: null } })}>
                   {t.clearSdBtn}
-                </Button>
+                </Action>
               )}
             </div>
           </div>
         )}
       </section>
-    </Modal>
+    </SurfaceDialog>
   );
 }

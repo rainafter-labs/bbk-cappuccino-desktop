@@ -1,3 +1,4 @@
+import { Action } from '@bbk-cappuccino/ui';
 import { useState } from 'react';
 import {
   type CameraSmokeResult,
@@ -20,12 +21,12 @@ export function SmokeTestsCard({ t }: SmokeTestsCardProps) {
     <div className="card">
       <div className="card-title">{t.smokeTests}</div>
       <div className="row">
-        <button className="btn" type="button" onClick={async () => setAudioSmoke(await runWebAudioSpatialSmoke())}>
+        <Action size="sm" type="button" onClick={async () => setAudioSmoke(await runWebAudioSpatialSmoke())}>
           {t.webaudioSmoke}
-        </button>
-        <button className="btn" type="button" onClick={async () => setCameraSmoke(await runGetUserMediaSmoke())}>
+        </Action>
+        <Action size="sm" type="button" onClick={async () => setCameraSmoke(await runGetUserMediaSmoke())}>
           {t.cameraSmoke}
-        </button>
+        </Action>
       </div>
       {audioSmoke && (
         <div className="kv-val">

@@ -10,7 +10,7 @@ import {
   type KeymapPresetId,
   resolveKeymap,
 } from '@bbk-cappuccino/device-i518';
-import { Button, NoticeBanner, SegmentedControl } from '@bbk-cappuccino/ui';
+import { Action, StatusNotice, SettingSelect } from '@bbk-cappuccino/ui';
 import { MESSAGES } from '@/i18n';
 import { useAppStore } from '@/stores/useAppStore';
 
@@ -60,20 +60,19 @@ export function KeymapEditorForm() {
     <section className="wizard-section">
       <div className="section-header-row">
         <h3>{t.keymapTitle}</h3>
-        <Button
+        <Action
           size="sm"
-          variant="ghost"
+
           disabled={!hasCustomOverrides && keymapPreset === 'default'}
           onClick={() => updatePrefs({ keymapPreset: 'default', customKeymap: {} }, true)}
         >
           {t.keymapResetCustom}
-        </Button>
+        </Action>
       </div>
 
-      <div className="settings-row">
-        <span>{t.keymapPresetLabel}</span>
-        <SegmentedControl<Exclude<KeymapPresetId, 'custom'>>
-          size="sm"
+      <div>
+        <SettingSelect<Exclude<KeymapPresetId, 'custom'>>
+          label={t.keymapPresetLabel}
           value={keymapPreset === 'numpad' || keymapPreset === 'wasd' ? keymapPreset : 'default'}
           onChange={(p) => updatePrefs({ keymapPreset: p }, true)}
           options={I518_KEYMAP_PRESETS.map((p) => ({
@@ -84,19 +83,19 @@ export function KeymapEditorForm() {
       </div>
 
       {conflictReport.duplicateCodes.length > 0 && (
-        <NoticeBanner tone="warn">
+        <StatusNotice tone="warn">
           {t.keymapConflictWarn}{' '}
           {conflictReport.duplicateCodes
             .map((c) => `${formatPhysicalKeyLabel(c.code)} (${c.keys.join('/')})`)
             .join(' · ')}
-        </NoticeBanner>
+        </StatusNotice>
       )}
 
       {recordingKey && (
-        <NoticeBanner tone="info">
+        <StatusNotice tone="info">
           [{locale === 'zh-CN' ? I518_KEY_LABELS[recordingKey].zh : I518_KEY_LABELS[recordingKey].en}]{' '}
           {t.keymapRecordPrompt}
-        </NoticeBanner>
+        </StatusNotice>
       )}
 
       <div className="keymap-table">
@@ -106,7 +105,8 @@ export function KeymapEditorForm() {
           const hasConflict = codes.some((c) => conflictCodes.has(c));
           const isRecording = recordingKey === semantic;
           return (
-            <button
+            <Action
+              size="sm"
               key={semantic}
               type="button"
               className={`keymap-item keymap-item--interactive ${isRecording ? 'recording' : ''} ${hasConflict ? 'conflict' : ''}`}
@@ -120,7 +120,7 @@ export function KeymapEditorForm() {
                     ? codes.slice(0, 2).map(formatPhysicalKeyLabel).join(' / ')
                     : t.keymapClickToBind}
               </code>
-            </button>
+            </Action>
           );
         })}
       </div>

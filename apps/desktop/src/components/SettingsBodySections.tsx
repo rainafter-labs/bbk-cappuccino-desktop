@@ -6,7 +6,7 @@ import {
   type RenderOptions,
   type SupersampleOption,
 } from '@bbk-cappuccino/scene';
-import { Button, NoticeBanner, SegmentedControl } from '@bbk-cappuccino/ui';
+import { Action, StatusNotice, SettingSelect, Switch } from '@bbk-cappuccino/ui';
 import { GpuSelectorSection } from '@/components/GpuSelectorSection';
 import { KeymapEditorForm } from '@/components/KeymapEditorForm';
 import { MESSAGES } from '@/i18n';
@@ -17,17 +17,11 @@ type BooleanRenderKey = 'hdrOffscreen' | 'msaa' | 'gtao' | 'smaa' | 'agxOutput' 
 export interface SettingsBodySectionsProps {
   onRefreshGpuStatus?: () => Promise<unknown>;
   onRestartApp?: () => Promise<void>;
-  includeKeymap?: boolean;
-  includeAbout?: boolean;
+  section: 'display' | 'input' | 'general';
 }
 
 /** 偏好设置弹窗内容：画质档位、棚拍灯光与反射底面、多 GPU、独立后处理、启动参数与键位定制 */
-export function SettingsBodySections({
-  onRefreshGpuStatus,
-  onRestartApp,
-  includeKeymap = true,
-  includeAbout = true,
-}: SettingsBodySectionsProps) {
+export function SettingsBodySections({ onRefreshGpuStatus, onRestartApp, section }: SettingsBodySectionsProps) {
   const locale = useAppStore((s) => s.locale);
   const quality = useAppStore((s) => s.quality);
   const renderOptions = useAppStore((s) => s.renderOptions);
@@ -57,125 +51,112 @@ export function SettingsBodySections({
     updatePrefs({ renderOptions: next });
   };
 
+  if (section === 'input') return <KeymapEditorForm />;
+  if (section === 'general') {
+    return (
+      <section className="glass-section">
+        <SettingSelect
+          label={t.language}
+          value={locale}
+          onChange={(value) => updatePrefs({ locale: value })}
+          options={[
+            { value: 'zh-CN', label: '简体中文' },
+            { value: 'en-US', label: 'English' },
+          ]}
+        />
+        <h3>{t.bootOptionsTitle}</h3>
+        <Switch
+          size="sm"
+          labelSide="left"
+          label={t.optSkipBootAnim}
+          checked={bootOptions.skipBootAnim}
+          onChange={(checked) => updatePrefs({ bootOptions: { ...bootOptions, skipBootAnim: checked } })}
+        />
+        <Switch
+          size="sm"
+          labelSide="left"
+          label={t.optVirtualSim}
+          checked={bootOptions.virtualSim}
+          onChange={(checked) => updatePrefs({ bootOptions: { ...bootOptions, virtualSim: checked } })}
+        />
+        <Switch
+          size="sm"
+          labelSide="left"
+          label={t.optEnableNet}
+          checked={bootOptions.enableNet}
+          onChange={(checked) => updatePrefs({ bootOptions: { ...bootOptions, enableNet: checked } })}
+        />
+        <StatusNotice tone="info" title={t.aboutTitle}>
+          {t.aboutBody}
+        </StatusNotice>
+      </section>
+    );
+  }
+
   return (
     <>
-      <div className="settings-grid">
-        <div className="settings-row">
-          <span>{t.quality}</span>
-          <SegmentedControl<QualityTier>
-            value={quality}
-            onChange={(q) => updatePrefs({ quality: q })}
-            options={[
-              { value: 'low', label: 'LOW' },
-              { value: 'high', label: 'HIGH' },
-              { value: 'ultra', label: 'ULTRA' },
-              { value: 'classic2d', label: t.qualityClassic2d },
-            ]}
-          />
-        </div>
+      <section className="glass-section">
+        <h3>{t.sceneSettings}</h3>
+        <SettingSelect<QualityTier>
+          label={t.quality}
+          value={quality}
+          onChange={(q) => updatePrefs({ quality: q })}
+          options={[
+            { value: 'low', label: 'LOW' },
+            { value: 'high', label: 'HIGH' },
+            { value: 'ultra', label: 'ULTRA' },
+            { value: 'classic2d', label: t.qualityClassic2d },
+          ]}
+        />
+        <SettingSelect<LightingPreset>
+          label={t.lighting}
+          value={lightingPreset}
+          onChange={(lp) => updatePrefs({ lightingPreset: lp })}
+          options={[
+            { value: 'studio', label: t.lightingStudio },
+            { value: 'warm', label: t.lightingWarm },
+          ]}
+        />
+        <Switch
+          size="sm"
+          labelSide="left"
+          checked={studioBackdrop}
+          label={t.studioBackdropLabel}
+          onChange={(checked) => updatePrefs({ studioBackdrop: checked })}
+        />
+        <GpuSelectorSection onRefreshGpuStatus={onRefreshGpuStatus} onRestartApp={onRestartApp} />
+      </section>
 
-        <div className="settings-row">
-          <span>{t.lighting}</span>
-          <SegmentedControl<LightingPreset>
-            value={lightingPreset}
-            onChange={(lp) => updatePrefs({ lightingPreset: lp })}
-            options={[
-              { value: 'studio', label: t.lightingStudio },
-              { value: 'warm', label: t.lightingWarm },
-            ]}
-          />
-        </div>
-
-        <label className="checkbox-row">
-          <input
-            type="checkbox"
-            checked={studioBackdrop}
-            onChange={(ev) => updatePrefs({ studioBackdrop: ev.target.checked })}
-          />
-          <span>{t.studioBackdropLabel}</span>
-        </label>
-      </div>
-
-      <GpuSelectorSection onRefreshGpuStatus={onRefreshGpuStatus} onRestartApp={onRestartApp} />
-
-      <section className="wizard-section">
+      <section className="glass-section">
         <div className="section-header-row">
           <h3>{t.renderOptionsTitle}</h3>
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={!isCustomRender}
-            onClick={() => updatePrefs({ renderOptions: presetDefaults })}
-          >
+          <Action size="sm" disabled={!isCustomRender} onClick={() => updatePrefs({ renderOptions: presetDefaults })}>
             {t.renderResetPreset}
-          </Button>
+          </Action>
         </div>
-
-        <div className="settings-row">
-          <span>{t.renderSupersample}</span>
-          <SegmentedControl<SupersampleOption>
-            size="sm"
-            value={renderOptions.supersample}
-            onChange={(supersample) => updatePrefs({ renderOptions: { ...renderOptions, supersample } })}
-            options={[
-              { value: 'auto', label: t.renderSupersampleAuto },
-              { value: '1x', label: '1×' },
-              { value: '1.25x', label: '1.25×' },
-              { value: '1.5x', label: '1.5×' },
-            ]}
-          />
-        </div>
-
+        <SettingSelect<SupersampleOption>
+          label={t.renderSupersample}
+          value={renderOptions.supersample}
+          onChange={(supersample) => updatePrefs({ renderOptions: { ...renderOptions, supersample } })}
+          options={[
+            { value: 'auto', label: t.renderSupersampleAuto },
+            { value: '1x', label: '1×' },
+            { value: '1.25x', label: '1.25×' },
+            { value: '1.5x', label: '1.5×' },
+          ]}
+        />
         {renderToggleItems.map((item) => (
-          <label key={item.key} className="checkbox-row checkbox-row--rich">
-            <input
-              type="checkbox"
-              checked={renderOptions[item.key]}
-              onChange={(ev) => toggleRenderFlag(item.key, ev.target.checked)}
-            />
-            <span className="checkbox-copy">
-              <span>{item.label}</span>
-              <small>{item.desc}</small>
-            </span>
-          </label>
+          <Switch
+            key={item.key}
+            size="sm"
+            labelSide="left"
+            label={item.label}
+            description={item.desc}
+            checked={renderOptions[item.key]}
+            onChange={(checked) => toggleRenderFlag(item.key, checked)}
+          />
         ))}
       </section>
-
-      <section className="wizard-section">
-        <h3>{t.bootOptionsTitle}</h3>
-        <label className="checkbox-row">
-          <input
-            type="checkbox"
-            checked={bootOptions.skipBootAnim}
-            onChange={(ev) => updatePrefs({ bootOptions: { ...bootOptions, skipBootAnim: ev.target.checked } })}
-          />
-          <span>{t.optSkipBootAnim}</span>
-        </label>
-        <label className="checkbox-row">
-          <input
-            type="checkbox"
-            checked={bootOptions.virtualSim}
-            onChange={(ev) => updatePrefs({ bootOptions: { ...bootOptions, virtualSim: ev.target.checked } })}
-          />
-          <span>{t.optVirtualSim}</span>
-        </label>
-        <label className="checkbox-row">
-          <input
-            type="checkbox"
-            checked={bootOptions.enableNet}
-            onChange={(ev) => updatePrefs({ bootOptions: { ...bootOptions, enableNet: ev.target.checked } })}
-          />
-          <span>{t.optEnableNet}</span>
-        </label>
-      </section>
-
-      {includeKeymap && <KeymapEditorForm />}
-
-      {includeAbout && (
-        <NoticeBanner tone="info" title={t.aboutTitle}>
-          {t.aboutBody}
-        </NoticeBanner>
-      )}
     </>
   );
 }

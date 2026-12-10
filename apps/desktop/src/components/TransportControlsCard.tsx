@@ -1,3 +1,4 @@
+import { Action } from '@bbk-cappuccino/ui';
 import { MESSAGES, type Locale } from '@/i18n';
 import type { RuntimeInfo, TransportMode } from '@/types';
 
@@ -43,48 +44,50 @@ export function TransportControlsCard({
     <div className="card">
       <div className="card-title">{t.transport}</div>
       <div className="row">
-        <button
-          className={`btn ${transportMode === 'mock' ? 'active' : ''}`}
+        <Action
+          size="sm"
+          aria-pressed={transportMode === 'mock'}
           type="button"
           onClick={() => onTransportModeChange('mock')}
         >
           {t.mockMode}
-        </button>
-        <button
-          className={`btn ${transportMode === 'tauri' ? 'active' : ''}`}
+        </Action>
+        <Action
+          size="sm"
+          aria-pressed={transportMode === 'tauri'}
           type="button"
           disabled={!isTauriEnv}
           onClick={() => onTransportModeChange('tauri')}
         >
           {t.sidecarMode}
-        </button>
+        </Action>
       </div>
 
       {transportMode === 'tauri' && isTauriEnv && (
         <>
           <div className="row">
-            <button className="btn" type="button" onClick={() => void onConnectSidecar()}>
+            <Action size="sm" type="button" onClick={() => void onConnectSidecar()}>
               {t.connectSidecar}
-            </button>
-            <button className="btn" type="button" disabled={!sidecarConnected} onClick={() => void onPing()}>
+            </Action>
+            <Action size="sm" type="button" disabled={!sidecarConnected} onClick={() => void onPing()}>
               {t.pingBtn}
-            </button>
-            <button className="btn" type="button" onClick={() => void onRestartSidecar()}>
+            </Action>
+            <Action size="sm" type="button" onClick={() => void onRestartSidecar()}>
               {t.restartSidecar}
-            </button>
-            <button className="btn" type="button" onClick={() => void onStopSidecar()}>
+            </Action>
+            <Action size="sm" type="button" onClick={() => void onStopSidecar()}>
               {t.stopSidecar}
-            </button>
+            </Action>
           </div>
           <div className="row">
             {runtimeInfo?.launch.defaultFirmwareAvailable && (
-              <button className="btn" type="button" onClick={() => void onBootDefault()}>
+              <Action size="sm" type="button" onClick={() => void onBootDefault()}>
                 {t.bootDefault}
-              </button>
+              </Action>
             )}
-            <button className="btn" type="button" onClick={() => void onPickFirmwareAndBoot()}>
+            <Action size="sm" type="button" onClick={() => void onPickFirmwareAndBoot()}>
               {t.pickFirmwareDir}
-            </button>
+            </Action>
           </div>
           {!runtimeInfo?.launch.defaultFirmwareAvailable && (
             <div style={{ fontSize: '11px', color: '#99a7bd' }}>{t.noFirmwareNote}</div>
@@ -93,15 +96,15 @@ export function TransportControlsCard({
       )}
 
       <div className="row">
-        <button className="btn" type="button" onClick={() => onRunControl('pause')}>
+        <Action size="sm" type="button" onClick={() => onRunControl('pause')}>
           {t.pause}
-        </button>
-        <button className="btn" type="button" onClick={() => onRunControl('resume')}>
+        </Action>
+        <Action size="sm" type="button" onClick={() => onRunControl('resume')}>
           {t.resume}
-        </button>
-        <button className="btn" type="button" onClick={() => onRunControl('reset')}>
+        </Action>
+        <Action size="sm" type="button" onClick={() => onRunControl('reset')}>
           {t.reset}
-        </button>
+        </Action>
         <span className="kv-val">
           {pingRttMs !== null ? `RTT=${pingRttMs}ms | ` : ''}
           {statsText}

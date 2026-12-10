@@ -1,4 +1,4 @@
-import { Badge, Button, NoticeBanner } from '@bbk-cappuccino/ui';
+import { StatusText, Action, SettingSelect, StatusNotice } from '@bbk-cappuccino/ui';
 import { MESSAGES } from '@/i18n';
 import { flushAppPrefsNow, getAppStoreSnapshot, useAppStore } from '@/stores/useAppStore';
 import { useEmulatorStore } from '@/stores/useEmulatorStore';
@@ -31,70 +31,57 @@ export function GpuSelectorSection({ onRefreshGpuStatus, onRestartApp }: GpuSele
     await onRefreshGpuStatus?.();
   };
 
+  const selected = gpuStatus.adapters.find((adapter) => adapter.id === gpuPreference);
+  const options = [
+    { value: 'auto', label: t.gpuAutoOption },
+    ...(!selected && gpuPreference !== 'auto' ? [{ value: gpuPreference, label: gpuPreference }] : []),
+    ...gpuStatus.adapters.map((adapter) => ({
+      value: adapter.id,
+      label: adapter.name,
+    })),
+  ];
+
   return (
-    <section className="wizard-section">
-      <div className="section-header-row">
-        <div>
-          <h3>{t.gpuSectionTitle}</h3>
-          <small className="muted-subtitle">{t.gpuSectionSubtitle}</small>
-        </div>
-      </div>
-
-      <div className="gpu-adapter-list">
-        <button
-          type="button"
-          className={`gpu-adapter-row ${gpuPreference === 'auto' ? 'selected' : ''}`}
-          onClick={() => void handleSelectGpu('auto')}
-        >
-          <span className="gpu-adapter-name">{t.gpuAutoOption}</span>
-          <span className="gpu-adapter-badges">
-            {gpuStatus.appliedGpuId === 'auto' && <Badge tone="ok">{t.gpuActiveTag}</Badge>}
-          </span>
-        </button>
-
-        {gpuStatus.adapters.map((adapter) => {
-          const isSelected = gpuPreference === adapter.id;
-          const isApplied = gpuStatus.appliedGpuId === adapter.id;
-          const kindLabel =
-            adapter.kind === 'discrete'
+    <section className="glass-section">
+      <SettingSelect
+        label={t.gpuSectionTitle}
+        value={gpuPreference}
+        options={options}
+        onChange={(id) => void handleSelectGpu(id)}
+      />
+      <small className="muted-subtitle">{t.gpuSectionSubtitle}</small>
+      {selected && (
+        <div className="row">
+          <small className="mono-small">
+            {selected.vendor} · {selected.id}
+            {selected.driver ? ` · ${selected.driver}` : ''}
+          </small>
+          <StatusText tone={selected.kind === 'discrete' ? 'accent' : 'neutral'}>
+            {selected.kind === 'discrete'
               ? t.gpuBadgeDiscrete
-              : adapter.kind === 'integrated'
+              : selected.kind === 'integrated'
                 ? t.gpuBadgeIntegrated
-                : adapter.kind;
-          return (
-            <button
-              key={adapter.id}
-              type="button"
-              className={`gpu-adapter-row ${isSelected ? 'selected' : ''}`}
-              onClick={() => void handleSelectGpu(adapter.id)}
-            >
-              <div className="gpu-adapter-meta">
-                <span className="gpu-adapter-name">{adapter.name}</span>
-                <span className="mono-small">
-                  {adapter.vendor} · {adapter.id}
-                  {adapter.driver ? ` · ${adapter.driver}` : ''}
-                </span>
-              </div>
-              <span className="gpu-adapter-badges">
-                <Badge tone={adapter.kind === 'discrete' ? 'accent' : 'neutral'}>{kindLabel}</Badge>
-                {isApplied && <Badge tone="ok">{t.gpuActiveTag}</Badge>}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+                : selected.kind}
+          </StatusText>
+          {selected.id === gpuStatus.appliedGpuId && (
+            <StatusText tone="ok" dot>
+              {t.gpuActiveTag}
+            </StatusText>
+          )}
+        </div>
+      )}
 
       {needsRestart && (
-        <NoticeBanner tone="warn">
+        <StatusNotice tone="warn">
           <div className="section-header-row">
             <span>{t.gpuRestartBanner}</span>
             {onRestartApp && (
-              <Button size="sm" variant="primary" onClick={() => void onRestartApp()}>
+              <Action size="sm" emphasis="primary" onClick={() => void onRestartApp()}>
                 {t.gpuRestartNow}
-              </Button>
+              </Action>
             )}
           </div>
-        </NoticeBanner>
+        </StatusNotice>
       )}
     </section>
   );

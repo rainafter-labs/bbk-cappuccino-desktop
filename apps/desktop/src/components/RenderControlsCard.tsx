@@ -1,3 +1,4 @@
+import { Action } from '@bbk-cappuccino/ui';
 import type { I518Variant } from '@bbk-cappuccino/device-i518';
 import type { QualityTier } from '@bbk-cappuccino/scene';
 import { MESSAGES, type Locale } from '@/i18n';
@@ -28,40 +29,28 @@ export function RenderControlsCard({
         {t.variant} / {t.quality}
       </div>
       <div className="row">
-        <button
-          className={`btn ${variant === 'White' ? 'active' : ''}`}
-          type="button"
-          onClick={() => onVariantChange('White')}
-        >
+        <Action size="sm" aria-pressed={variant === 'White'} type="button" onClick={() => onVariantChange('White')}>
           {t.white}
-        </button>
-        <button
-          className={`btn ${variant === 'Black' ? 'active' : ''}`}
-          type="button"
-          onClick={() => onVariantChange('Black')}
-        >
+        </Action>
+        <Action size="sm" aria-pressed={variant === 'Black'} type="button" onClick={() => onVariantChange('Black')}>
           {t.black}
-        </button>
+        </Action>
         {(['low', 'high', 'ultra', 'classic2d'] as const).map((tier) => (
-          <button
+          <Action
+            size="sm"
             key={tier}
-            className={`btn ${quality === tier ? 'active' : ''}`}
+            aria-pressed={quality === tier}
             type="button"
             onClick={() => onQualityChange(tier)}
           >
             {tier === 'classic2d' ? t.qualityClassic2d : tier.toUpperCase()}
-          </button>
+          </Action>
         ))}
       </div>
       <div className="row">
-        <button
-          className={`btn ${benchmarkSpin ? 'active' : ''}`}
-          type="button"
-          onClick={onRunBench}
-          disabled={benchmarkSpin}
-        >
+        <Action size="sm" aria-pressed={benchmarkSpin} type="button" onClick={onRunBench} disabled={benchmarkSpin}>
           {benchmarkSpin ? t.benchRunning : t.runBench}
-        </button>
+        </Action>
       </div>
     </div>
   );
