@@ -48,7 +48,8 @@ body,
   background-image: radial-gradient(circle at 50% 42%, #6e645b 0%, #534b44 55%, #3f3933 100%);
 }
 
-@layer components {
+/* Why: 使用独立 @layer app-components（置于 base 与 utilities 之间），避免 React 19 提升 GlassStyles 导致 @layer components 落到 preflight 之前。 */
+@layer app-components {
   .hud-hint-anchor {
     position: absolute;
     left: 20px;

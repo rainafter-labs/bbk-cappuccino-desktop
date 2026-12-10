@@ -1,6 +1,8 @@
-@layer theme, base, components, utilities;
+@layer theme, base, components, app-components, utilities;
 @import 'tailwindcss/theme.css' layer(theme);
 @import 'tailwindcss/preflight.css' layer(base);
+@import '@bbk-cappuccino/ui/styles.css';
+@import './styles.css';
 @import 'tailwindcss/utilities.css' layer(utilities) source(none);
 @source '../../../packages/ui/src';
 @source './';
