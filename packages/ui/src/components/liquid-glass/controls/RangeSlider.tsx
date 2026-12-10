@@ -42,6 +42,7 @@ export type RangeSliderProps = {
   motionSmoothing?: number
   pressSpeed?: number
   pressBounce?: number
+  className?: string
 }
 
 // The hero slider's design units (params.ts / engine.ts).
@@ -78,6 +79,7 @@ export function RangeSlider({
   motionSmoothing = 30,
   pressSpeed = PRESS.omega,
   pressBounce = 1 - PRESS.zeta,
+  className = '',
 }: RangeSliderProps) {
   const [current, setCurrent] = useSyncedState(value, onChange)
   const [areaRef, { width: areaW }] = useElementSize<HTMLDivElement>()
@@ -190,10 +192,11 @@ export function RangeSlider({
     sim.current.pressed = false
   }
 
+  // Why: 移除固定 max-w-md 上限，确保滑块在弹窗设置组等较宽容器内可自然占满整行宽度。
   return (
-    <Field data-theme={theme} className="flex w-full max-w-md flex-col gap-2">
+    <Field data-theme={theme} className={`flex w-full flex-col gap-2 ${className}`}>
       {(label || showValue) && (
-        <div className="flex items-center justify-between px-1 text-[13px] font-medium">
+        <div className="flex items-center justify-between text-[13px] font-medium">
           <FieldLabel className="text-neutral-900 dark:text-white">{label}</FieldLabel>
           {showValue && <span className="text-neutral-500 tabular-nums">{Math.round(current)}</span>}
         </div>

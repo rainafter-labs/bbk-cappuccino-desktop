@@ -1,9 +1,10 @@
 /* ==========================================================================
- * 桌面壳纯布局与语义样式（仅位于 @layer components）
- * 原则：绝不覆盖官方 Liquid Glass UI 组件的光学参数、overflow、圆角、阴影或 Tailwind utility 类。
+ * 桌面壳纯布局与语义样式（位于 @layer app-components）
+ * 原则：绝不覆盖官方 Liquid Glass UI 组件的光学参数、overflow、圆角、阴影或 Tailwind utility 类，
+ * 并通过独立层级避免 React 19 提前提升 GlassStyles 的 @layer components 导致 preflight 覆盖内边距与边框。
  * ========================================================================== */
 
-@layer components {
+@layer app-components {
   .lg-toolbar {
     position: absolute;
     z-index: 25;
@@ -77,7 +78,7 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-    padding: 12px 14px;
+    padding: 14px 16px;
     border-radius: 18px;
     border: 1px solid rgba(28, 28, 30, 0.07);
     background: rgba(28, 28, 30, 0.035);
@@ -162,7 +163,7 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding: 12px 14px;
+    padding: 14px 16px;
     border-radius: 16px;
     font-size: 12.5px;
     line-height: 1.5;
