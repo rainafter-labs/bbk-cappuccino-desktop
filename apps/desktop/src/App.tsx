@@ -8,6 +8,7 @@ import {
   GlassToastDescription,
   GlassToaster,
   GlassToastTitle,
+  refreshGlassBackdrops,
   toast as showGlassToast,
 } from '@bbk-cappuccino/ui';
 import { DiagnosticsPanel } from '@/components/DiagnosticsPanel';
@@ -88,6 +89,27 @@ export function App() {
 
   const [benchmarkSpin, setBenchmarkSpin] = useState(false);
   const metricsRef = useRef<SceneBenchmarkMetrics | null>(null);
+  const glassBackdropTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (glassBackdropTimerRef.current !== null) {
+        window.clearTimeout(glassBackdropTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Why: Liquid Glass 内部背景快照有 120ms 最小采样间隔；即时触发 + 140ms 尾部补刷可保证首帧加载或停稳后必定采到最新 3D 镜像。
+  const handleSceneBackdropUpdated = useCallback(() => {
+    refreshGlassBackdrops();
+    if (glassBackdropTimerRef.current !== null) {
+      window.clearTimeout(glassBackdropTimerRef.current);
+    }
+    glassBackdropTimerRef.current = window.setTimeout(() => {
+      glassBackdropTimerRef.current = null;
+      refreshGlassBackdrops();
+    }, 140);
+  }, []);
 
   const session = useEmuSession({ isTauriEnv });
   const t = MESSAGES[locale];
@@ -257,6 +279,7 @@ export function App() {
             onHoveredKeyChange={setHoveredKey}
             onMetrics={handleMetrics}
             onFrameRendered={session.handleFrameRendered}
+            onBackdropUpdated={handleSceneBackdropUpdated}
             onLoadError={(err) => setLoadError(err.message)}
             benchmarkSpin={benchmarkSpin}
           />

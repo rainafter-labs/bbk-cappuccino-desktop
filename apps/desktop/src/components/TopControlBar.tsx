@@ -96,7 +96,7 @@ export function TopControlBar({ onPowerOrBoot, onRunControl, onSetSpeed, onScree
             </GlassButtonGroupItem>
           </GlassButtonGroup>
 
-          <GlassMenu tempo="quick">
+          <GlassMenu opening="stretch" tempo="quick">
             <GlassButtonGroup material="clear">
               <GlassMenuTrigger asChild>
                 <GlassButtonGroupItem aria-label={t.speed} title={t.speed} className="px-3 tabular-nums">
@@ -104,7 +104,7 @@ export function TopControlBar({ onPowerOrBoot, onRunControl, onSetSpeed, onScree
                 </GlassButtonGroupItem>
               </GlassMenuTrigger>
             </GlassButtonGroup>
-            <GlassMenuContent align="end" className="min-w-32">
+            <GlassMenuContent align="end" sideOffset={16} className="min-w-32">
               <GlassMenuGroup>
                 <GlassMenuLabel>{t.speed}</GlassMenuLabel>
                 <GlassMenuRadioGroup value={String(speed)} onValueChange={(next) => onSetSpeed(Number(next))}>
@@ -139,7 +139,7 @@ export function TopControlBar({ onPowerOrBoot, onRunControl, onSetSpeed, onScree
         </GlassPopover>
 
         <GlassButtonGroup aria-label={t.viewTools} tempo="quick">
-          <GlassMenu tempo="quick">
+          <GlassMenu opening="stretch" tempo="quick">
             <GlassButtonGroup material="clear">
               <GlassMenuTrigger asChild>
                 <GlassButtonGroupItem aria-label={t.viewMenu} title={t.viewMenu} className="gap-1 px-2.5">
@@ -148,7 +148,7 @@ export function TopControlBar({ onPowerOrBoot, onRunControl, onSetSpeed, onScree
                 </GlassButtonGroupItem>
               </GlassMenuTrigger>
             </GlassButtonGroup>
-            <GlassMenuContent align="end" className="min-w-44">
+            <GlassMenuContent align="end" sideOffset={16} className="min-w-44">
               <GlassMenuGroup>
                 <GlassMenuLabel>{t.viewMenu}</GlassMenuLabel>
                 <GlassMenuRadioGroup
@@ -204,7 +204,7 @@ export function TopControlBar({ onPowerOrBoot, onRunControl, onSetSpeed, onScree
             </GlassButtonGroupItem>
           </GlassButtonGroup>
 
-          <GlassMenu tempo="quick">
+          <GlassMenu opening="stretch" tempo="quick">
             <GlassButtonGroup material="clear">
               <GlassMenuTrigger asChild>
                 <GlassButtonGroupItem
@@ -217,7 +217,7 @@ export function TopControlBar({ onPowerOrBoot, onRunControl, onSetSpeed, onScree
                 </GlassButtonGroupItem>
               </GlassMenuTrigger>
             </GlassButtonGroup>
-            <GlassMenuContent align="end" className="min-w-44">
+            <GlassMenuContent align="end" sideOffset={16} className="min-w-44">
               <GlassMenuItem onSelect={() => setWizardOpen(true)}>{t.firmwareBtn}</GlassMenuItem>
               <GlassMenuItem onSelect={() => setDiagnosticsOpen(!diagnosticsOpen)}>
                 {t.peripheralsAndDiagnostics}
