@@ -25,19 +25,19 @@ interface StudioAreaLightSpec {
   warmColor: string;
 }
 
-const PHONE_STUDIO_CENTER: [number, number, number] = [0, 0.0725, 0];
+const PHONE_STUDIO_CENTER: [number, number, number] = [0, 0.0568, 0];
 const LCD_OVERLAY_LAYER = 2;
 
-// Why: 其余 5 盏静态棚拍补光/轮廓灯箱已以线性 HDR 辐亮度精确烘焙进 sigma=0 PMREM 环境贴图；
-// High/Ultra 仅保留 1 盏主力左前柔光面光提供近距物理衰减与金属棱角高光，将每像素 Clearcoat LTC 积分开销从 12 次降至 2 次（降低 6×）。
+// Why: 其余静态棚拍柔光天窗/侧窗灯箱已以线性 HDR 辐亮度精确烘焙进 sigma=0 PMREM 环境贴图；
+// High/Ultra 保留 1 盏大面积左前自然柔光箱提供细腻物理衰减与金属棱角高光，避免多盏面光导致 Clearcoat LTC 开销翻倍。
 const PRIMARY_KEY_AREA_LIGHT: StudioAreaLightSpec = {
   id: 'Light_Key_FrontL',
-  position: [-0.42, 0.36, 0.3],
-  width: 0.34,
-  height: 0.44,
-  intensity: 3.15,
-  studioColor: '#fffaf5',
-  warmColor: '#ffdfc0',
+  position: [-0.46, 0.42, 0.34],
+  width: 0.56,
+  height: 0.62,
+  intensity: 2.65,
+  studioColor: '#fffdfb',
+  warmColor: '#ffe9cf',
 };
 
 export interface StudioLightingRigProps {
@@ -67,11 +67,11 @@ export function StudioLightingRig({ quality, lightingPreset, agxOutput }: Studio
 
   const bgColor = useMemo(() => {
     const col = new THREE.Color();
-    // Why: 直接以线性 RGB 写入 Studio_World 背景与指数雾色，保证无限延伸地面与地平线完全融合无接缝。
+    // Why: 直接以线性 RGB 写入高明度柔和自然光白棚背景与指数雾色，与 StudioBackdrop 地平线完全一致无接缝。
     if (isWarm) {
-      col.setRGB(0.088, 0.07, 0.056, THREE.LinearSRGBColorSpace);
+      col.setRGB(1.68, 1.54, 1.36, THREE.LinearSRGBColorSpace);
     } else {
-      col.setRGB(0.076, 0.08, 0.087, THREE.LinearSRGBColorSpace);
+      col.setRGB(1.58, 1.62, 1.68, THREE.LinearSRGBColorSpace);
     }
     return col;
   }, [isWarm]);
@@ -86,9 +86,9 @@ export function StudioLightingRig({ quality, lightingPreset, agxOutput }: Studio
   useEffect(() => {
     const { gl, scene, invalidate } = store.getState();
     const envMap = buildStudioEnvironmentMap(gl, lightingPreset);
-    const fog = new THREE.FogExp2(bgColor, 0.45);
+    const fog = new THREE.FogExp2(bgColor, 0.28);
     scene.environment = envMap;
-    // Why: 融合 5 盏烘焙 HDR 灯箱后将环境强度校准至 1.12（暖光 1.16），使瓷釉亮度分位（p50/p75/p95）与原 6 盏面光误差 < 2 sRGB。
+    // Why: 高调白棚下将环境贴图强度设为 1.12（暖白 1.16），使白机瓷釉纯净亮泽、黑机与金属中框层次分明。
     scene.environmentIntensity = isWarm ? 1.16 : 1.12;
     scene.background = bgColor;
     scene.fog = fog;
@@ -131,7 +131,7 @@ export function StudioLightingRig({ quality, lightingPreset, agxOutput }: Studio
 
   return (
     <>
-      <ambientLight ref={ambientLightRef} intensity={isWarm ? 0.08 : 0.09} color={isWarm ? '#ffe6cc' : '#eef3fc'} />
+      <ambientLight ref={ambientLightRef} intensity={isWarm ? 0.34 : 0.36} color={isWarm ? '#fff4e6' : '#f8faff'} />
 
       {showKeyAreaLight && (
         <rectAreaLight
@@ -150,16 +150,16 @@ export function StudioLightingRig({ quality, lightingPreset, agxOutput }: Studio
         />
       )}
 
-      {/* 主阴影平行光：偏侧上方打亮机身同时投射清晰接地投影，避开正视角镜面眩光 */}
+      {/* 主阴影平行光：模拟柔和自然天窗侧上方主光，投射自然细腻的落地柔影 */}
       <directionalLight
         ref={keyShadowLightRef}
-        position={isWarm ? [-0.28, 0.56, 0.4] : [-0.3, 0.58, 0.42]}
-        intensity={isWarm ? 1.44 : 1.36}
-        color={isWarm ? '#ffe2c2' : '#fff8ee'}
+        position={isWarm ? [-0.32, 0.66, 0.42] : [-0.34, 0.68, 0.44]}
+        intensity={isWarm ? 1.82 : 1.78}
+        color={isWarm ? '#ffebd1' : '#fffdf9'}
         castShadow={castShadow}
         shadow-mapSize-width={shadowSize}
         shadow-mapSize-height={shadowSize}
-        shadow-radius={4.5}
+        shadow-radius={5.5}
         shadow-camera-near={0.12}
         shadow-camera-far={2.2}
         shadow-camera-left={-0.12}

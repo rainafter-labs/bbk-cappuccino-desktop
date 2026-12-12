@@ -20,11 +20,12 @@ function createContactShadowTexture(): THREE.CanvasTexture | null {
 
   const cx = size / 2;
   const cy = size / 2;
-  const grad = ctx.createRadialGradient(cx, cy, size * 0.05, cx, cy, size * 0.49);
-  grad.addColorStop(0.0, 'rgba(3, 4, 7, 0.42)');
-  grad.addColorStop(0.35, 'rgba(5, 7, 11, 0.24)');
-  grad.addColorStop(0.7, 'rgba(8, 10, 14, 0.08)');
-  grad.addColorStop(1.0, 'rgba(8, 10, 14, 0.0)');
+  // Why: 机身底面直接贴地，接触阴影采用紧致深邃的底座内核 + 柔和向外羽化，呈现真实棚拍落地咬合感。
+  const grad = ctx.createRadialGradient(cx, cy, size * 0.04, cx, cy, size * 0.49);
+  grad.addColorStop(0.0, 'rgba(20, 24, 32, 0.56)');
+  grad.addColorStop(0.28, 'rgba(24, 29, 38, 0.32)');
+  grad.addColorStop(0.62, 'rgba(30, 36, 46, 0.11)');
+  grad.addColorStop(1.0, 'rgba(30, 36, 46, 0.0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
 
@@ -64,9 +65,9 @@ const CYCLORAMA_FRAGMENT_SHADER = /* glsl */ `
 `;
 
 /**
- * 无限延伸摄影棚无影地面（Cyclorama）+ 真实投影接收层 + 悬浮接地柔影：
- * - `28 m × 28 m` 大尺度地面配合 `FogExp2` 与背景无痕融合，消除任何可见边缘与面光几何截断线
- * - 独立 `ShadowMaterial` 接收手机实时 PCF 投影，下方软影适配 1.6 cm 悬空高度
+ * 无限延伸高级白棚无影地面（High-Key Soft Daylight Cyclorama）+ 真实投影接收层 + 贴地接触软影：
+ * - `28 m × 28 m` 柔和自然白渐变地面配合 `FogExp2` 与地平线无缝融合，高明度通透且保留白机边缘层次
+ * - 独立 `ShadowMaterial` 接收手机实时 PCF 柔和自然光投影，紧致接触软影贴合落地机身底部
  * - 相机仰视底部（`camera.y < -0.002`）时自动隐藏，避免遮挡底部接口检视
  */
 export function StudioBackdrop({ visible, lightingPreset }: StudioBackdropProps) {
@@ -78,12 +79,14 @@ export function StudioBackdrop({ visible, lightingPreset }: StudioBackdropProps)
   const cycloramaMaterial = useMemo(() => {
     const poolColor = new THREE.Color();
     const horizonColor = new THREE.Color();
+    // Why: 在 AgX-MHC 色调映射下，线性 2.25..2.35 呈现高级白棚通透柔和的自然白光池（约 sRGB #eaecef），
+    // 外围平滑过渡至 1.58..1.68 的极浅白雾地平线（约 sRGB #dfe2e6），兼顾白棚通透感与白机轮廓层次，且低于 Bloom 阈值避免背景溢光。
     if (isWarm) {
-      poolColor.setRGB(0.118, 0.095, 0.076, THREE.LinearSRGBColorSpace);
-      horizonColor.setRGB(0.088, 0.07, 0.056, THREE.LinearSRGBColorSpace);
+      poolColor.setRGB(2.35, 2.18, 1.96, THREE.LinearSRGBColorSpace);
+      horizonColor.setRGB(1.68, 1.54, 1.36, THREE.LinearSRGBColorSpace);
     } else {
-      poolColor.setRGB(0.104, 0.11, 0.12, THREE.LinearSRGBColorSpace);
-      horizonColor.setRGB(0.076, 0.08, 0.087, THREE.LinearSRGBColorSpace);
+      poolColor.setRGB(2.25, 2.28, 2.33, THREE.LinearSRGBColorSpace);
+      horizonColor.setRGB(1.58, 1.62, 1.68, THREE.LinearSRGBColorSpace);
     }
 
     return new THREE.ShaderMaterial({
@@ -105,13 +108,13 @@ export function StudioBackdrop({ visible, lightingPreset }: StudioBackdropProps)
   const castShadowReceiverMat = useMemo(
     () =>
       new THREE.ShadowMaterial({
-        color: new THREE.Color(0x04060a),
-        opacity: 0.2,
+        color: new THREE.Color(isWarm ? 0x2a221a : 0x1e2532),
+        opacity: 0.14,
         transparent: true,
         depthWrite: false,
         fog: false,
       }),
-    [],
+    [isWarm],
   );
 
   useEffect(() => {
@@ -172,7 +175,7 @@ export function StudioBackdrop({ visible, lightingPreset }: StudioBackdropProps)
       </mesh>
 
       <mesh
-        position={[0, 0.0002, 0]}
+        position={[0, 0.0001, 0]}
         rotation={[-Math.PI / 2, 0, 0]}
         receiveShadow
         material={castShadowReceiverMat}
@@ -183,13 +186,13 @@ export function StudioBackdrop({ visible, lightingPreset }: StudioBackdropProps)
       </mesh>
 
       <mesh
-        position={[0, 0.0003, 0]}
+        position={[0, 0.0002, 0]}
         rotation={[-Math.PI / 2, 0, 0]}
-        scale={[1.15, 0.65, 1]}
+        scale={[0.88, 0.44, 1]}
         renderOrder={2}
         userData={{ bbkExcludeFromGtao: true }}
       >
-        <planeGeometry args={[0.16, 0.16]} />
+        <planeGeometry args={[0.105, 0.105]} />
         <meshBasicMaterial ref={shadowMatRef} transparent depthWrite={false} opacity={0.62} side={THREE.FrontSide} />
       </mesh>
     </group>

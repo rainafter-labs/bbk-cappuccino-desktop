@@ -127,43 +127,43 @@ export const I518_KEY_LABELS: Readonly<Record<I518SemanticKey, { zh: string; en:
   HASH: { zh: '#', en: '#', hint: '# / = / /' },
 };
 
-/** 手机在棚拍舞台中的世界空间中心位姿（米制，底部悬空距地面 1.6 cm，中心位于 [0, 0.0725, 0]） */
+/** 手机在棚拍舞台中的世界空间中心位姿（米制，底面紧贴地面 Y = 0，中心位于 [0, 0.0568, 0]） */
 export const I518_PHONE_POSES = {
   studio: {
-    position: [0.0, 0.0725, 0.0] as [number, number, number],
+    position: [0.0, 0.0568, 0.0] as [number, number, number],
     rotation: [0.0, 0.0, 0.0] as [number, number, number],
   },
 } as const;
 
 export const I518_CAMERA_PRESETS = {
   use: {
-    position: [0.0, 0.111, 0.258] as [number, number, number],
-    target: [0.0, 0.073, 0.0] as [number, number, number],
+    position: [0.0, 0.0953, 0.258] as [number, number, number],
+    target: [0.0, 0.0573, 0.0] as [number, number, number],
     fov: 34,
   },
   inspect: {
-    position: [0.11, 0.124, 0.195] as [number, number, number],
-    target: [0.0, 0.0725, 0.0] as [number, number, number],
+    position: [0.11, 0.1083, 0.195] as [number, number, number],
+    target: [0.0, 0.0568, 0.0] as [number, number, number],
     fov: 35,
   },
   front: {
-    position: [0.0, 0.111, 0.258] as [number, number, number],
-    target: [0.0, 0.073, 0.0] as [number, number, number],
+    position: [0.0, 0.0953, 0.258] as [number, number, number],
+    target: [0.0, 0.0573, 0.0] as [number, number, number],
     fov: 34,
   },
   back: {
-    position: [0.0, 0.078, -0.24] as [number, number, number],
-    target: [0.0, 0.0725, 0.0] as [number, number, number],
+    position: [0.0, 0.0623, -0.24] as [number, number, number],
+    target: [0.0, 0.0568, 0.0] as [number, number, number],
     fov: 35,
   },
   side: {
-    position: [0.21, 0.091, 0.085] as [number, number, number],
-    target: [0.0, 0.0725, 0.0] as [number, number, number],
+    position: [0.21, 0.0753, 0.085] as [number, number, number],
+    target: [0.0, 0.0568, 0.0] as [number, number, number],
     fov: 35,
   },
   bottom: {
-    position: [0.035, -0.094, 0.095] as [number, number, number],
-    target: [0.0, 0.054, 0.0] as [number, number, number],
+    position: [0.035, -0.1097, 0.095] as [number, number, number],
+    target: [0.0, 0.0383, 0.0] as [number, number, number],
     fov: 35,
   },
 } as const;

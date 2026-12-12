@@ -114,7 +114,7 @@ export function PhoneBenchScene(props: PhoneBenchSceneProps) {
           dpr={effectiveDpr}
           frameloop={benchmarkSpin || vibrator ? 'always' : 'demand'}
           camera={{
-            position: [0, 0.111, 0.258],
+            position: [0, 0.0953, 0.258],
             fov: 34,
             near: 0.004,
             far: 32,

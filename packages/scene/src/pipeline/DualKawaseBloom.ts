@@ -115,7 +115,9 @@ export class DualKawaseBloom {
       uniforms: {
         tInput: { value: null },
         uTexelSize: { value: new THREE.Vector2(1 / this.sourceW, 1 / this.sourceH) },
-        uThreshold: { value: hdrOffscreen ? 1.85 : 1.08 },
+        // Why: 高调白色自然光棚拍地面线性亮度可达 ~2.32，将 HDR Bloom 阈值抬升至 2.45，
+        // 避免白色无影背景触发全局泛白辉光，同时保留金属镜面尖峰与按键背光的选择性辉光。
+        uThreshold: { value: hdrOffscreen ? 2.45 : 1.08 },
         uSmoothWidth: { value: 0.35 },
       },
       vertexShader: FULLSCREEN_VERTEX,

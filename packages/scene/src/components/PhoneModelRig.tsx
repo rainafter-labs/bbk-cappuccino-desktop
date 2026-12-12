@@ -26,9 +26,10 @@ import { FpsMetricsTracker } from '@/metrics/fpsTracker';
 import { getSceneCoordinator } from '@/pipeline/renderCoordinator';
 import type { PhoneBenchSceneProps } from '@/types';
 
-// Why: i518 GLB 节点原点位于机身底面，向下偏移半高 -0.0565m 后外层定位组中心即严格对齐机身几何中心。
+// Why: i518 GLB 节点原点位于机身底面，向下偏移半高 -0.0565m 后外层定位组中心即严格对齐机身几何中心；
+// 搭配外层 studio.position.y = 0.0568m，使机身底面稳立于 Y = 0.0003m（紧贴地面且避免与阴影层 Z-fighting）。
 const CENTER_PIVOT_OFFSET: [number, number, number] = [0, -0.0565, 0];
-const PHONE_CENTER_WORLD = new THREE.Vector3(0, 0.0725, 0);
+const PHONE_CENTER_WORLD = new THREE.Vector3(0, 0.0568, 0);
 const tempCamDir = new THREE.Vector3();
 
 export interface PhoneModelRigProps extends Omit<PhoneBenchSceneProps, 'glbUrl' | 'manifest'> {
