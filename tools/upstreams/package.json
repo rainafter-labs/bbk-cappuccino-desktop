@@ -12,9 +12,11 @@
     "verify": "node ./src/cli.mjs verify",
     "link": "node ./src/cli.mjs link",
     "info": "node ./src/cli.mjs info",
-    "typecheck": "node --check ./src/cli.mjs && node --check ./src/utils.mjs && node --check ./src/emulator.mjs && node --check ./src/blender.mjs"
+    "typecheck": "node --check ./src/cli.mjs && node --check ./src/utils.mjs && node --check ./src/emulator.mjs && node --check ./src/blender.mjs",
+    "test": "node --test src/resolver.test.mjs"
   },
   "dependencies": {
+    "semver": "^7.8.6",
     "smol-toml": "^1.9.1"
   }
 }

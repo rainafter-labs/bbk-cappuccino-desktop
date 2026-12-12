@@ -26,26 +26,45 @@ struct UpstreamsToml {
 #[derive(Debug, Deserialize)]
 struct EmulatorUpstreamToml {
     repo: String,
-    version: String,
     protocol: String,
 }
 
 #[derive(Debug, Deserialize)]
 struct BlenderUpstreamToml {
     repo: String,
-    version: String,
     manifest: String,
 }
 
-#[derive(Debug, Deserialize, Default)]
-struct UpstreamsLocalToml {
-    emulator: Option<LocalPathToml>,
-    blender: Option<LocalPathToml>,
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Resolved {
+    target_triple: String,
+    emulator: Component,
+    blender: Component,
 }
 
-#[derive(Debug, Deserialize)]
-struct LocalPathToml {
-    path: Option<String>,
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Component {
+    repo: String,
+    mode: String,
+    version: String,
+    local_path: Option<PathBuf>,
+}
+
+impl Component {
+    fn directory(
+        &self,
+        root: &Path,
+        repo: &str,
+        packaged: bool,
+    ) -> Result<Option<PathBuf>, UpstreamError> {
+        match (self.mode.as_str(), &self.local_path) {
+            ("remote", None) if self.repo == repo => Ok(None),
+            ("local", Some(path)) if !packaged && self.repo == repo => Ok(Some(root.join(path))),
+            _ => Err(UpstreamError::Invalid(format!("Invalid source for {repo}"))),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
@@ -186,6 +205,14 @@ impl UpstreamConfig {
     }
 
     pub fn load_from_repo_root(repo_root: &Path) -> Result<Self, UpstreamError> {
+        Self::load(repo_root, false)
+    }
+
+    pub fn load_packaged(root: &Path) -> Result<Self, UpstreamError> {
+        Self::load(root, true)
+    }
+
+    fn load(repo_root: &Path, packaged: bool) -> Result<Self, UpstreamError> {
         let up_path = repo_root.join("upstreams.toml");
         if !up_path.is_file() {
             return Err(UpstreamError::NotFound);
@@ -207,30 +234,30 @@ impl UpstreamConfig {
             })?;
         parse_version(req).map_err(|e| UpstreamError::Invalid(e.to_string()))?;
 
-        // Why: CI 与正式发布严禁强绑定开发机本地路径，仅当 gitignored 的 upstreams.local.toml 存在时才启用本地源码联调模式。
-        let local_path = repo_root.join("upstreams.local.toml");
-        let local: UpstreamsLocalToml = if local_path.is_file() {
-            toml::from_str(&std::fs::read_to_string(&local_path)?)?
-        } else {
-            UpstreamsLocalToml::default()
-        };
-
-        let local_emulator_dir = local
-            .emulator
-            .and_then(|e| e.path)
-            .map(|p| repo_root.join(p));
-        let local_blender_dir = local
-            .blender
-            .and_then(|b| b.path)
-            .map(|p| repo_root.join(p));
+        // Why: 以本次同步结果为准，避免远程构建被遗留的本地覆盖配置切回源码模式。
+        let resolved: Resolved = serde_json::from_slice(&std::fs::read(
+            repo_root.join("vendor/upstreams.resolved.json"),
+        )?)
+        .map_err(|e| UpstreamError::Invalid(e.to_string()))?;
+        if resolved.target_triple != current_target_triple() {
+            return Err(UpstreamError::Invalid("Target triple mismatch".into()));
+        }
+        let local_emulator_dir =
+            resolved
+                .emulator
+                .directory(repo_root, &parsed.emulator.repo, packaged)?;
+        let local_blender_dir =
+            resolved
+                .blender
+                .directory(repo_root, &parsed.blender.repo, packaged)?;
 
         Ok(Self {
             repo_root: repo_root.to_path_buf(),
             emulator_repo: parsed.emulator.repo,
-            emulator_version: parsed.emulator.version,
+            emulator_version: resolved.emulator.version,
             protocol_constraint: parsed.emulator.protocol,
             blender_repo: parsed.blender.repo,
-            blender_version: parsed.blender.version,
+            blender_version: resolved.blender.version,
             blender_manifest_constraint: parsed.blender.manifest,
             local_emulator_dir,
             local_blender_dir,
@@ -280,7 +307,15 @@ impl UpstreamConfig {
         };
         let direct = sidecar_root.join(exe_name);
         let nested = sidecar_root.join("mtk6235-sidecar").join(exe_name);
-        let program = if direct.is_file() {
+        let versioned = sidecar_root
+            .join(format!(
+                "mtk6235-sidecar-{}-{triple}",
+                self.emulator_version
+            ))
+            .join(exe_name);
+        let program = if versioned.is_file() {
+            versioned
+        } else if direct.is_file() {
             direct
         } else if nested.is_file() {
             nested
@@ -330,5 +365,28 @@ impl UpstreamConfig {
         let abs = std::fs::canonicalize(emu_dir).unwrap_or_else(|_| emu_dir.clone());
         let (fw_dir, _) = resolve_emulator_default_firmware_dir(&abs);
         fw_dir
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn packaged_app_rejects_local_component() {
+        let mut component = Component {
+            repo: "repo".into(),
+            mode: "local".into(),
+            version: "0.2.1".into(),
+            local_path: Some("../emulator".into()),
+        };
+        let root = Path::new("desktop");
+        assert!(component.directory(root, "repo", false).unwrap().is_some());
+        assert!(component.directory(root, "repo", true).is_err());
+        component.mode = "remote".into();
+        assert!(component.directory(root, "repo", true).is_err());
+        component.local_path = None;
+        assert!(component.directory(root, "other", true).is_err());
+        assert!(component.directory(root, "repo", true).unwrap().is_none());
     }
 }

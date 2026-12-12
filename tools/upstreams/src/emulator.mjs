@@ -1,3 +1,4 @@
+import { sourceInfo } from './resolver.mjs';
 /**
  * 模拟器上游同步模块：负责本地联调与远端 Release 侧载进程制品及协议金标样本的拉取与 SHA-256 校验。
  */
@@ -13,6 +14,7 @@ import {
   downloadToFile,
   normalizeSha256Spec,
   readJsonFile,
+  readTomlIfExists,
   satisfiesProtocolCaret,
   sha256File,
 } from './utils.mjs';
@@ -96,7 +98,8 @@ export async function syncEmulatorLocal(emulatorCfg, localPath) {
   return {
     mode: 'local',
     repo: emulatorCfg.repo,
-    version: emulatorCfg.version,
+    version: (await readTomlIfExists(path.join(resolvedRoot, 'pyproject.toml'))).project.version,
+    ...sourceInfo(resolvedRoot),
     protocol: actualProtocol,
     protocolRange: emulatorCfg.protocol,
     localPath: path.relative(REPO_ROOT, resolvedRoot),
@@ -130,9 +133,16 @@ export async function syncEmulatorRemote(emulatorCfg, triple) {
     const sidecarDest = path.join(VENDOR_DIR, 'emulator', 'sidecar', triple);
     await fsp.rm(sidecarDest, { recursive: true, force: true });
     await fsp.mkdir(sidecarDest, { recursive: true });
-    execFileSync('tar', ['--zstd', '-xf', archivePath, '-C', sidecarDest], {
-      stdio: 'inherit',
-    });
+    // Why: Windows 与 macOS 自带的 tar 不保证支持 GNU --zstd，使用 Python 3.14 的内置解压器。
+    if (process.platform === 'linux') {
+      execFileSync('tar', ['--zstd', '-xf', archivePath, '-C', sidecarDest], { stdio: 'inherit' });
+    } else {
+      execFileSync(
+        process.platform === 'win32' ? 'python' : 'python3',
+        ['-m', 'tarfile', '-e', archivePath, sidecarDest, '--filter', 'data'],
+        { stdio: 'inherit' },
+      );
+    }
 
     // 校验 sidecar.json 协议版本声明
     const metaCandidates = await fsp.readdir(sidecarDest, { recursive: true });
@@ -141,17 +151,26 @@ export async function syncEmulatorRemote(emulatorCfg, triple) {
       throw new Error(`Extracted emulator sidecar missing sidecar.json in ${sidecarDest}`);
     }
     const sidecarMeta = await readJsonFile(path.join(sidecarDest, String(metaRel)));
+    if (
+      sidecarMeta.target_triple !== triple ||
+      sidecarMeta.version !== emulatorCfg.version ||
+      sidecarMeta.protocol !== emulatorCfg.protocolVersion
+    )
+      throw new Error('Sidecar release metadata mismatch');
     if (!satisfiesProtocolCaret(sidecarMeta.protocol, emulatorCfg.protocol)) {
       throw new Error(`Sidecar protocol ${sidecarMeta.protocol} does not satisfy ${emulatorCfg.protocol}`);
     }
 
     // 拉取对应 Release tag 下的 v1 协议金标样本
-    const rawBase = `https://raw.githubusercontent.com/${emulatorCfg.repo}/${tag}/tests/fixtures/protocol/v1`;
+    const rawBase = `https://raw.githubusercontent.com/${emulatorCfg.repo}/${emulatorCfg.commit}/tests/fixtures/protocol/v1`;
     const tmpFixtures = path.join(tmpDir, 'fixtures');
     await fsp.mkdir(tmpFixtures, { recursive: true });
     await downloadToFile(`${rawBase}/manifest.json`, path.join(tmpFixtures, 'manifest.json'));
+    if ('sha256:' + (await sha256File(path.join(tmpFixtures, 'manifest.json'))) !== emulatorCfg.fixtures)
+      throw new Error('Fixture manifest digest mismatch');
     const manifest = await readJsonFile(path.join(tmpFixtures, 'manifest.json'));
     for (const item of manifest.fixtures) {
+      if (!/^[a-zA-Z0-9_-]+\.bin$/.test(item.filename)) throw new Error('Invalid fixture filename');
       await downloadToFile(`${rawBase}/${item.filename}`, path.join(tmpFixtures, item.filename));
     }
     const destFixtures = path.join(VENDOR_DIR, 'emulator', 'fixtures', 'v1');
@@ -159,6 +178,7 @@ export async function syncEmulatorRemote(emulatorCfg, triple) {
 
     return {
       mode: 'remote',
+      commit: emulatorCfg.commit,
       repo: emulatorCfg.repo,
       version: emulatorCfg.version,
       protocol: sidecarMeta.protocol,

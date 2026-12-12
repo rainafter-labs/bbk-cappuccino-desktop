@@ -36,10 +36,7 @@ fn configure_linux_webview<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) 
 }
 
 /// 在 `R: tauri::Runtime` 泛型抽象下组装并运行 Tauri 桌面应用，严格隔离 Wry 与 CEF 后端差异（架构约束 D1）。
-pub fn run_app<R: tauri::Runtime>(
-    builder: tauri::Builder<R>,
-    applied_gpu: AppliedGpuRuntime,
-) {
+pub fn run_app<R: tauri::Runtime>(builder: tauri::Builder<R>, applied_gpu: AppliedGpuRuntime) {
     #[cfg(all(target_os = "linux", feature = "runtime-wry"))]
     {
         // Why: tao 在初始化 GTK 时以 `argv[0]` 冻结 `g_prgname` 且不调用 `g_application_run()`，
@@ -50,7 +47,6 @@ pub fn run_app<R: tauri::Runtime>(
         webkit2gtk::glib::set_prgname(Some(crate::gpu::APP_IDENTIFIER));
     }
 
-    let upstream = UpstreamConfig::load_default().expect("load upstreams.toml configuration");
     let specta = specta_builder::<R>();
 
     let app = builder
@@ -63,6 +59,13 @@ pub fn run_app<R: tauri::Runtime>(
         .invoke_handler(specta.invoke_handler())
         .setup(move |app| {
             // Why: 必须在 `.setup` 内通过 `app.path().app_data_dir()` 取得平台规范应用数据目录后再构造 AppState，确保不硬编码用户目录。
+            // Why: 自包含发行包只信任随应用分发的配置，禁止从启动目录查找上游。
+            #[cfg(feature = "custom-protocol")]
+            let upstream = UpstreamConfig::load_packaged(
+                std::env::current_exe()?.parent().ok_or("missing executable directory")?,
+            )?;
+            #[cfg(not(feature = "custom-protocol"))]
+            let upstream = UpstreamConfig::load_default()?;
             let data_dir = app
                 .path()
                 .app_data_dir()

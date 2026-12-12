@@ -13,7 +13,10 @@ use tokio::sync::mpsc;
 async fn real_sidecar_handshake_ping_not_booted_and_shutdown() {
     let upstream = UpstreamConfig::load_default().expect("load upstream config");
     let spec = upstream.launch_spec().expect("build launch spec");
-    assert_eq!(spec.mode, "local");
+    let expected_version = spec.emulator_version.clone();
+    if std::env::var_os("BBK_RELEASE_LOCK").is_some() {
+        assert_eq!(spec.mode, "release");
+    }
 
     let bridge = BridgeHub::new();
     let (ev_tx, mut ev_rx) = mpsc::unbounded_channel::<Value>();
@@ -33,7 +36,7 @@ async fn real_sidecar_handshake_ping_not_booted_and_shutdown() {
     // 1. 协议握手: hello -> hello_ack
     let ack = supervisor.start().await.expect("start sidecar & hello");
     assert_eq!(ack.protocol_version, "1.0");
-    assert!(!ack.package_version.is_empty());
+    assert_eq!(ack.package_version, expected_version);
 
     // 2. 心跳探测: ping -> pong
     let (pong, rtt_ms) = supervisor.ping(Some(42.5)).await.expect("ping -> pong");
@@ -93,37 +96,23 @@ async fn real_sidecar_handshake_ping_not_booted_and_shutdown() {
 async fn unexpected_sidecar_exit_clears_session_and_emits_fatal() {
     let upstream = UpstreamConfig::load_default().expect("load upstream config");
     let mut spec = upstream.launch_spec().expect("build launch spec");
-    let tool = upstream.tool_launch_spec().expect("tool spec");
-    spec.program = tool.program;
-    // 保留 `uv run --directory <emu> python`，剥离 `-m mtk6235.server` 以运行内联崩溃测试脚本
-    spec.args = tool
-        .base_args
-        .into_iter()
-        .take_while(|a| a != "-m")
-        .collect();
-    // 用内联 Python 脚本完成一次 HELLO/HELLO_ACK 握手后立即以退出码 42 异常退出，验证会话清理与崩溃恢复能力
-    spec.args.extend([
-        "-c".to_string(),
+    // Why: 使用已验证的握手金标，发行版环境无需安装模拟器源码也能测试异常退出。
+    let fixture = upstream.repo_root.join("vendor/emulator/fixtures/v1/hello_ack.bin");
+    spec.program = if cfg!(windows) { "python" } else { "python3" }.into();
+    spec.args = vec![
+        "-c".into(),
         r#"
 import os, sys, time
-from mtk6235.server.transport import StdioTransport
-from mtk6235.server.protocol import MsgKind, PROTOCOL_VERSION
-tr = StdioTransport.claim_stdio()
-tr.start()
-while True:
-    fr = tr.recv(timeout=0.5)
-    if fr is None:
-        continue
-    if fr.kind == MsgKind.HELLO:
-        tr.send_control(MsgKind.HELLO_ACK, {"protocol_version": PROTOCOL_VERSION, "package_version": "0.2.0-crash-test", "capabilities": []})
-        break
+with open(sys.argv[1], "rb") as fixture:
+    assert sys.stdin.buffer.read(1)
+    sys.stdout.buffer.write(fixture.read())
+    sys.stdout.buffer.flush()
 print("crash-sentinel-stderr", file=sys.stderr, flush=True)
 time.sleep(0.15)
 os._exit(42)
-"#
-        .to_string(),
-    ]);
-    spec.working_dir = tool.working_dir;
+"#.into(),
+        fixture.to_string_lossy().into_owned(),
+    ];
 
     let bridge = BridgeHub::new();
     let (ev_tx, mut ev_rx) = mpsc::unbounded_channel::<Value>();
@@ -140,7 +129,7 @@ os._exit(42)
 
     let supervisor = SidecarSupervisor::new(spec, bridge);
     let ack = supervisor.start().await.expect("start crashing sidecar");
-    assert_eq!(ack.package_version, "0.2.0-crash-test");
+    assert_eq!(ack.protocol_version, "1.0");
     assert!(supervisor.is_running().await);
 
     let mut saw_fatal_exit = false;

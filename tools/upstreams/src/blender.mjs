@@ -1,3 +1,4 @@
+import { sourceInfo } from './resolver.mjs';
 /**
  * Blender 模型上游同步模块：负责校验与同步 BBK i518 Web 发布包及许可证元数据。
  */
@@ -43,11 +44,14 @@ export async function syncBlenderLocal(blenderCfg, localPath) {
   const resolvedRoot = path.resolve(REPO_ROOT, localPath);
   const srcDist = path.join(resolvedRoot, 'dist', 'web');
   const manifest = await verifyBlenderDist(srcDist, blenderCfg.manifest);
+  if (!manifest.assetVersion || manifest.blendSha256 !== (await sha256File(path.join(resolvedRoot, 'i518.blend'))))
+    throw new Error('Blender export is stale, re-export i518.blend');
   const destDist = path.join(VENDOR_DIR, 'blender', 'i518');
   await fsp.rm(destDist, { recursive: true, force: true });
   await copyDirRecursive(srcDist, destDist);
   return {
     mode: 'local',
+    ...sourceInfo(resolvedRoot),
     repo: blenderCfg.repo,
     version: manifest.assetVersion ?? blenderCfg.version,
     manifestVersion: manifest.manifestVersion,
@@ -79,14 +83,19 @@ export async function syncBlenderRemote(blenderCfg) {
     const extractDir = path.join(tmpDir, 'extracted');
     await fsp.mkdir(extractDir, { recursive: true });
     // Why: 使用 Python 内置 zipfile 解压可跨 Linux/macOS/Windows 运行，避免额外依赖系统 unzip 工具。
-    execFileSync('python3', ['-m', 'zipfile', '-e', zipPath, extractDir], { stdio: 'inherit' });
+    execFileSync(process.platform === 'win32' ? 'python' : 'python3', ['-m', 'zipfile', '-e', zipPath, extractDir], {
+      stdio: 'inherit',
+    });
     const manifest = await verifyBlenderDist(extractDir, blenderCfg.manifest);
+    if (manifest.assetVersion !== blenderCfg.version || manifest.manifestVersion !== blenderCfg.manifestVersion)
+      throw new Error('Blender release metadata mismatch');
     const destDist = path.join(VENDOR_DIR, 'blender', 'i518');
     await fsp.rm(destDist, { recursive: true, force: true });
     await copyDirRecursive(extractDir, destDist);
 
     return {
       mode: 'remote',
+      commit: blenderCfg.commit,
       repo: blenderCfg.repo,
       version: manifest.assetVersion ?? blenderCfg.version,
       manifestVersion: manifest.manifestVersion,

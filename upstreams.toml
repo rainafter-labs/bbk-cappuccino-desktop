@@ -1,19 +1,9 @@
 [emulator]
 repo = "rainafter-labs/BBK-Cappuccino-Emulator"
-version = "0.2.0"
+version = ">=0.2.0 <0.3.0"
 protocol = "^1.0"
-git_tag = "v0.2.0"
-
-[emulator.artifacts]
-"x86_64-unknown-linux-gnu" = "sha256:c81eb29c06ae4bb0641d7570bd6a77e4f5272037f2b25131a90ea640dddfaf8f"
-"aarch64-unknown-linux-gnu" = "sha256:264552f889939465a1401c27cd733923d5648c2192c820442e911b890dbbce82"
-"x86_64-apple-darwin" = "sha256:46e287f1c55fa5399770749c62cd163666299864d2f85653032f5e4112c77833"
-"aarch64-apple-darwin" = "sha256:30c555b6842f77763d9769d5ac4cf5663d675ad72b38de8a64d8c07c274ca73a"
-"x86_64-pc-windows-msvc" = "sha256:f6dc71c5e693786fa8f4fe19c5e56f3ed562df937696cee3907b118e028b02b"
 
 [blender]
 repo = "rainafter-labs/bbk-cappuccino-blender"
-version = "1.0.1"
+version = ">=1.0.0 <2.0.0"
 manifest = "^1"
-git_tag = "v1.0.1"
-artifact = "sha256:a4807886452f086589ce74195f7c6301f74798ee9e92d911c6c1fed2a6576324"
