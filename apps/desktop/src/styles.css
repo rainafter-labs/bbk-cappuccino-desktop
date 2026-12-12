@@ -41,17 +41,17 @@ body,
   position: relative;
 }
 
-/* Why: 仅用 background-image 绘制柔和自然白棚渐变兜底，保持 background-color 透明，让 Liquid Glass 的 surfaceColorOf 正常读取页面底色。 */
+/* Why: 仅用 background-image 绘制与 WebGL 棚拍一致的四周向中心渐变兜底，保持 background-color 透明，让 Liquid Glass 的 surfaceColorOf 正常读取页面底色。 */
 .viewport-pane {
   flex: 1 1 auto;
   height: 100%;
   position: relative;
   min-width: 0;
-  background-image: radial-gradient(circle at 50% 42%, #eff1f5 0%, #e1e5ec 58%, #d2d7e0 100%);
+  background-image: radial-gradient(circle at 50% 48%, #e0e3e7 0%, #c6cbd3 54%, #969da8 100%);
 }
 
 .viewport-pane[data-lighting='warm'] {
-  background-image: radial-gradient(circle at 50% 42%, #f4efe8 0%, #e7dfd4 58%, #d9cfc2 100%);
+  background-image: radial-gradient(circle at 50% 48%, #e5e0d8 0%, #cbc4ba 54%, #a2998e 100%);
 }
 
 /* Why: 使用独立 @layer app-components（置于 base 与 utilities 之间），避免 React 19 提升 GlassStyles 导致 @layer components 落到 preflight 之前。 */

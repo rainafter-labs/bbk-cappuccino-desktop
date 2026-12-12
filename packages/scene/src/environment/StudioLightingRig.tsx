@@ -29,15 +29,15 @@ const PHONE_STUDIO_CENTER: [number, number, number] = [0, 0.0568, 0];
 const LCD_OVERLAY_LAYER = 2;
 
 // Why: 其余静态棚拍柔光天窗/侧窗灯箱已以线性 HDR 辐亮度精确烘焙进 sigma=0 PMREM 环境贴图；
-// High/Ultra 保留 1 盏大面积左前自然柔光箱提供细腻物理衰减与金属棱角高光，避免多盏面光导致 Clearcoat LTC 开销翻倍。
+// High/Ultra 保留 1 盏偏侧高位左前柔光箱，位于平视 Clearcoat 镜面锥之外，既充分提亮白机漫反射又不在黑机正面产生灰白眩光。
 const PRIMARY_KEY_AREA_LIGHT: StudioAreaLightSpec = {
   id: 'Light_Key_FrontL',
-  position: [-0.46, 0.42, 0.34],
-  width: 0.56,
-  height: 0.62,
-  intensity: 2.65,
-  studioColor: '#fffdfb',
-  warmColor: '#ffe9cf',
+  position: [-0.42, 0.4, 0.32],
+  width: 0.4,
+  height: 0.48,
+  intensity: 3.75,
+  studioColor: '#fffcf8',
+  warmColor: '#ffe5c6',
 };
 
 export interface StudioLightingRigProps {
@@ -47,10 +47,10 @@ export interface StudioLightingRigProps {
 }
 
 /**
- * Blender Cycles 同源高对比度摄影棚照明系统（HDR IBL 烘焙加速版）：
- * - 5 盏静态补光/轮廓/天窗面光烘焙进高反差 `sigma = 0` HDR PMREM 环境贴图
- * - High/Ultra 保留 1 盏主力左前 `RectAreaLight`（Low 档 0 盏纯 IBL+方向光，极大解放核显算力）
- * - 1 盏按需更新的高精度 `DirectionalLight` 负责地面投影与微缝立体感
+ * Blender Cycles 同源高对比度商业摄影棚照明系统（HDR IBL 烘焙加速版）：
+ * - 低底噪暗室穹顶 + 高仰角斜射主/补/轮廓灯箱 + 平视反射带负补光旗板烘焙进 `sigma = 0` HDR PMREM
+ * - High/Ultra 保留 1 盏偏侧高位主力 `RectAreaLight`（Low 档 0 盏纯 IBL+方向光，极大解放核显算力）
+ * - 1 盏按需更新的高精度 `DirectionalLight` 负责地面柔和投影与键缝立体感
  */
 export function StudioLightingRig({ quality, lightingPreset, agxOutput }: StudioLightingRigProps) {
   if (quality !== 'low') {
@@ -67,11 +67,11 @@ export function StudioLightingRig({ quality, lightingPreset, agxOutput }: Studio
 
   const bgColor = useMemo(() => {
     const col = new THREE.Color();
-    // Why: 直接以线性 RGB 写入高明度柔和自然光白棚背景与指数雾色，与 StudioBackdrop 地平线完全一致无接缝。
+    // Why: 视觉背景由 StudioBackdrop 的四周向中心径向渐变穹顶主导，此处提供与其外缘一致的线性兜底色。
     if (isWarm) {
-      col.setRGB(1.68, 1.54, 1.36, THREE.LinearSRGBColorSpace);
+      col.setRGB(0.36, 0.31, 0.26, THREE.LinearSRGBColorSpace);
     } else {
-      col.setRGB(1.58, 1.62, 1.68, THREE.LinearSRGBColorSpace);
+      col.setRGB(0.3, 0.33, 0.38, THREE.LinearSRGBColorSpace);
     }
     return col;
   }, [isWarm]);
@@ -86,20 +86,17 @@ export function StudioLightingRig({ quality, lightingPreset, agxOutput }: Studio
   useEffect(() => {
     const { gl, scene, invalidate } = store.getState();
     const envMap = buildStudioEnvironmentMap(gl, lightingPreset);
-    const fog = new THREE.FogExp2(bgColor, 0.28);
     scene.environment = envMap;
-    // Why: 高调白棚下将环境贴图强度设为 1.12（暖白 1.16），使白机瓷釉纯净亮泽、黑机与金属中框层次分明。
+    // Why: 沿用 B6 校准系数 1.12（暖光 1.16），配合高仰角灯箱与平视负补光旗板兼顾白机通透瓷釉与黑机深邃烤漆。
     scene.environmentIntensity = isWarm ? 1.16 : 1.12;
     scene.background = bgColor;
-    scene.fog = fog;
+    // Why: 台面边缘改为自行径向透明羽化融入渐变背景，不再挂接全局高亮度 FogExp2，彻底消除罩在黑机上的灰白雾层。
+    scene.fog = null;
     getSceneCoordinator(scene).markStageDirty(false);
     invalidate();
     return () => {
       if (scene.environment === envMap) {
         scene.environment = null;
-      }
-      if (scene.fog === fog) {
-        scene.fog = null;
       }
       envMap.dispose();
     };
@@ -131,7 +128,8 @@ export function StudioLightingRig({ quality, lightingPreset, agxOutput }: Studio
 
   return (
     <>
-      <ambientLight ref={ambientLightRef} intensity={isWarm ? 0.34 : 0.36} color={isWarm ? '#fff4e6' : '#f8faff'} />
+      {/* Why: 环境底光克制在 0.13，既避免无方向漫反射把黑机正面洗成灰色，又保住黑漆微弱过渡与白机通透键缝 AO 暗线 */}
+      <ambientLight ref={ambientLightRef} intensity={isWarm ? 0.125 : 0.13} color={isWarm ? '#fff0dd' : '#f4f7fc'} />
 
       {showKeyAreaLight && (
         <rectAreaLight
@@ -150,16 +148,16 @@ export function StudioLightingRig({ quality, lightingPreset, agxOutput }: Studio
         />
       )}
 
-      {/* 主阴影平行光：模拟柔和自然天窗侧上方主光，投射自然细腻的落地柔影 */}
+      {/* 主阴影平行光：高仰角侧前方自然主光，保持白机正面亮润同时避开正视镜面眩光，投射细腻落地柔影 */}
       <directionalLight
         ref={keyShadowLightRef}
-        position={isWarm ? [-0.32, 0.66, 0.42] : [-0.34, 0.68, 0.44]}
-        intensity={isWarm ? 1.82 : 1.78}
-        color={isWarm ? '#ffebd1' : '#fffdf9'}
+        position={isWarm ? [-0.3, 0.58, 0.46] : [-0.32, 0.6, 0.46]}
+        intensity={isWarm ? 2.18 : 2.1}
+        color={isWarm ? '#ffe8cc' : '#fffdf8'}
         castShadow={castShadow}
         shadow-mapSize-width={shadowSize}
         shadow-mapSize-height={shadowSize}
-        shadow-radius={5.5}
+        shadow-radius={4.8}
         shadow-camera-near={0.12}
         shadow-camera-far={2.2}
         shadow-camera-left={-0.12}
