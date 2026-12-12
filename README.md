@@ -1,184 +1,186 @@
 # 步步高（BBK）i518B 音乐手机 3D 桌面模拟器
 
-[![Tauri v2](https://img.shields.io/badge/Tauri-v2-FFC131?logo=tauri&logoColor=white)](#技术架构与三仓库关系)
-[![Three.js + R3F](https://img.shields.io/badge/3D-Three.js%20%2B%20R3F-000000?logo=threedotjs&logoColor=white)](#核心功能与实现特性)
-[![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-14795e)](#前置环境)
+[![Tauri v2](https://img.shields.io/badge/Tauri-v2-FFC131?logo=tauri&logoColor=white)](#三仓库边界与协议契约)
+[![Three.js + R3F](https://img.shields.io/badge/3D-Three.js%20%2B%20R3F-000000?logo=threedotjs&logoColor=white)](#实现机制与代码索引)
+[![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-14795e)](#前置环境与构建)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg)](#开源许可证)
 [![English README](https://img.shields.io/badge/README-English-blue)](README_en.md)
 
 简体中文 | [English](README_en.md)
 
-**bbk-cappuccino** 系列的跨平台 3D 桌面前端，基于 **Tauri v2 + React 19 + React Three Fiber + Three.js** 构建，原生支持 **Linux**、**macOS** 与 **Windows**。
+**bbk-cappuccino** 系列的跨平台桌面端应用，基于 **Tauri v2 + React 19 + React Three Fiber + Three.js** 构建。应用以独立子进程形式拉起上游 ARM9/MT6235B 模拟器，将 `240×320` 帧缓冲、8 通道音频与按键/外设状态映射至同源 Blender 实测 3D 机模与棚拍舞台中。
 
-本项目将独立维护的两个上游项目——[bbk-cappuccino-emulator](https://github.com/rainafter-labs/BBK-Cappuccino-Emulator)（MT6235B / ARM926EJ-S 指令级模拟器 sidecar）与 [bbk-cappuccino-blender](https://github.com/rainafter-labs/bbk-cappuccino-blender)（1:1 实测建模的 BBK i518 3D Web 资产包）——组合为一体：在 Blender 同源的高级棚拍 3D 舞台中实时驱动 240×320 非全贴合彩屏、水晶按键反馈、HRTF 3D 空间音效，并保留低开销的经典 2D 纯屏模式。
+> **仓库范围与合规边界**：本仓库仅包含桌面壳源码、着色器、协议编解码与构建脚本，**不包含、也不分发任何原厂固件镜像（`ROM`、`SECONDARY_ROM`、`DEMAND_PAGING_ROM0`）、`.sym` 符号表或受版权保护的商业资源**。运行真实系统需在设置中通过固件导入向导提供用户自行提取的合法固件；无固件时可切换至 `Mock` 传输模式预览 3D 机模、按键反馈与本地音频。
 
-> **定位与合规声明**：本仓库仅提供桌面交互壳、3D 渲染舞台与空间音频引擎，**不包含、不提供、也不分发任何原厂固件二进制（`ROM`、`SECONDARY_ROM`、`DEMAND_PAGING_ROM0`）、符号表或受版权保护的商业资源**。运行时需通过内置固件导入向导自行提供合法持有的实机固件，详见[合规与版权声明](#合规与版权声明)。
+## 实机截图
 
-## 技术架构与三仓库关系
+|                                                                 |                                                       |                                                             |
+| :-------------------------------------------------------------: | :---------------------------------------------------: | :---------------------------------------------------------: |
+|             ![主界面](docs/assets/app-main-use.png)             | ![白色机身反光](docs/assets/app-white-reflection.png) | ![屏幕内腔特写](docs/assets/closeup-white-screen-bezel.png) |
+| ![键盘背光特写](docs/assets/closeup-black-keypad-backlight.png) | ![背面镜头特写](docs/assets/closeup-back-camera.png)  |      ![显示设置](docs/assets/app-settings-display.png)      |
 
-`bbk-cappuccino` 系列坚持**三仓库物理与许可证解耦**原则，不合并 monorepo，也不使用 Git submodule，而是通过 [upstreams.toml](upstreams.toml) 中的版本、Tag、协议契约与 SHA256 摘要消费两个上游的 Release 制品（本地联调时可通过被忽略的 `upstreams.local.toml` 指向同级源码目录）：
+## 三仓库边界与协议契约
+
+`bbk-cappuccino` 采用三仓库物理与许可证解耦结构，不使用 Git submodule，也不合并 monorepo。正式构建通过 [upstreams.toml](upstreams.toml) 锁定上游 Release Tag 与 SHA-256 摘要，本地联调通过被 `.gitignore` 忽略的 `upstreams.local.toml` 指向同级源码目录。
 
 ```mermaid
 flowchart LR
-    EMU["bbk-cappuccino-emulator<br/>(GPL-2.0-only · Sidecar)"] -->|"stdio 二进制协议 v1<br/>RGB24 帧 / PCM / 按键 / 外设"| CORE["Tauri v2 Rust 中枢<br/>(R: tauri::Runtime · Wry / CEF)"]
-    BLD["bbk-cappuccino-blender<br/>(CC-BY-SA-4.0 / GPL-2.0-or-later)"] -->|"i518.glb + manifest.json<br/>(meshopt 优化)"| SCENE["@bbk-cappuccino/scene<br/>(R3F + Three.js 棚拍舞台)"]
-    CORE -->|"帧缓冲纹理 / 按键动画 / 音频"| SCENE
-    CORE -->|"8 通道 PCM 流"| AUDIO["@bbk-cappuccino/audio<br/>(WebAudio HRTF + 卷积混响)"]
-    SCENE --> UI["@bbk-cappuccino/desktop<br/>(菜单化外设 / 固件向导 / 经典 2D)"]
+    EMU["bbk-cappuccino-emulator<br/>(GPL-2.0-only · 独立子进程)"] -->|"stdio 二进制协议 v1<br/>帧缓冲 / WAV / 按键 / 外设"| CORE["apps/desktop/src-tauri<br/>(Tauri v2 · R: tauri::Runtime)"]
+    BLD["bbk-cappuccino-blender<br/>(CC-BY-SA-4.0 / GPL-2.0-or-later)"] -->|"i518.glb + manifest.json<br/>(optimize.mjs -> meshopt)"| SCENE["packages/scene<br/>(R3F + Three.js 渲染管线)"]
+    CORE -->|"RGB24 帧 / 按键状态 / 背光"| SCENE
+    CORE -->|"8 通道 PCM/WAV 指令"| AUDIO["packages/audio<br/>(WebAudio 混音与缓存)"]
+    SCENE --> UI["apps/desktop/src<br/>(React 19 · 设置 / 键位 / 固件库)"]
     AUDIO --> UI
 ```
 
-| 仓库                                                                                 | 定位与职责                             | 协议 / 制品边界                                                                         | 开源许可证                                                                      |
-| ------------------------------------------------------------------------------------ | -------------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| [bbk-cappuccino-emulator](https://github.com/rainafter-labs/BBK-Cappuccino-Emulator) | MT6235B 硬件 + RTOS + 固件模拟器       | 独立 `mtk6235-sidecar` 子进程 + 大端 stdio 二进制协议 `v1`（当前锁定 `v0.2.0`）         | `GPL-2.0-only`                                                                  |
-| [bbk-cappuccino-blender](https://github.com/rainafter-labs/bbk-cappuccino-blender)   | BBK i518 外观模型、贴图与 Lookdev      | 版本化 Web 资产包 `bbk-i518-web-<ver>.zip` 与 `manifestVersion: 1`（当前锁定 `v1.0.1`） | 脚本 `GPL-2.0-or-later`；资产 `CC-BY-SA-4.0 / GPL-2.0-or-later`；字体 `OFL-1.1` |
-| **bbk-cappuccino-desktop**（本仓库）                                                 | 桌面壳、棚拍舞台、空间音频与前后端桥接 | `bbk-protocol` 双端编解码 + 20 组金标契约 + 资产优化管线                                | `GPL-3.0-or-later`                                                              |
+| 仓库                                                                                 | 职责                              | 契约与制品边界（锁定版本见 [upstreams.toml](upstreams.toml)）            | 许可证                                                                               |
+| ------------------------------------------------------------------------------------ | --------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| [bbk-cappuccino-emulator](https://github.com/rainafter-labs/BBK-Cappuccino-Emulator) | MT6235B 硬件 + RTOS + 固件模拟    | `mtk6235-sidecar` 独立进程 + 大端 stdio 二进制协议 `v1`（当前 `v0.2.0`） | `GPL-2.0-only`                                                                       |
+| [bbk-cappuccino-blender](https://github.com/rainafter-labs/bbk-cappuccino-blender)   | 1:1 实测 BBK i518 3D 资产与贴图   | `bbk-i518-web-<ver>.zip` + `manifestVersion: 1`（当前 `v1.0.1`）         | 脚本 `GPL-2.0-or-later`；模型纹理 `CC-BY-SA-4.0 OR GPL-2.0-or-later`；字体 `OFL-1.1` |
+| **bbk-cappuccino-desktop**（本仓库）                                                 | 桌面壳、3D 渲染管线、音频与协议桥 | TS/Rust 双端 `bbk-protocol` + 20 组金标契约样本 + GLB 优化校验           | `GPL-3.0-or-later`                                                                   |
 
-## 核心功能与实现特性
+## 实现机制与代码索引
 
-| 子系统                       | 核心功能                                                                                                                           | 关键实现机制                                                                                                                                                                |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **高级棚拍 3D 舞台**         | Blender 同源双面框布光与无限延伸渐变无影墙地面；白色 / 黑色双机身变体秒切；多 GPU 自适应与手动选择器                               | `@bbk-cappuccino/scene`、`StudioBackdrop` 渐变舞台、`StudioLightingRig`（16 点 Vogel Disk PCF 软影）+ PMREM 环境贴图                                                        |
-| **物理级机模与屏幕材质**     | 保留 `ScreenInnerBezel` 非全贴合黑色内腔，盖板玻璃低反射抗正面眩光，16 组按键双层水晶结构随按压动画与键盘背光联动                  | `i518Materials`、`LcdScreenMaterial`（RGB24 实时上传 + TFT-TN 视角对比度/子像素网格）、`keypadBacklight`、`AgX - Medium High Contrast` 色调映射与可选 `GTAO`/`SMAA`/`Bloom` |
-| **多视图状态机与经典 2D**    | `Use`（正面可操作棚拍视角）/ `Inspect`（360° 自由环绕与 Front/Back/Side/Bottom 机位预设）/ `Classic2D`（纯粹 2D 液晶模式）无缝切换 | XState v5 `sceneStateMachine` + `PhoneCameraRig`（`F` 键与空白处双击回正）+ `Classic2DView`                                                                                 |
-| **3D 空间音频引擎**          | 按键音、MIDI、MP3/MP4 与提示音实时播放；随模型转角与扬声器/听筒物理锚点动态变化声场方位与近场房间混响                              | `@bbk-cappuccino/audio` 8 通道 WebAudio 混音、PCM LRU 缓存、`PannerNode(HRTF)`、声学锚点定向遮挡衰减与 `ConvolverNode`                                                      |
-| **菜单化外设与固件保险库**   | 顶部菜单集中控制充电器、有线耳机音频路由、虚拟电池电量、虚拟 TF/SD 卡、合成/硬件摄像头及 SIM/联网启动项；内置固件引导与磁盘复用    | `PeripheralsMenu`、`FirmwareWizardModal`、SHA256 本地固件校验、自动建仓与外设环境即时同步                                                                                   |
-| **跨平台双运行时 Rust 中枢** | Linux 优先 Wry（`webkit2gtk`），同时预留 `runtime-cef` feature 边界以支持切换 CEF；TypeScript ↔ Rust 类型安全绑定                  | `R: tauri::Runtime` 全泛型 Tauri v2 架构、`tauri-specta` 自动生成绑定、`bbk-protocol` 双端协议帧校验                                                                        |
+### 1. 3D 渲染管线与材质（`packages/scene`）
+
+- **增量渲染与静态舞台缓存**（[SceneRenderPipeline.tsx](packages/scene/src/pipeline/SceneRenderPipeline.tsx)）：
+  - `gl.shadowMap.autoUpdate = false`，仅当机模位姿、配色变体或灯光变更时按需重绘阴影贴图（`StudioLightingRig.tsx` 中 `high` 为 `1024²`，`ultra` 为 `1536²`）。
+  - 相机与机身停稳后缓存线性离屏底图与 `DEPTH24_STENCIL8` 缓冲；模拟器以 30–60 Hz 推送新帧时进入 `lcdFastPath.ts`，仅重绘 `ScreenLCD + FrontGlass`（借助 Stencil 遮罩隔离屏幕外区域）并执行单次合并输出。
+  - 动态帧后处理支持独立开关（[renderOptions.ts](packages/scene/src/renderOptions.ts)）：`HalfFloatType` HDR 离屏缓冲、最高 4× MSAA、半分辨率裁剪 `FastGtaoPass`、1/4 分辨率起跳的 `DualKawaseBloom`、可选 `SMAAPass` 及 `AgX` 色调映射输出；超采样倍率支持 `auto` / `1×` / `1.25×` / `1.5×`（最终 DPR 上限 `2×`）。
+- **物理材质与屏幕着色器**：
+  - [lcdScreenMaterial.ts](packages/scene/src/materials/lcdScreenMaterial.ts)：通过 `onBeforeCompile` 注入 Sharp-Bilinear 采样、基于 `fwidth` 奈奎斯特阈值平滑淡出的像素栅格与 RGB 子像素条纹、以及 TFT-TN 视角色偏与对比度衰减。
+  - [i518Materials.ts](packages/scene/src/materials/i518Materials.ts) 与 [keypadBacklight.ts](packages/scene/src/materials/keypadBacklight.ts)：`FrontGlass` 使用 `CustomBlending(One, OneMinusSrcAlpha)` 与 `ndotv` 菲涅尔公式在透明透出下层 LCD 的同时保留斜角反射；水晶键帽基于局部法线坡度 `length(objectNormal.xy)` 渲染迎光亮棱与背光暗槽；`Black` 变体随 `keypadLed` 驱动字形自发光贴图。
+- **棚拍照明**（[StudioLightingRig.tsx](packages/scene/src/environment/StudioLightingRig.tsx)）：以 `sigma = 0` 的线性 HDR PMREM 环境贴图为主，`high`/`ultra` 保留 1 盏偏侧高位 `RectAreaLight` 与 1 盏主投影方向光，`low` 档关闭 `RectAreaLight` 与阴影以降低核显负载；支持 `studio`（自然白光）与 `warm`（暖光）两组环境预设。
+
+### 2. 视角状态机、键位与手柄输入（`packages/scene` · `packages/devices/i518` · `apps/desktop`）
+
+- **三态视角机**（[sceneStateMachine.ts](packages/scene/src/camera/sceneStateMachine.ts) · [PhoneCameraRig.tsx](packages/scene/src/camera/PhoneCameraRig.tsx)）：使用 XState v5 管理 `onboarding / use / inspect` 三态（旧版配置中的 `classic2d` / `desk` 字段会在启动加载 [settings.rs](apps/desktop/src-tauri/src/settings.rs) 时自动迁移回 3D `use` 视角）。默认处于正面可操作的 `use` 视角，拖拽机模或背景切入 `inspect` 360° 自由环绕，按 `F` 键或双击空白处平滑回正，右上角菜单提供 **正面 / 背面 / 侧面 / 底部** 预设跳转与 **白 / 黑** 变体切换。
+- **键盘与 `Alt` 提示浮层**（[useKeyboardMapping.ts](apps/desktop/src/hooks/useKeyboardMapping.ts) · [KeyHintOverlay.tsx](packages/scene/src/components/KeyHintOverlay.tsx)）：基于 `KeyboardEvent.code` 绑定物理键位（规避中文输入法或非美式布局干扰），在输入框/菜单打开时自动隔离不拦截；按住 `Alt` 会在 3D 按键上方实时投影当前绑定的 PC 键帽标签。
+- **即插即用游戏手柄**（[useGamepadMapping.ts](apps/desktop/src/hooks/useGamepadMapping.ts)）：仅在检测到真实手柄连接时激活 `requestAnimationFrame` 轮询，无手柄时零轮询开销。
+
+### 3. 音频管线、固件保险库与外设控制（`packages/audio` · `apps/desktop`）
+
+- **8 通道 WebAudio 混音器**（[engine.ts](packages/audio/src/engine.ts)）：消费 sidecar 下发的 `AudioHas` / `AudioLoad` / `AudioPlay` / `AudioPause` / `AudioResume` / `AudioStop` / `AudioVolume` / `AudioRoute` 指令，通过 8 路独立增益通道汇入 `deviceBus -> masterGain -> destination`，配合 LRU `AudioBufferCache` 与流式 WAV 归一化解码（[wav.ts](packages/audio/src/wav.ts)）。（注：`deviceBus` 为后续空间化节点预留了图边界，当前版本仅在 [diagnostics.ts](apps/desktop/src/diagnostics.ts) 的硬件自检中探测 WebView 的 `PannerNode(HRTF)` 支持情况，尚未在音频图中挂载空间声像与混响节点。）
+- **固件校验与安全导入**（[FirmwareSettingsSection.tsx](apps/desktop/src/components/FirmwareSettingsSection.tsx) · [vault.rs](apps/desktop/src-tauri/src/firmware/vault.rs)）：首次启动需勾选合规确认；支持导入本地固件目录或 `.zip` 归档，调用上游工具计算 `ROM`、`SECONDARY_ROM`、`DEMAND_PAGING_ROM0` 与 `.sym` 的文件大小及 SHA-256，校验 4 个内核启动里程碑（`INT_Initialize`、`MMI_task`、`IdleTask`、`EntryIdleScreen`）并保存至本地档案库。
+- **开机选项与外设状态**：可在设置中配置跳过开机动画、虚拟 SIM 卡、允许联网、挂载/弹出虚拟 SD 卡镜像（`.img`），以及实时同步有线耳机（音频路由切换）、USB 充电开关与 `5%–100%` 电池电量。
+
+### 4. 双运行时 Rust 中枢与协议边界（`apps/desktop/src-tauri` · `packages/protocol`）
+
+- **双端协议 v1**（[lib.rs](packages/protocol/rust/src/lib.rs) · [wire.rs](packages/protocol/rust/src/wire.rs)）：采用 `[u32 be wire_len][u8 kind][u32 be seq][payload]` 大端线帧，强制执行负载上限（`MAX_CONTROL_PAYLOAD_BYTES = 1 MiB`、`MAX_AUDIO_PAYLOAD_BYTES = 16 MiB`、`MAX_SCREENSHOT_PAYLOAD_BYTES = 4 MiB`、`MSGPACK_MAX_DEPTH = 32`）与协议版本兼容协商（`1.0`），双端共同通过 `vendor/emulator/fixtures/v1` 中的 20 组金标样本往返测试。
+- **Tauri 双运行时泛型与显卡预注入**：Rust 命令与窗口逻辑编写在 `R: tauri::Runtime` 泛型下，默认启用 `runtime-wry`（Linux 下使用 `webkit2gtk`），并保留 `runtime-cef` Cargo feature 边界（[Cargo.toml](apps/desktop/src-tauri/Cargo.toml)）；TS ↔ Rust IPC 通过 `tauri-specta` 自动生成类型绑定（[bindings.ts](apps/desktop/src/bindings.ts)）。[gpu/mod.rs](apps/desktop/src-tauri/src/gpu/mod.rs) 会在 WebView 创建前读取 `settings.json` 中的 `gpuPreference`，按需注入 `DRI_PRIME`、`__NV_PRIME_RENDER_OFFLOAD`、`MESA_VK_DEVICE_SELECT`、`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` 等环境变量并在切卡后触发平滑重启。
 
 ## 目录结构
-
-本项目采用 **Turborepo + pnpm workspace + Rust Cargo workspace** 管理：
 
 ```text
 .
 ├── apps/
-│   └── desktop/                  # Tauri v2 + React 19 主桌面应用（@bbk-cappuccino/desktop）
-│       ├── src/                  # 前端 UI、状态管理、键盘/手柄映射、设置与诊断面板
-│       └── src-tauri/            # Rust 中枢、sidecar 监管、协议桥接与固件库管理
+│   └── desktop/                  # Tauri v2 + React 19 桌面应用（@bbk-cappuccino/desktop）
+│       ├── src/                  # 前端视图、Zustand 状态、键盘/手柄 Hook、设置与诊断面板
+│       └── src-tauri/            # Rust 中枢、sidecar 监控、GPU 预注入、固件库与协议桥接
 ├── packages/
-│   ├── assets-i518/              # 上游 blender Web 资产包导入、契约校验与 gltf-transform (meshopt) 优化
-│   ├── audio/                    # WebAudio 8 通道混音器、PCM 缓存与 HRTF 空间音频引擎
-│   ├── config/                   # 共享 tsconfig 基础配置
-│   ├── devices/i518/             # manifest.json 解析、变体节点表与 KeyboardEvent.code / 预设键位映射
-│   ├── emu-client/               # EmuTransport 抽象、TauriTransport 与无固件开发的 MockTransport
-│   ├── protocol/                 # TypeScript 与 Rust (bbk-protocol) 双端二进制协议 v1 编解码与金标测试
-│   ├── scene/                    # R3F 棚拍舞台、B6 校准材质、LCD/后处理着色器与交互命中检测
-│   └── ui/                       # 设计 token 与通用 DOM 表单 / 菜单组件
+│   ├── assets-i518/              # 上游 Web 资产包导出校验与 gltf-transform (meshopt) 优化管线
+│   ├── audio/                    # 8 通道 WebAudio 混音器、PCM LRU 缓存与 WAV 归一化
+│   ├── config/                   # 共享 tsconfig 配置
+│   ├── devices/i518/             # manifest.json 校验、变体节点表与键位预设方案
+│   ├── emu-client/               # EmuTransport 抽象、TauriTransport 与 MockTransport
+│   ├── protocol/                 # TS 与 Rust (bbk-protocol) 协议 v1 编解码及 20 组金标测试
+│   ├── scene/                    # R3F 棚拍舞台、材质覆写、LCD/后处理管线与相机控制
+│   └── ui/                       # 设计 token 与 Liquid Glass / 面板表单组件
 ├── tools/
-│   └── upstreams/                # 上游 Release 拉取、SHA256 校验与本地覆盖解析 CLI
-├── docs/                         # 架构设计、上游升级清单、B6 对比报告与版本兼容矩阵
-├── upstreams.toml                # 正式锁定的上游版本、Tag 与 SHA256 摘要
-├── upstreams.local.toml.example  # 本地三仓库联调覆盖配置模板
-├── deny.toml                     # cargo-deny 许可证合规门禁（GPL-3.0-or-later 白名单）
-├── AGENTS.md                     # 仓库级协作规范与验证门禁
+│   └── upstreams/                # 上游 Release 下载、SHA-256 校验与本地覆盖解析 CLI
+├── docs/                         # 架构文档、版本兼容矩阵、B6/B7 报告与 README 实机截图
+├── upstreams.toml                # 锁定的上游版本、Tag 与 SHA-256
+├── upstreams.local.toml.example  # 本地三仓库联调覆盖模板
+├── deny.toml                     # cargo-deny 许可证门禁策略
+├── AGENTS.md                     # 仓库级架构不变量与代码规范
 └── LICENSE                       # GNU General Public License v3.0 or later
 ```
 
-## 快速开始
+## 前置环境与构建
 
-### 前置环境
+### 前置依赖
 
-- **Node.js `>= 22.0.0`** 与 **pnpm `>= 10.0.0`**（推荐与 `package.json` 一致的 `pnpm@11.7.0`）
-- **Rust 工具链**（`cargo`、`rustc`，以及可选的 `cargo-deny` 用于许可证门禁检查）
-- **Tauri v2 系统构建依赖**（Linux 下需安装 `webkit2gtk-4.1`、`gtk3`、`libayatana-appindicator` 等 Tauri 依赖；macOS / Windows 对应 Xcode CLT / WebView2）
-- 如需在没有真机 sidecar 的环境下运行，支持通过无本地真机固件的 Mock 模式启动前端调试
+- **Node.js `>= 22.0.0`** 与 **pnpm `>= 10.0.0`**（[package.json](package.json) 锁定 `pnpm@11.7.0`）
+- **Rust 工具链**（`cargo`、`rustc`，许可证门禁另需 `cargo-deny`）
+- **Tauri v2 系统依赖**（Linux 需 `webkit2gtk-4.1`、`gtk3` 等；macOS 需 Xcode Command Line Tools；Windows 需 WebView2 与 MSVC Build Tools）
 
-### 1. 安装依赖
+### 1. 安装依赖并拉取上游制品
 
 ```bash
 pnpm install
-```
-
-### 2. 拉取与校验上游制品
-
-默认从 [upstreams.toml](upstreams.toml) 锁定的 GitHub Release 下载 `mtk6235-sidecar`、`protocol` 金标样本与 `bbk-i518-web` 资产包并校验 SHA256：
-
-```bash
 pnpm upstreams:fetch && pnpm upstreams:verify
 ```
 
-> **本地三仓库联动开发**：如果同时克隆了同级目录 `../qemu` 与 `../model/BBK-i518`，可复制模板 `upstreams.local.toml.example` 为 `upstreams.local.toml`（已被 `.gitignore` 忽略），再运行上述命令即可直接链接本地源码与本地导出制品；如需强制走远端 Release，可追加 `-- --remote`。
+命令将按 [upstreams.toml](upstreams.toml) 下载 `mtk6235-sidecar`、protocol v1 金标样本与 `bbk-i518-web` 资产包并校验 SHA-256。
 
-### 3. 优化 3D 手机资产
+> **本地三仓库联调**：若同级目录存在 `../qemu` 与 `../model/BBK-i518`，可复制 `upstreams.local.toml.example` 为 `upstreams.local.toml`（已被 `.gitignore` 忽略），再运行上述命令即可解析本地构建产物；追加 `-- --remote` 可强制拉取远端 Release。
+
+### 2. 优化 3D 机模资产
 
 ```bash
 pnpm assets:optimize
 ```
 
-执行 `gltf-transform`（meshopt 压缩与空洞/几何契约校验），生成桌面端消费的优化版 `i518.glb` 并验证双色变体、16 组按键 `node`/`baseNode`、屏幕与 5 个外部物理锚点完整留存。
+执行 [optimize.mjs](packages/assets-i518/scripts/optimize.mjs)，使用 `gltf-transform`（meshopt 压缩、无损 PNG 贴图）生成 `packages/assets-i518/dist/i518.optimized.glb` 与 `manifest.json`（以 `v1.0.1` 实测为例，GLB 体积由 `9,011,756 B` 降至 `4,244,376 B`），并校验 `White`/`Black` 双变体、16 组按键 `node`/`baseNode`、屏幕节点、5 个外设锚点与 `TEXCOORD_1` CreviceAO 完整留存。
 
-### 4. 启动开发或构建
+### 3. 启动开发环境或构建
 
 ```bash
-# 启动 Tauri v2 桌面开发环境
+# 启动 Tauri v2 桌面端开发模式
 pnpm dev
 
-# 全仓库构建与类型检查
+# 全工作区构建与类型检查
 pnpm build && pnpm typecheck
 ```
 
-首次启动应用后，顶部栏提供 **固件导入向导**：完成合规确认后，选择用户自备的合法 BBK i518B 固件目录（或打包归档，内含 `ROM`、`SECONDARY_ROM`、`DEMAND_PAGING_ROM0` 与 `*.sym`），即可冷启动进入实机系统。若暂未配置固件，可在设置或向导中切换至 `Mock` 模式体验 3D 棚拍机模、键盘联动与空间音频预览。
+## 操控与键位预设
 
-## 操控与快捷键
+- **视角操控**：默认正面 `Use` 视角；拖拽机身或背景进入 `Inspect` 360° 自由检视；按 **`F`** 或 **双击空白区域** 回到正面 `Use` 视角；按住 **`Alt`** 显示 3D 键帽提示浮层。
+- **键盘映射**：内置 **标准 PC（默认）**、**小键盘优先**、**WASD 游戏手位** 三套预设（[keymapPresets.ts](packages/devices/i518/src/keymapPresets.ts)），设置「键位」页签支持逐键覆写与冲突检测：
 
-### 视角与交互
+| 手机语义键                       | 标准 PC（默认）                   | 小键盘优先                                | WASD 游戏手位           | 手柄（Xbox / PS 映射）                      |
+| -------------------------------- | --------------------------------- | ----------------------------------------- | ----------------------- | ------------------------------------------- |
+| `UP` / `DOWN` / `LEFT` / `RIGHT` | `↑` `↓` `←` `→`                   | `↑` `↓` `←` `→`                           | `W` `S` `A` `D`         | 十字键 / 左摇杆                             |
+| `OK`                             | `Enter` / `Space` / `NumpadEnter` | `Enter` / `Space` / `NumpadEnter`         | `J`                     | `A` / `×` (`button 0`)                      |
+| `LSK` / `RSK`                    | `Q` `F1` / `E` `F2` `Backspace`   | `Z` / `X`                                 | `U` / `I`               | `X`/`□` (`button 2`) / `B`/`○` (`button 1`) |
+| `SEND` / `POWER`                 | `C` `F3` / `Esc` `F4`             | `C` `F3` / `Esc` `F4`                     | `K` / `L`               | `Y`/`△` (`button 3`) / `Start`/`Select`     |
+| `0`–`9`                          | 主键盘 / 小键盘 `0`–`9`           | 强化右侧小键盘 `0`–`9`                    | 主键盘 / 小键盘 `0`–`9` | —                                           |
+| `STAR` (`*`) / `HASH` (`#`)      | `-` `Numpad*` / `=` `/`           | `Numpad.` `Numpad/` / `Numpad-` `Numpad+` | `-` `Numpad*` / `=` `/` | `LB` (`button 4`) / `RB` (`button 5`)       |
 
-- **相机操作**：默认处于 `Use` 正面工作视角；在背景或机身上拖拽进入 `Inspect` 360° 自由检视；**按 `F` 键**或**双击非按键空白区域**一键回到正面 `Use` 视角；顶部栏也可直接切换 **正面 / 背面 / 侧面 / 底部 / 经典 2D**。
-- **按键交互**：支持直接鼠标点击 3D 水晶按键（含独立物理按键按压位移）、PC 键盘物理键码映射以及即插即用 **标准游戏手柄（Gamepad）**。
-- **快捷键提示**：按住 `Alt` 键可在 3D 机模表面实时浮现各按键对应的 PC 键帽映射标签（方向键会自动展开为十字指示）。
+## 验证门禁
 
-### 键盘默认映射与预设方案
-
-内置三套预设方案——**标准 PC（默认）**、**小键盘优先（Numpad Focus）**、**WASD 游戏手位**，并在设置弹窗提供可视化自定义键位编辑器与冲突检测：
-
-| 物理按键（标准 PC 默认）           | 手机语义键                       | 说明          |
-| ---------------------------------- | -------------------------------- | ------------- |
-| `↑` `↓` `←` `→`                    | `UP` / `DOWN` / `LEFT` / `RIGHT` | 方向导航键    |
-| `Enter` / `Space` / 小键盘 `Enter` | `OK`                             | 中心确认键    |
-| `Q` / `F1`                         | `LSK`                            | 左软键        |
-| `E` / `F2` / `Backspace`           | `RSK`                            | 右软键        |
-| `0`–`9`（主键盘 / 小键盘）         | `0`–`9`                          | 数字键区      |
-| `-` / 小键盘 `*`                   | `STAR`                           | `*` 星号键    |
-| `=` / `/`                          | `HASH`                           | `#` 井号键    |
-| `C` / `F3`                         | `SEND`                           | 拨号键        |
-| `Esc` / `F4`                       | `POWER`                          | 电源 / 挂机键 |
-
-## 测试、校验与开发协作
-
-交付修改前请确保全量验证门禁通过：
+提交变更前可执行仓库级验证命令（来源见 [package.json](package.json) 与 [AGENTS.md](AGENTS.md)）：
 
 ```bash
-# 静态检查与格式化（oxlint + oxfmt）
+# 代码检查与格式校验（oxlint + oxfmt）
 pnpm lint && pnpm fmt:check
 
-# TS 构建、类型检查与全量单测
+# 全工作区构建、类型检查与前端测试
 pnpm build && pnpm typecheck && pnpm test
 
-# 协议双端契约测试（20 组金标样本）
+# 协议双端契约测试（20 组 v1 金标样本）
 cargo test -p bbk-protocol && pnpm --filter @bbk-cappuccino/protocol test
 
-# 手机设备表与 GLB 优化契约测试
+# 设备定义与优化后 GLB 契约测试
 pnpm --filter @bbk-cappuccino/device-i518 test && pnpm --filter @bbk-cappuccino/assets-i518 test
 
-# Rust 工作区测试与 GPL-3.0-or-later 许可证门禁
+# Rust 工作区测试与 GPL-3.0-or-later 许可证检查
 cargo test --workspace && cargo deny check licenses
 ```
 
-参与协作前请先阅读 [AGENTS.md](AGENTS.md) 与 [docs/INDEX.md](docs/INDEX.md) 了解双端运行时约束、文件大小红线与中文提交信息规范（`type(scope): emoji 中文描述`）。
+更多设计细节与版本矩阵请参阅 [docs/INDEX.md](docs/INDEX.md)、[docs/compat.md](docs/compat.md) 与 [AGENTS.md](AGENTS.md)。
 
 ## 合规与版权声明
 
-1. **不包含任何原厂固件与商业资源**：本仓库严格仅包含原创桌面壳源码、着色器、协议编解码与构建工具，**不包含、不提供、也不分发**任何步步高/BBK/vivo 原厂固件二进制文件、符号表、出厂资源包、词典课件或受版权保护的音视频内容。用户运行真实固件所需的全部文件均须自行从合法持有的实体设备提取，且仅限个人学习、教学研究与怀旧数字保存用途。
-2. **商标与第三方知识产权声明**：文中及 3D 模型、软件界面中涉及的“步步高（BBK）”“vivo”“SRS”“WOW HD”及第三方内置软件名称与标识，其商标及著作权均归各自原权利人所有。本项目为独立非商业复原作品，与上述厂商及版权方不存在隶属、合作、授权或商业关联。
-3. **非商业研究定位与禁止滥用**：严禁将本仓库用于闭源商业套壳、有偿打包贩卖固件或传播盗版资源；因违法使用导致的法律责任由行为人自行承担。
+1. **不含原厂固件与商业资源**：本仓库仅提供桌面壳源码、着色器、协议实现与工具链。运行真实系统所需的原厂固件二进制与资源文件须由用户从合法持有的实体设备自行提取，且仅限个人学习、系统研究与数字保存用途。
+2. **商标与第三方知识产权**：文中及机模/界面中出现的“步步高（BBK）”“vivo”“SRS”“WOW HD”及固件内置第三方软件名称与标识归各自原权利人所有。本项目为独立非商业技术复原，与上述权利人不存在隶属、授权或商业关联。
 
 ## 开源许可证
 
 Copyright (C) 2026 IceTeacher
 
-本仓库整体基于 **[GNU General Public License v3.0 or later（GPL-3.0-or-later）](LICENSE)** 开源发布（完整门禁策略见 [deny.toml](deny.toml)）。
+本仓库基于 **[GNU General Public License v3.0 or later（GPL-3.0-or-later）](LICENSE)** 开源发布（依赖门禁见 [deny.toml](deny.toml)）：
 
-- **上游与第三方资产许可说明**：
-  - [bbk-cappuccino-emulator](https://github.com/rainafter-labs/BBK-Cappuccino-Emulator)（`GPL-2.0-only`）：与本桌面壳保持独立仓库、通过独立 sidecar 子进程 stdio 管道通信，不与本仓库代码进行静态链接；
-  - [bbk-cappuccino-blender](https://github.com/rainafter-labs/bbk-cappuccino-blender) 导出的 3D Web 资产包（`i518.glb`、`manifest.json`、`previews/`）：模型与烘焙纹理以 `CC-BY-SA-4.0 OR GPL-2.0-or-later` 双重许可消费，内嵌烘培字形遵循各自上游 `OFL-1.1`（详见 [ATTRIBUTION.md](packages/assets-i518/dist/ATTRIBUTION.md)）；
-  - Rust 及 Node 传递依赖经 `cargo-deny` 严格校验，仅允许与 `GPL-3.0-or-later` 兼容的开源许可（如 `MIT`、`Apache-2.0`、`BSD`、`ISC`、`MPL-2.0`、`GPL-*` 等），严禁引入闭源或非商用（NC/ND）组件。
+- [bbk-cappuccino-emulator](https://github.com/rainafter-labs/BBK-Cappuccino-Emulator)（`GPL-2.0-only`）：独立进程通过 stdio 管道通信，不与本仓库代码静态链接；
+- [bbk-cappuccino-blender](https://github.com/rainafter-labs/bbk-cappuccino-blender) Web 资产包：模型与烘焙纹理以 `CC-BY-SA-4.0 OR GPL-2.0-or-later` 消费，内嵌烘焙字形保留上游 `OFL-1.1`（随 `pnpm assets:optimize` 生成 `ATTRIBUTION.md` 与 `LICENSES/`）；
+- Rust 与 Node 传递依赖经 `cargo deny check licenses` 校验，仅允许与 `GPL-3.0-or-later` 兼容的开源许可证。

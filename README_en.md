@@ -1,159 +1,164 @@
 # BBK i518B Music Phone 3D Desktop
 
-[![Tauri v2](https://img.shields.io/badge/Tauri-v2-FFC131?logo=tauri&logoColor=white)](#architecture--three-repo-contract)
-[![Three.js + R3F](https://img.shields.io/badge/3D-Three.js%20%2B%20R3F-000000?logo=threedotjs&logoColor=white)](#core-features--capabilities)
-[![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-14795e)](#prerequisites)
+[![Tauri v2](https://img.shields.io/badge/Tauri-v2-FFC131?logo=tauri&logoColor=white)](#three-repo-boundary--protocol-contracts)
+[![Three.js + R3F](https://img.shields.io/badge/3D-Three.js%20%2B%20R3F-000000?logo=threedotjs&logoColor=white)](#implementation-details--code-map)
+[![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-14795e)](#prerequisites--build)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg)](#license)
 [![中文 README](https://img.shields.io/badge/README-%E4%B8%AD%E6%96%87-blue)](README.md)
 
 [简体中文](README.md) | English
 
-Cross-platform 3D desktop shell for the **bbk-cappuccino** series, built with **Tauri v2 + React 19 + React Three Fiber + Three.js** and supporting **Linux**, **macOS**, and **Windows**.
+Cross-platform desktop application for the **bbk-cappuccino** project, built with **Tauri v2 + React 19 + React Three Fiber + Three.js**. It supervises the upstream MT6235B / ARM926EJ-S emulator as an isolated child process and maps the `240×320` framebuffer, 8-channel audio stream, and keypad/peripheral state onto a real-world measured 3D BBK i518 model and studio stage.
 
-This repository brings together two independently maintained upstream projects—[bbk-cappuccino-emulator](https://github.com/rainafter-labs/BBK-Cappuccino-Emulator) (instruction-level `MT6235B` / `ARM926EJ-S` emulator sidecar) and [bbk-cappuccino-blender](https://github.com/rainafter-labs/bbk-cappuccino-blender) (1:1 real-world measured Blender asset bundle for the BBK i518)—inside a Blender-matched studio lighting stage. It drives a live `240×320` non-laminated LCD display, physical two-layer crystal keypad animations, HRTF 3D spatial audio, and an optional lightweight **Classic 2D** screen mode.
+> **Scope & Legal Boundary**: This repository contains only the desktop shell source code, shaders, protocol codecs, and build tooling. It **contains, provides, and distributes zero retail firmware binaries (`ROM`, `SECONDARY_ROM`, `DEMAND_PAGING_ROM0`), `.sym` symbol tables, or copyrighted commercial assets**. Running real firmware requires supplying your own legally dumped files through the in-app Firmware Wizard; without firmware, you can switch to `Mock` transport mode to inspect the 3D hardware, keypad animations, and local audio preview.
 
-> **Project Scope**: This repository provides the desktop shell, 3D studio stage, and spatial audio engine only. It **contains, provides, and distributes zero retail firmware binaries (`ROM`, `SECONDARY_ROM`, `DEMAND_PAGING_ROM0`), `.sym` symbol tables, or copyrighted commercial assets**. Users supply legally obtained firmware from their own hardware via the built-in Firmware Wizard; see [Legal Notice & Disclaimer](#legal-notice--disclaimer).
+## Screenshots
 
-## Architecture & Three-Repo Contract
+|                                                                             |                                                             |                                                                     |
+| :-------------------------------------------------------------------------: | :---------------------------------------------------------: | :-----------------------------------------------------------------: |
+|                 ![Main View](docs/assets/app-main-use.png)                  |  ![White Reflection](docs/assets/app-white-reflection.png)  | ![Screen Bezel Closeup](docs/assets/closeup-white-screen-bezel.png) |
+| ![Keypad Backlight Closeup](docs/assets/closeup-black-keypad-backlight.png) | ![Rear Camera Closeup](docs/assets/closeup-back-camera.png) |      ![Display Settings](docs/assets/app-settings-display.png)      |
 
-The **bbk-cappuccino** ecosystem keeps all three repositories strictly independent—without merging into a monorepo or using Git submodules. Instead, the desktop shell consumes versioned GitHub Release artifacts locked by tag, protocol version, and SHA256 digest in [upstreams.toml](upstreams.toml) (or local sibling checkouts via the gitignored `upstreams.local.toml` during co-development):
+## Three-Repo Boundary & Protocol Contracts
+
+All three repositories in `bbk-cappuccino` remain physically and license-decoupled (no monorepo merge, no Git submodules). Official builds resolve upstream release tags and SHA-256 digests from [upstreams.toml](upstreams.toml), while local co-development overrides sibling source checkouts via gitignored `upstreams.local.toml`.
 
 ```mermaid
 flowchart LR
-    EMU["bbk-cappuccino-emulator<br/>(GPL-2.0-only · Sidecar)"] -->|"Binary stdio protocol v1<br/>RGB24 frames / PCM / keys / env"| CORE["Tauri v2 Rust Hub<br/>(R: tauri::Runtime · Wry / CEF)"]
-    BLD["bbk-cappuccino-blender<br/>(CC-BY-SA-4.0 / GPL-2.0-or-later)"] -->|"i518.glb + manifest.json<br/>(meshopt optimized)"| SCENE["@bbk-cappuccino/scene<br/>(R3F + Three.js Studio Stage)"]
-    CORE -->|"LCD framebuffer / key animations / audio"| SCENE
-    CORE -->|"8-channel PCM stream"| AUDIO["@bbk-cappuccino/audio<br/>(WebAudio HRTF + Convolution Reverb)"]
-    SCENE --> UI["@bbk-cappuccino/desktop<br/>(Peripheral Menu / Firmware Wizard / Classic 2D)"]
+    EMU["bbk-cappuccino-emulator<br/>(GPL-2.0-only · Sidecar Process)"] -->|"Binary stdio protocol v1<br/>Framebuffer / WAV / Keys / Env"| CORE["apps/desktop/src-tauri<br/>(Tauri v2 · R: tauri::Runtime)"]
+    BLD["bbk-cappuccino-blender<br/>(CC-BY-SA-4.0 / GPL-2.0-or-later)"] -->|"i518.glb + manifest.json<br/>(optimize.mjs -> meshopt)"| SCENE["packages/scene<br/>(R3F + Three.js Render Pipeline)"]
+    CORE -->|"RGB24 frames / key state / LED"| SCENE
+    CORE -->|"8-ch PCM/WAV commands"| AUDIO["packages/audio<br/>(WebAudio Mixer & Cache)"]
+    SCENE --> UI["apps/desktop/src<br/>(React 19 · Settings / Keymap / Vault)"]
     AUDIO --> UI
 ```
 
-| Repository                                                                           | Role                                                   | Contract / Artifact Boundary                                                                                      | License                                                                                |
-| ------------------------------------------------------------------------------------ | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| [bbk-cappuccino-emulator](https://github.com/rainafter-labs/BBK-Cappuccino-Emulator) | MT6235B SoC, RTOS & firmware emulation                 | Standalone `mtk6235-sidecar` subprocess over big-endian binary stdio protocol `v1` (currently locked at `v0.2.0`) | `GPL-2.0-only`                                                                         |
-| [bbk-cappuccino-blender](https://github.com/rainafter-labs/bbk-cappuccino-blender)   | 1:1 BBK i518 model, materials & lookdev                | Versioned `bbk-i518-web-<ver>.zip` + `manifestVersion: 1` (currently locked at `v1.0.1`)                          | Scripts `GPL-2.0-or-later`; assets `CC-BY-SA-4.0 OR GPL-2.0-or-later`; fonts `OFL-1.1` |
-| **bbk-cappuccino-desktop** (this repo)                                               | Desktop shell, 3D studio stage, spatial audio & bridge | Dual TS/Rust `bbk-protocol` + 20 golden fixtures + GLB optimization pipeline                                      | `GPL-3.0-or-later`                                                                     |
+| Repository                                                                           | Responsibility                                     | Contract / Artifact Boundary (pinned in [upstreams.toml](upstreams.toml))                         | License                                                                                |
+| ------------------------------------------------------------------------------------ | -------------------------------------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| [bbk-cappuccino-emulator](https://github.com/rainafter-labs/BBK-Cappuccino-Emulator) | MT6235B hardware, RTOS & firmware emulation        | Standalone `mtk6235-sidecar` subprocess + big-endian binary stdio protocol `v1` (pinned `v0.2.0`) | `GPL-2.0-only`                                                                         |
+| [bbk-cappuccino-blender](https://github.com/rainafter-labs/bbk-cappuccino-blender)   | 1:1 measured BBK i518 3D geometry & baked textures | `bbk-i518-web-<ver>.zip` + `manifestVersion: 1` (pinned `v1.0.1`)                                 | Scripts `GPL-2.0-or-later`; assets `CC-BY-SA-4.0 OR GPL-2.0-or-later`; fonts `OFL-1.1` |
+| **bbk-cappuccino-desktop** (this repo)                                               | Desktop shell, 3D pipeline, audio & bridge         | Dual TS/Rust `bbk-protocol` + 20 golden fixtures + GLB optimization checks                        | `GPL-3.0-or-later`                                                                     |
 
-## Core Features & Capabilities
+## Implementation Details & Code Map
 
-| Subsystem                                    | Capabilities                                                                                                                                                                                          | Key Mechanisms                                                                                                                                                                                           |
-| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Studio 3D Stage**                          | Blender-matched softbox lighting, infinite seamless studio cyclorama floor, instant **White / Black** colorway switching, and multi-GPU adapter selection                                             | `@bbk-cappuccino/scene`, `StudioBackdrop`, `StudioLightingRig` (16-sample Vogel Disk PCF soft shadows) + PMREM environment lighting                                                                      |
-| **Physical Hardware & LCD Materials**        | Preserves the `ScreenInnerBezel` matte black non-laminated cavity, low-glare acrylic cover glass, and 16 dual-layer crystal keycaps synchronized with key presses and backlight                       | `i518Materials`, `LcdScreenMaterial` (live RGB24 upload + TFT-TN viewing-angle contrast & subpixel grid), `keypadBacklight`, `AgX - Medium High Contrast` output, and optional `GTAO` / `SMAA` / `Bloom` |
-| **Multi-View State Machine & Classic 2D**    | Smooth transitions between `Use` (front interactive studio view), `Inspect` (360° orbit + Front/Back/Side/Bottom camera presets), and `Classic2D` (pure 2D LCD view)                                  | XState v5 `sceneStateMachine`, `PhoneCameraRig` (drag to inspect, `F` or double-click background to reset), and `Classic2DView`                                                                          |
-| **3D Spatial Audio Engine**                  | Real-time keytones, MIDI, MP3/MP4, and system chimes with dynamic directional pan and room ambience anchored to the phone's physical speaker and earpiece nodes                                       | `@bbk-cappuccino/audio` 8-channel WebAudio mixer, PCM LRU cache, `PannerNode(HRTF)`, anchor-normal occlusion attenuation, and `ConvolverNode` reverb                                                     |
-| **Menu-Driven Peripherals & Firmware Vault** | Top control menu manages USB charger, wired headset routing, virtual battery %, virtual TF/SD card, synthetic/hardware camera, and SIM/network boot flags; built-in Firmware Wizard with SHA256 vault | `PeripheralsMenu`, `FirmwareWizardModal`, local SHA256 verification, firmware profiles, and live `set_power_env` sync                                                                                    |
-| **Dual-Runtime Cross-Platform Rust Hub**     | Generic over `R: tauri::Runtime` with default Wry (`webkit2gtk`) on Linux and an isolated `runtime-cef` feature boundary; type-safe TS ↔ Rust bindings                                                | Tauri v2, `tauri-specta` generated bindings, sidecar lifecycle supervisor, and strictly bounded `bbk-protocol` framing                                                                                   |
+### 1. 3D Render Pipeline & Materials (`packages/scene`)
 
-## Project Layout
+- **Incremental Rendering & Static Stage Cache** ([SceneRenderPipeline.tsx](packages/scene/src/pipeline/SceneRenderPipeline.tsx)):
+  - Disables automatic shadow updates (`gl.shadowMap.autoUpdate = false`) so shadow maps only re-render on pose, variant, or lighting changes (`1024²` on `high`, `1536²` on `ultra` in [StudioLightingRig.tsx](packages/scene/src/environment/StudioLightingRig.tsx)).
+  - Once camera and chassis settle, caches the linear offscreen stage buffer and packed `DEPTH24_STENCIL8` buffer; 30–60 Hz emulator LCD updates enter `lcdFastPath.ts`, redrawing only `ScreenLCD + FrontGlass` inside a stencil-masked scissor rect followed by one composite pass.
+  - Exposes independent post-processing toggles ([renderOptions.ts](packages/scene/src/renderOptions.ts)): `HalfFloatType` HDR offscreen target, up to 4× MSAA, half-resolution scissored `FastGtaoPass`, 1/4-res `DualKawaseBloom`, optional `SMAAPass`, `AgX` output tone mapping, and `auto` / `1×` / `1.25×` / `1.5×` supersampling (clamped at `2×` effective DPR).
+- **Physical Materials & Screen Shader**:
+  - [lcdScreenMaterial.ts](packages/scene/src/materials/lcdScreenMaterial.ts): injects Sharp-Bilinear texel filtering via `onBeforeCompile`, `fwidth`-gated pixel grid and RGB subpixel attenuation to prevent moiré, and TFT-TN viewing-angle contrast/color shift.
+  - [i518Materials.ts](packages/scene/src/materials/i518Materials.ts) and [keypadBacklight.ts](packages/scene/src/materials/keypadBacklight.ts): `FrontGlass` uses `CustomBlending(One, OneMinusSrcAlpha)` with `ndotv` Fresnel falloff so the `240×320` LCD remains crisp while preserving angled reflections; crystal dome keycaps compute bevel highlights and shadow cavities from `length(objectNormal.xy)`; `keypadLed` drives glyph emissive intensity on `Black` and keycap backlight on both colorways.
+- **Studio Lighting** ([StudioLightingRig.tsx](packages/scene/src/environment/StudioLightingRig.tsx)): combines a `sigma = 0` HDR PMREM environment map with one angled `RectAreaLight` and one shadow-casting `DirectionalLight` on `high`/`ultra` (disabled on `low` to reduce integrated-GPU load), with `studio` (neutral) and `warm` lighting presets.
 
-Managed as a **Turborepo + pnpm workspace + Rust Cargo workspace**:
+### 2. Camera State Machine, Keyboard & Gamepad Input (`packages/scene`, `packages/devices/i518`, `apps/desktop`)
+
+- **3-State Camera Machine** ([sceneStateMachine.ts](packages/scene/src/camera/sceneStateMachine.ts), [PhoneCameraRig.tsx](packages/scene/src/camera/PhoneCameraRig.tsx)): XState v5 manages `onboarding / use / inspect` (legacy `classic2d` / `desk` settings fields migrate back to 3D `use` view in [settings.rs](apps/desktop/src-tauri/src/settings.rs)). Opens in the front `use` view; dragging the phone or backdrop switches to 360° `inspect` orbit, while pressing `F` or double-clicking empty space returns smoothly to `use`. Top bar offers **Front / Back / Side / Bottom** presets and **White / Black** switching.
+- **Keyboard & `Alt` Keycap Overlay** ([useKeyboardMapping.ts](apps/desktop/src/hooks/useKeyboardMapping.ts), [KeyHintOverlay.tsx](packages/scene/src/components/KeyHintOverlay.tsx)): maps physical `KeyboardEvent.code` values (layout- and IME-independent) while automatically ignoring events when inputs or menus hold focus; holding `Alt` projects current PC keycap labels directly onto the 3D phone keys.
+- **Plug-and-Play Gamepad** ([useGamepadMapping.ts](apps/desktop/src/hooks/useGamepadMapping.ts)): activates `requestAnimationFrame` polling only while at least one gamepad reports `connected === true` (zero polling overhead otherwise).
+
+### 3. Audio Pipeline, Firmware Vault & Peripherals (`packages/audio`, `apps/desktop`)
+
+- **8-Channel WebAudio Mixer** ([engine.ts](packages/audio/src/engine.ts)): handles `AudioHas` / `AudioLoad` / `AudioPlay` / `AudioPause` / `AudioResume` / `AudioStop` / `AudioVolume` / `AudioRoute` commands over 8 channel gain nodes summed into `deviceBus -> masterGain -> destination`, backed by an LRU `AudioBufferCache` and streaming WAV normalizer ([wav.ts](packages/audio/src/wav.ts)). _(Note: `deviceBus` reserves the graph boundary for future spatialization; currently only [diagnostics.ts](apps/desktop/src/diagnostics.ts) probes WebView `PannerNode(HRTF)` support, and no spatial panner or convolution reverb node is mounted in the live audio graph yet.)_
+- **Firmware Verification & Vault** ([FirmwareSettingsSection.tsx](apps/desktop/src/components/FirmwareSettingsSection.tsx), [vault.rs](apps/desktop/src-tauri/src/firmware/vault.rs)): requires compliance confirmation before importing a local firmware directory or `.zip` archive; probes `ROM`, `SECONDARY_ROM`, `DEMAND_PAGING_ROM0`, `.sym` count, SHA-256 digests, and 4 boot milestones (`INT_Initialize`, `MMI_task`, `IdleTask`, `EntryIdleScreen`) via the upstream tool binary.
+- **Boot Flags & Peripherals**: toggles boot animation skip, virtual SIM, network access, virtual SD `.img` mount/eject, wired headset routing, USB charger state, and `5%–100%` battery level.
+
+### 4. Dual-Runtime Rust Hub & Protocol Boundary (`apps/desktop/src-tauri`, `packages/protocol`)
+
+- **Binary Protocol v1** ([lib.rs](packages/protocol/rust/src/lib.rs), [wire.rs](packages/protocol/rust/src/wire.rs)): big-endian `[u32 be wire_len][u8 kind][u32 be seq][payload]` framing enforcing strict bounds (`MAX_CONTROL_PAYLOAD_BYTES = 1 MiB`, `MAX_AUDIO_PAYLOAD_BYTES = 16 MiB`, `MAX_SCREENSHOT_PAYLOAD_BYTES = 4 MiB`, `MSGPACK_MAX_DEPTH = 32`) and version negotiation (`1.0`). Both TS and Rust implementations pass roundtrip verification against all 20 golden fixtures in `vendor/emulator/fixtures/v1`.
+- **Generic Tauri Runtime & Early GPU Injection**: commands and window wiring are generic over `R: tauri::Runtime` with `runtime-wry` (`webkit2gtk`) default and a `runtime-cef` feature boundary ([Cargo.toml](apps/desktop/src-tauri/Cargo.toml)); TS ↔ Rust bindings are generated via `tauri-specta` ([bindings.ts](apps/desktop/src/bindings.ts)). Before creating the WebView, [gpu/mod.rs](apps/desktop/src-tauri/src/gpu/mod.rs) reads `gpuPreference` from `settings.json` to inject driver variables (`DRI_PRIME`, `__NV_PRIME_RENDER_OFFLOAD`, `MESA_VK_DEVICE_SELECT`, `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`, etc.) and supports smooth restart when switching adapters.
+
+## Directory Layout
 
 ```text
 .
 ├── apps/
 │   └── desktop/                  # Tauri v2 + React 19 desktop app (@bbk-cappuccino/desktop)
-│       ├── src/                  # Frontend UI, Zustand stores, keyboard/gamepad hooks, settings & diagnostics
-│       └── src-tauri/            # Rust hub, sidecar supervisor, protocol bridge & firmware vault
+│       ├── src/                  # Frontend UI, Zustand stores, input hooks, settings & diagnostics
+│       └── src-tauri/            # Rust hub, sidecar supervisor, GPU pre-init, firmware vault & IPC
 ├── packages/
-│   ├── assets-i518/              # Upstream blender bundle ingestion, contract check & gltf-transform (meshopt) pipeline
-│   ├── audio/                    # WebAudio 8-channel mixer, PCM cache & HRTF spatial audio engine
-│   ├── config/                   # Shared base tsconfig presets
-│   ├── devices/i518/             # manifest.json validation, variant node lookup & keymap presets
+│   ├── assets-i518/              # Upstream bundle contract check & gltf-transform (meshopt) pipeline
+│   ├── audio/                    # 8-channel WebAudio mixer, PCM LRU cache & WAV normalizer
+│   ├── config/                   # Shared tsconfig presets
+│   ├── devices/i518/             # manifest.json validator, variant node map & keymap presets
 │   ├── emu-client/               # EmuTransport abstraction, TauriTransport & MockTransport
-│   ├── protocol/                 # Dual TypeScript + Rust (bbk-protocol) v1 codecs & 20 golden fixture tests
-│   ├── scene/                    # R3F studio stage, calibrated materials, LCD/post-processing shaders & hit-testing
-│   └── ui/                       # Design tokens and shared DOM controls / modals
+│   ├── protocol/                 # Dual TS + Rust (bbk-protocol) v1 codecs & 20 golden fixture tests
+│   ├── scene/                    # R3F studio stage, calibrated materials, LCD/post passes & camera rig
+│   └── ui/                       # Design tokens, Liquid Glass & panel controls
 ├── tools/
-│   └── upstreams/                # CLI for fetching, SHA256-verifying & linking upstream releases or local checkouts
-├── docs/                         # Architecture plan, upstream upgrade checklist, B6 comparison & compat matrix
-├── upstreams.toml                # Pinned upstream versions, git tags & SHA256 digests
-├── upstreams.local.toml.example  # Template for co-developing against ../qemu and ../model/BBK-i518
-├── deny.toml                     # cargo-deny license allow-list (GPL-3.0-or-later compliance gate)
-├── AGENTS.md                     # Repository conventions and verification gates
+│   └── upstreams/                # CLI to fetch, SHA-256 verify & link upstream releases or local checkouts
+├── docs/                         # Architecture docs, compat matrix, B6/B7 reports & README screenshots
+├── upstreams.toml                # Pinned upstream versions, git tags & SHA-256 digests
+├── upstreams.local.toml.example  # Local three-repo co-development override template
+├── deny.toml                     # cargo-deny license policy
+├── AGENTS.md                     # Repository invariants and coding conventions
 └── LICENSE                       # GNU General Public License v3.0 or later
 ```
 
-## Quick Start
+## Prerequisites & Build
 
 ### Prerequisites
 
-- **Node.js `>= 22.0.0`** and **pnpm `>= 10.0.0`** (`pnpm@11.7.0` configured in `package.json`)
-- **Rust toolchain** (`cargo`, `rustc`, plus optional `cargo-deny` for license verification)
-- **Tauri v2 system prerequisites** (on Linux: `webkit2gtk-4.1`, `gtk3`, etc.; Xcode Command Line Tools on macOS; WebView2 / MSVC Build Tools on Windows)
+- **Node.js `>= 22.0.0`** and **pnpm `>= 10.0.0`** (`pnpm@11.7.0` specified in [package.json](package.json))
+- **Rust toolchain** (`cargo`, `rustc`, plus `cargo-deny` for license checks)
+- **Tauri v2 system dependencies** (Linux: `webkit2gtk-4.1`, `gtk3`, etc.; macOS: Xcode Command Line Tools; Windows: WebView2 / MSVC Build Tools)
 
-### 1. Install Workspace Dependencies
+### 1. Install Dependencies & Fetch Upstreams
 
 ```bash
 pnpm install
-```
-
-### 2. Fetch & Verify Upstream Artifacts
-
-Downloads the pinned `mtk6235-sidecar`, protocol golden fixtures, and `bbk-i518-web` release bundle declared in [upstreams.toml](upstreams.toml) and verifies their SHA256 digests:
-
-```bash
 pnpm upstreams:fetch && pnpm upstreams:verify
 ```
 
-> **Local Three-Repo Co-Development**: If you have sibling checkouts at `../qemu` and `../model/BBK-i518`, copy `upstreams.local.toml.example` to `upstreams.local.toml` (gitignored) and run the command above to resolve against local builds instead. Pass `-- --remote` to force fetching remote GitHub Releases.
+Fetches `mtk6235-sidecar`, protocol v1 golden fixtures, and the `bbk-i518-web` bundle declared in [upstreams.toml](upstreams.toml) and verifies SHA-256 digests.
 
-### 3. Optimize the 3D Phone Asset Bundle
+> **Local Co-Development**: If sibling checkouts exist at `../qemu` and `../model/BBK-i518`, copy `upstreams.local.toml.example` to `upstreams.local.toml` (gitignored) and run the command above to link local artifacts; pass `-- --remote` to force remote GitHub Releases.
+
+### 2. Optimize the 3D Phone Asset
 
 ```bash
 pnpm assets:optimize
 ```
 
-Runs `gltf-transform` (meshopt compression) and verifies that both color variants, all 16 key `node`/`baseNode` groups, the LCD screen mesh, and all 5 variant anchors remain intact.
+Runs [optimize.mjs](packages/assets-i518/scripts/optimize.mjs) using `gltf-transform` (meshopt compression + lossless PNG textures) to output `packages/assets-i518/dist/i518.optimized.glb` and `manifest.json` (on `v1.0.1`, reducing GLB size from `9,011,756 B` to `4,244,376 B`) while asserting both color variants, all 16 key `node`/`baseNode` pairs, LCD mesh, 5 variant anchors, and `TEXCOORD_1` CreviceAO remain intact.
 
-### 4. Run in Dev Mode or Build
+### 3. Run Dev Mode or Build
 
 ```bash
-# Start Tauri v2 desktop app in development mode
+# Start Tauri v2 desktop app in dev mode
 pnpm dev
 
 # Build all packages and run typechecks
 pnpm build && pnpm typecheck
 ```
 
-Once open, use the **Firmware Wizard** in the top bar: after confirming the compliance notice, import your own legally obtained BBK i518B firmware directory or archive (`ROM`, `SECONDARY_ROM`, `DEMAND_PAGING_ROM0`, `*.sym`) to cold-boot the phone. Without firmware configured, you can still use **Mock** mode to explore the 3D studio scene, keypad feedback, and spatial audio.
+## Controls & Keymaps
 
-## Controls & Shortcuts
+- **Camera**: Starts in front `Use` view; drag the phone or backdrop to enter 360° `Inspect` orbit; press **`F`** or **double-click empty space** to return to `Use`; hold **`Alt`** to display PC keycap hints over the 3D keypad.
+- **Keyboard & Gamepad**: Includes **Standard PC** (default), **Numpad Focus**, and **WASD Layout** presets ([keymapPresets.ts](packages/devices/i518/src/keymapPresets.ts)), plus per-key rebinding with conflict detection in Settings:
 
-### Camera & Input
+| Phone Key                        | Standard PC (Default)             | Numpad Focus                              | WASD Layout               | Gamepad (Xbox / PS)                         |
+| -------------------------------- | --------------------------------- | ----------------------------------------- | ------------------------- | ------------------------------------------- |
+| `UP` / `DOWN` / `LEFT` / `RIGHT` | `Arrow` keys                      | `Arrow` keys                              | `W` `S` `A` `D`           | D-pad / Left stick                          |
+| `OK`                             | `Enter` / `Space` / `NumpadEnter` | `Enter` / `Space` / `NumpadEnter`         | `J`                       | `A` / `×` (`button 0`)                      |
+| `LSK` / `RSK`                    | `Q` `F1` / `E` `F2` `Backspace`   | `Z` / `X`                                 | `U` / `I`                 | `X`/`□` (`button 2`) / `B`/`○` (`button 1`) |
+| `SEND` / `POWER`                 | `C` `F3` / `Esc` `F4`             | `C` `F3` / `Esc` `F4`                     | `K` / `L`                 | `Y`/`△` (`button 3`) / `Start`/`Select`     |
+| `0`–`9`                          | Main row / Numpad `0`–`9`         | Numpad `0`–`9` focus                      | Main row / Numpad `0`–`9` | —                                           |
+| `STAR` (`*`) / `HASH` (`#`)      | `-` `Numpad*` / `=` `/`           | `Numpad.` `Numpad/` / `Numpad-` `Numpad+` | `-` `Numpad*` / `=` `/`   | `LB` (`button 4`) / `RB` (`button 5`)       |
 
-- **Camera**: Opens in the front `Use` studio view. Drag on the phone or backdrop to enter 360° `Inspect` orbit; **press `F`** or **double-click empty space** to snap smoothly back to `Use`. The top bar also offers **Front / Back / Side / Bottom / Classic 2D** switches.
-- **Input Methods**: Supports clicking 3D translucent keys directly (with physical keycap travel), hardware keyboard code mapping (`KeyboardEvent.code`), and plug-and-play **standard Gamepad** controls.
-- **Key Hints**: Hold `Alt` to project PC keycap labels directly over the 3D phone keys (splitting the D-pad ring into four directional arrows around `OK`).
+## Verification Gates
 
-### Default Keymap & Presets
-
-Includes three presets—**Standard PC** (default), **Numpad Focus**, and **WASD Layout**—plus a visual custom keymap editor with conflict detection inside Settings:
-
-| Host Key (`Standard PC`)                             | Phone Key                        | Function               |
-| ---------------------------------------------------- | -------------------------------- | ---------------------- |
-| `ArrowUp` / `ArrowDown` / `ArrowLeft` / `ArrowRight` | `UP` / `DOWN` / `LEFT` / `RIGHT` | 4-way D-pad navigation |
-| `Enter` / `Space` / `NumpadEnter`                    | `OK`                             | Center confirm key     |
-| `Q` / `F1`                                           | `LSK`                            | Left softkey           |
-| `E` / `F2` / `Backspace`                             | `RSK`                            | Right softkey          |
-| `0`–`9` (Main row / Numpad)                          | `0`–`9`                          | Numeric keypad         |
-| `-` / `Numpad*`                                      | `STAR`                           | `*` key                |
-| `=` / `/`                                            | `HASH`                           | `#` key                |
-| `C` / `F3`                                           | `SEND`                           | Call / Send            |
-| `Esc` / `F4`                                         | `POWER`                          | Power / End call       |
-
-## Testing & Verification Gates
-
-Run the full verification suite before submitting changes:
+Run the workspace verification suite before submitting changes (commands defined in [package.json](package.json) and [AGENTS.md](AGENTS.md)):
 
 ```bash
-# Linting & formatting (oxlint + oxfmt)
+# Lint & formatting (oxlint + oxfmt)
 pnpm lint && pnpm fmt:check
 
-# TypeScript build, typecheck & test suites
+# Workspace build, typecheck & tests
 pnpm build && pnpm typecheck && pnpm test
 
-# Dual-stack binary protocol v1 contract (20 golden fixtures)
+# Dual-stack protocol v1 contract (20 golden fixtures)
 cargo test -p bbk-protocol && pnpm --filter @bbk-cappuccino/protocol test
 
 # Device manifest & optimized GLB contract tests
@@ -163,21 +168,19 @@ pnpm --filter @bbk-cappuccino/device-i518 test && pnpm --filter @bbk-cappuccino/
 cargo test --workspace && cargo deny check licenses
 ```
 
-Before contributing, please read [AGENTS.md](AGENTS.md) and [docs/INDEX.md](docs/INDEX.md) for architectural invariants, file-size limits, and commit message rules (`type(scope): emoji summary`).
+For architectural decisions and version compatibility records, see [docs/INDEX.md](docs/INDEX.md), [docs/compat.md](docs/compat.md), and [AGENTS.md](AGENTS.md).
 
 ## Legal Notice & Disclaimer
 
-1. **No Retail Firmware or Commercial Assets Included**: This repository contains only original desktop shell source code, shaders, protocol codecs, and build tooling. It **never includes, ships, or distributes** any BBK / vivo retail firmware binaries, symbol tables, factory resource packs, dictionaries, courseware, or copyrighted media files. Any firmware loaded into the emulator must be dumped by the user from legitimately owned hardware for personal study, computer systems research, or historical preservation.
-2. **Trademarks & Third-Party IP**: Brand marks such as "BBK", "步步高", "vivo", "SRS", "WOW HD", and names or UI elements of pre-installed third-party software belong exclusively to their respective owners. This is an independent non-commercial restoration project with no affiliation, sponsorship, or endorsement from those rightsholders.
-3. **Non-Commercial Scope**: Closed-source commercial repackaging, paid firmware distribution, or copyright infringement is strictly against project intent; users bear sole responsibility for compliance with applicable local laws.
+1. **No Retail Firmware or Commercial Assets**: This repository ships only original desktop shell source code, shaders, protocol codecs, and build scripts. Any retail firmware binaries or resources loaded at runtime must be obtained by the user from legitimately owned hardware strictly for personal study, systems research, or preservation.
+2. **Trademarks & Third-Party IP**: Brand marks such as "BBK", "步步高", "vivo", "SRS", "WOW HD", and third-party pre-installed software names belong to their respective owners. This project is an independent non-commercial reconstruction with no affiliation or endorsement.
 
 ## License
 
 Copyright (C) 2026 IceTeacher
 
-This repository is licensed under the **[GNU General Public License v3.0 or later (`GPL-3.0-or-later`)](LICENSE)** (enforced by [deny.toml](deny.toml)).
+This repository is licensed under **[GNU General Public License v3.0 or later (`GPL-3.0-or-later`)](LICENSE)** (enforced via [deny.toml](deny.toml)):
 
-- **Upstream & Third-Party Licensing Notes**:
-  - [bbk-cappuccino-emulator](https://github.com/rainafter-labs/BBK-Cappuccino-Emulator) (`GPL-2.0-only`): Maintained in an independent repository and executed solely as a separate child process communicating over stdio, without static linking into this codebase.
-  - [bbk-cappuccino-blender](https://github.com/rainafter-labs/bbk-cappuccino-blender) Web Asset Bundle (`i518.glb`, `manifest.json`, `previews/`): 3D geometry and baked textures are consumed under `CC-BY-SA-4.0 OR GPL-2.0-or-later`, while baked keypad/screen font glyph artwork remains governed by `OFL-1.1` (see [ATTRIBUTION.md](packages/assets-i518/dist/ATTRIBUTION.md)).
-  - All Rust and Node transitive dependencies are audited with `cargo deny check licenses` against `GPL-3.0-or-later`-compatible open-source licenses (`MIT`, `Apache-2.0`, `BSD`, `ISC`, `MPL-2.0`, `GPL-*`, etc.); proprietary or `NC`/`ND` assets are strictly forbidden.
+- [bbk-cappuccino-emulator](https://github.com/rainafter-labs/BBK-Cappuccino-Emulator) (`GPL-2.0-only`): executed solely as an independent child process communicating over stdio, without static linking;
+- [bbk-cappuccino-blender](https://github.com/rainafter-labs/bbk-cappuccino-blender) Web Asset Bundle: 3D geometry and baked textures are consumed under `CC-BY-SA-4.0 OR GPL-2.0-or-later`, while baked keypad/screen font artwork remains under `OFL-1.1` (`ATTRIBUTION.md` and `LICENSES/` are emitted by `pnpm assets:optimize`);
+- Rust and Node transitive dependencies are audited with `cargo deny check licenses` against `GPL-3.0-or-later`-compatible open-source licenses.
