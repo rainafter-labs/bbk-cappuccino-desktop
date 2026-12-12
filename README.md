@@ -21,7 +21,7 @@
 
 ## 三仓库边界与协议契约
 
-`bbk-cappuccino` 采用三仓库物理与许可证解耦结构，不使用 Git submodule，也不合并 monorepo。正式构建通过 [upstreams.toml](upstreams.toml) 锁定上游 Release Tag 与 SHA-256 摘要，本地联调通过被 `.gitignore` 忽略的 `upstreams.local.toml` 指向同级源码目录。
+`bbk-cappuccino` 采用三仓库物理与许可证解耦结构，不使用 Git submodule，也不合并 monorepo。[upstreams.toml](upstreams.toml) 声明兼容范围，正式构建读取自动生成的 `release.lock.json`，本地联调通过被 `.gitignore` 忽略的 `upstreams.local.toml` 指向同级源码目录。
 
 ```mermaid
 flowchart LR
@@ -33,11 +33,11 @@ flowchart LR
     AUDIO --> UI
 ```
 
-| 仓库                                                                                 | 职责                              | 契约与制品边界（锁定版本见 [upstreams.toml](upstreams.toml)）            | 许可证                                                                               |
-| ------------------------------------------------------------------------------------ | --------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
-| [bbk-cappuccino-emulator](https://github.com/rainafter-labs/BBK-Cappuccino-Emulator) | MT6235B 硬件 + RTOS + 固件模拟    | `mtk6235-sidecar` 独立进程 + 大端 stdio 二进制协议 `v1`（当前 `v0.2.0`） | `GPL-2.0-only`                                                                       |
-| [bbk-cappuccino-blender](https://github.com/rainafter-labs/bbk-cappuccino-blender)   | 1:1 实测 BBK i518 3D 资产与贴图   | `bbk-i518-web-<ver>.zip` + `manifestVersion: 1`（当前 `v1.0.1`）         | 脚本 `GPL-2.0-or-later`；模型纹理 `CC-BY-SA-4.0 OR GPL-2.0-or-later`；字体 `OFL-1.1` |
-| **bbk-cappuccino-desktop**（本仓库）                                                 | 桌面壳、3D 渲染管线、音频与协议桥 | TS/Rust 双端 `bbk-protocol` + 20 组金标契约样本 + GLB 优化校验           | `GPL-3.0-or-later`                                                                   |
+| 仓库                                                                                 | 职责                              | 契约与制品边界（兼容范围见 [upstreams.toml](upstreams.toml)）  | 许可证                                                                               |
+| ------------------------------------------------------------------------------------ | --------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| [bbk-cappuccino-emulator](https://github.com/rainafter-labs/BBK-Cappuccino-Emulator) | MT6235B 硬件 + RTOS + 固件模拟    | `mtk6235-sidecar` 独立进程 + 大端 stdio 二进制协议 `v1`        | `GPL-2.0-only`                                                                       |
+| [bbk-cappuccino-blender](https://github.com/rainafter-labs/bbk-cappuccino-blender)   | 1:1 实测 BBK i518 3D 资产与贴图   | `bbk-i518-web-<ver>.zip` + `manifestVersion: 1`                | 脚本 `GPL-2.0-or-later`；模型纹理 `CC-BY-SA-4.0 OR GPL-2.0-or-later`；字体 `OFL-1.1` |
+| **bbk-cappuccino-desktop**（本仓库）                                                 | 桌面壳、3D 渲染管线、音频与协议桥 | TS/Rust 双端 `bbk-protocol` + 20 组金标契约样本 + GLB 优化校验 | `GPL-3.0-or-later`                                                                   |
 
 ## 实现机制与代码索引
 
@@ -89,7 +89,7 @@ flowchart LR
 ├── tools/
 │   └── upstreams/                # 上游 Release 下载、SHA-256 校验与本地覆盖解析 CLI
 ├── docs/                         # 架构文档、版本兼容矩阵、B6/B7 报告与 README 实机截图
-├── upstreams.toml                # 锁定的上游版本、Tag 与 SHA-256
+├── upstreams.toml                # 上游版本范围与协议约束
 ├── upstreams.local.toml.example  # 本地三仓库联调覆盖模板
 ├── deny.toml                     # cargo-deny 许可证门禁策略
 ├── AGENTS.md                     # 仓库级架构不变量与代码规范
@@ -104,10 +104,12 @@ flowchart LR
 - **Rust 工具链**（`cargo`、`rustc`，许可证门禁另需 `cargo-deny`）
 - **Tauri v2 系统依赖**（Linux 需 `webkit2gtk-4.1`、`gtk3` 等；macOS 需 Xcode Command Line Tools；Windows 需 WebView2 与 MSVC Build Tools）
 
+正式制品同步需要 Python 3.14（Linux 也可用 Python 3.11+ 与 GNU tar、zstd）。详见[发行版解析与重放](docs/UPSTREAM_UPGRADES.md#resolve)。
+
 ### 1. 安装依赖并拉取上游制品
 
 ```bash
-pnpm install
+pnpm install --frozen-lockfile
 pnpm upstreams:fetch && pnpm upstreams:verify
 ```
 

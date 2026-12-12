@@ -1,8 +1,10 @@
 # BBK Cappuccino 3D 桌面模拟器：可行性分析与架构规划（v2）
 
+> 历史规划中的手工锁版流程已由[自动解析与重放](UPSTREAM_UPGRADES.md#resolve)取代。
+
 > **范围**：新建一个独立的**桌面壳仓库**（Tauri v2 + React Three Fiber + Turborepo）。它把两个现有的独立仓库组合成面向用户、可在 Linux / macOS / Windows 上运行的 3D 模拟器：
-> - [`rainafter-labs/bbk-cappuccino-emulator`](https://github.com/rainafter-labs/bbk-cappuccino-emulator)：Python + Unicorn 的 MT6235B 模拟器（本地目录 `qemu/`）
-> - [`rainafter-labs/bbk-cappuccino-blender`](https://github.com/rainafter-labs/bbk-cappuccino-blender)：BBK i518 的 Blender 脚本化资产（本地目录 `model/BBK-i518/`）
+> - [`rainafter-labs/bbk-cappuccino-emulator`](https://github.com/rainafter-labs/bbk-cappuccino-emulator)：Python + Unicorn 的 MT6235B 模拟器（本地目录 `emulator/`）
+> - [`rainafter-labs/bbk-cappuccino-blender`](https://github.com/rainafter-labs/bbk-cappuccino-blender)：BBK i518 的 Blender 脚本化资产（本地目录 `blender/`）
 >
 > 文中所有“现状”结论都来自对两个仓库源码的实际阅读。本文只做规划，尚未构建或运行任何代码，涉及帧率、延迟、体积的数字均为估算，需要在 P0 阶段验证。
 
@@ -61,7 +63,7 @@
 | 13 张纹理，最大 2048×4096 | ⚠️ 需要 KTX2 压缩并缩小分辨率 |
 | 许可证：脚本 GPL-2.0-or-later；资产 CC-BY-SA-4.0 / GPL-2.0-or-later；字体 OFL-1.1 | ✅ 与 GPL-2.0-only 的整体分发兼容 |
 
-### 1.2 emulator 仓库（`qemu/`，包名 `mtk6235-emu`）
+### 1.2 emulator 仓库（`emulator/`，包名 `mtk6235-emu`）
 
 | 事实 | 对集成的影响 |
 | --- | --- |

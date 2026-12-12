@@ -1,6 +1,6 @@
 # 版本兼容矩阵（`compat.md`）
 
-> 依据 [architecture-plan.md](architecture-plan.md) §13 与 [UPSTREAM_UPGRADES.md](UPSTREAM_UPGRADES.md) §5.3 维护。每次更新 [upstreams.toml](../upstreams.toml) 后须在此追加或核对记录。
+> 依据 [architecture-plan.md](architecture-plan.md) §13 与 [UPSTREAM_UPGRADES.md](UPSTREAM_UPGRADES.md) §5.3 维护。下表保留历史基线。新版本的精确组合见产品发行附件 `release.lock.json`。
 
 | Desktop 版本 | Emulator 版本（Tag / Commit） | Sidecar 协议版本 | Blender 资产包版本（Tag / Commit） | Asset Manifest 版本 | 状态与说明 |
 | --- | --- | --- | --- | --- | --- |

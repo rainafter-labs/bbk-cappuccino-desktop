@@ -48,7 +48,7 @@
 
 1. 在 `bbk-cappuccino-blender` 打包发布新版本 Web 资产包（如 `v1.0.1`：`bbk-i518-web-1.0.1.zip` 与对应 `SHA256SUMS`）；
 2. 按 [UPSTREAM_UPGRADES.md](UPSTREAM_UPGRADES.md) §5.3 升级桌面壳：
-   - 更新 [upstreams.toml](../upstreams.toml) 中 `[blender]` 的 `version`、`git_tag` 与 `artifact` SHA256；
+   - 检查 [upstreams.toml](../upstreams.toml) 的兼容范围，使用自动解析的发行清单；
    - 执行 `pnpm upstreams:fetch && pnpm upstreams:verify`；
    - 执行 `pnpm --filter @bbk-cappuccino/assets-i518 run optimize && pnpm --filter @bbk-cappuccino/assets-i518 test` 与 `pnpm --filter @bbk-cappuccino/device-i518 test`；
    - 若桌面壳需要为 `ScreenInnerBezel` 关闭阴影投射（防止方向光斜射凹槽条纹），可在 `packages/scene/src/materials/i518Materials.ts` 补加一条材质/节点名豁免规则（`objName.includes('ScreenInnerBezel')` → `obj.castShadow = false`）；

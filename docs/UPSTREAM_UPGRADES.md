@@ -1,5 +1,7 @@
 # 上游仓库升级清单
 
+> 历史规划中的手工锁版流程已由[自动解析与重放](UPSTREAM_UPGRADES.md#resolve)取代。
+
 > 核对日期：2026-12-08，依据 [architecture-plan.md](architecture-plan.md)（v2.3）。本文只列两个上游仓库**各自要做的改动**；桌面壳自身的工作见方案 §11–§15。文中的 `文件:行号` 在未另行注明时取自各仓库对应基线（`qemu` 基线起点 `dd6f360`、E1–E10 落地 `8e11c0b`、正式发版 `3d6b809`；`BBK-i518` 为 `f90cdda`）。
 
 ## 0. 总览
@@ -310,7 +312,7 @@
 | 4 | desktop：用 `upstreams.local.toml` 联调两个上游，完成 P0 技术验证 | 步 2、3 的分支版 | 方案 §15 的 P0 验收 |
 | 5 | emulator：E7 打包配置与修复合入并打 tag `v0.2.0`（✅ `3d6b809` 已发布） | 步 2 | 五平台 Release 制品 + `SHA256SUMS` + `sidecar.json` |
 | 6 | blender：推送 `f90cdda`、打首个 tag `v1.0.0` 并上传 `bbk-i518-web-1.0.0.zip` 与 `SHA256SUMS`（✅ 已发布） | 步 3 | Release 资产包 + `SHA256SUMS` |
-| 7 | desktop：填写 `upstreams.toml` 的版本与 SHA256，契约测试通过后进入 P1 | 步 5、6 | 方案 §15 的 P1 起点 |
+| 7 | desktop：解析兼容发行版并校验 SHA256，契约测试通过后进入 P1 | 步 5、6 | 方案 §15 的 P1 起点 |
 | 8 | emulator：E3–E6、E8–E10 已随本地主分支提前落地（仅剩桌面壳侧消费联调）；blender：按需微调 | 步 7 | P2/P3 外设与音频闭环 |
 
 ### 5.2 版本规划
@@ -322,17 +324,22 @@
 | blender 资产 | `v1.0.0` | `1.0.0` | 节点改名或 manifest 不兼容变更升 MAJOR | 已确定首个版本用 `1.0.0`（Q5） |
 | manifest | 无 | `manifestVersion: 1` | 同上 | 与 `assetVersion` 分开 |
 
-### 5.3 在桌面壳里升级 `upstreams.toml`
+<a id="resolve"></a>
+### 5.3 解析与重放上游发行版
 
-不论由机器人开 PR 还是手工升级，步骤相同：
+`upstreams.toml` 只维护 npm SemVer 兼容范围、协议与 Manifest 约束。产品工作区用 `just resolve` 刷新清单。单独克隆 Desktop 时可在本仓库根目录执行以下命令。
 
-1. 读上游发布说明，确认协议或 `manifestVersion` 的 MAJOR 是否变化；变了就先改桌面壳代码，再升级。
-2. 更新 `version` 与各平台 SHA256；手工升级时重新下载并核对，不信任旧哈希。
-3. 跑契约测试（协议往返、manifest 节点存在性）、资产优化、构建和冒烟测试。
-4. 在 `docs/compat.md` 追加一行「desktop 版本 ↔ emulator 版本 / 协议版本 ↔ 资产版本」。
-5. 协议有不兼容变更时：先在 emulator 提 PR（规范、fixtures、实现同一 PR）并发布，再升级桌面壳；期间用 `upstreams.local.toml` 或 `mock` 传输并行开发（方案 §4.7）。
+```sh
+pnpm install --frozen-lockfile
+node tools/upstreams/src/cli.mjs resolve /tmp/release.lock.json
+BBK_RELEASE_LOCK=/tmp/release.lock.json pnpm upstreams:fetch
+pnpm upstreams:verify
+pnpm build
+```
 
-方案 §4.7 的升级机器人（`repository_dispatch` 触发开 PR）要等两个上游各有一次正式发布后再接入；首轮升级手工完成。
+解析器按语义版本降序查找稳定版，要求五个平台制品完整，并检查 GitHub 提供的摘要、协议金标清单和模型 Manifest。用 `BBK_EMULATOR_VERSION`、`BBK_BLENDER_VERSION` 指定不带 v 的版本。解析命令拒绝覆盖已有文件。
+
+重建历史发行版时，先检出清单里的 Desktop 提交，再指定已有锁文件执行 fetch。锁文件优先于本地路径。未指定锁文件时，`node tools/upstreams/src/cli.mjs fetch --remote` 重新解析。开发模式下重新执行 `pnpm upstreams:fetch` 恢复本地配置。Rust 读取最近一次成功同步的 `vendor/upstreams.resolved.json`。
 
 ## 6. 方案与现状的差异
 

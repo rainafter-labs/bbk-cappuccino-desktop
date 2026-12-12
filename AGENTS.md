@@ -24,7 +24,7 @@
 
 1. **三仓库独立与制品契约（D5）**：
    - `bbk-cappuccino-emulator`（`../emulator`）与 `bbk-cappuccino-blender`（`../blender`）保持完全独立，不使用 Git submodule，也不合并源码。
-   - 正式发布与 CI 消费 `upstreams.toml` 锁定的版本化制品与 SHA256；本地联调仅通过已忽略的 `upstreams.local.toml` 指向同级目录。
+   - `upstreams.toml` 仅声明兼容范围，正式发布与 CI 依据自动生成的 `release.lock.json` 校验提交、版本化制品及 SHA256；本地联调仅通过已忽略的 `upstreams.local.toml` 指向同级目录。
    - 禁止在仓库源码、配置或测试中硬编码个人绝对路径；严禁提交固件二进制、NAND/SD 镜像、`vendor/` 与 `upstreams.local.toml`。
 
 2. **`GPL-3.0-or-later` 许可证合规红线**：
@@ -36,7 +36,7 @@
    - 所有 Tauri 构造、命令绑定与窗口逻辑必须编写在 `R: tauri::Runtime` 泛型之下；Wry 与 CEF 差异仅在平台/Feature 边界隔离。
 
 4. **协议与资产契约严格校验**：
-   - Rust 与 TS 协议层必须严格执行 `docs/protocol/README.md` 的大端线帧、长度上限（如 `MAX_CONTROL_PAYLOAD_BYTES`、`MAX_AUDIO_PAYLOAD_BYTES`、`MSGPACK_MAX_DEPTH = 32`）及版本协商规则，超限或畸形输入必须显式报错，严禁静默截断。
+   - Rust 与 TS 协议层必须严格执行 模拟器仓库的 `docs/protocol/README.md` 的大端线帧、长度上限（如 `MAX_CONTROL_PAYLOAD_BYTES`、`MAX_AUDIO_PAYLOAD_BYTES`、`MSGPACK_MAX_DEPTH = 32`）及版本协商规则，超限或畸形输入必须显式报错，严禁静默截断。
    - 资产优化管线必须校验双变体根节点、16 组按键 `node`/`baseNode`、屏幕节点与 5 个外部锚点（`i518_{v}_Anchor_*`）完整留存，不得被图元优化误清理。
 
 ## 代码结构与编码规范

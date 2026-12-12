@@ -21,7 +21,7 @@ Cross-platform desktop application for the **bbk-cappuccino** project, built wit
 
 ## Three-Repo Boundary & Protocol Contracts
 
-All three repositories in `bbk-cappuccino` remain physically and license-decoupled (no monorepo merge, no Git submodules). Official builds resolve upstream release tags and SHA-256 digests from [upstreams.toml](upstreams.toml), while local co-development overrides sibling source checkouts via gitignored `upstreams.local.toml`.
+All three repositories in `bbk-cappuccino` remain physically and license-decoupled (no monorepo merge, no Git submodules). [upstreams.toml](upstreams.toml) declares supported ranges. Official builds use a generated `release.lock.json`, while local co-development overrides sibling source checkouts via gitignored `upstreams.local.toml`.
 
 ```mermaid
 flowchart LR
@@ -33,11 +33,11 @@ flowchart LR
     AUDIO --> UI
 ```
 
-| Repository                                                                           | Responsibility                                     | Contract / Artifact Boundary (pinned in [upstreams.toml](upstreams.toml))                         | License                                                                                |
-| ------------------------------------------------------------------------------------ | -------------------------------------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| [bbk-cappuccino-emulator](https://github.com/rainafter-labs/BBK-Cappuccino-Emulator) | MT6235B hardware, RTOS & firmware emulation        | Standalone `mtk6235-sidecar` subprocess + big-endian binary stdio protocol `v1` (pinned `v0.2.0`) | `GPL-2.0-only`                                                                         |
-| [bbk-cappuccino-blender](https://github.com/rainafter-labs/bbk-cappuccino-blender)   | 1:1 measured BBK i518 3D geometry & baked textures | `bbk-i518-web-<ver>.zip` + `manifestVersion: 1` (pinned `v1.0.1`)                                 | Scripts `GPL-2.0-or-later`; assets `CC-BY-SA-4.0 OR GPL-2.0-or-later`; fonts `OFL-1.1` |
-| **bbk-cappuccino-desktop** (this repo)                                               | Desktop shell, 3D pipeline, audio & bridge         | Dual TS/Rust `bbk-protocol` + 20 golden fixtures + GLB optimization checks                        | `GPL-3.0-or-later`                                                                     |
+| Repository                                                                           | Responsibility                                     | Contract / Artifact Boundary (ranges in [upstreams.toml](upstreams.toml))       | License                                                                                |
+| ------------------------------------------------------------------------------------ | -------------------------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| [bbk-cappuccino-emulator](https://github.com/rainafter-labs/BBK-Cappuccino-Emulator) | MT6235B hardware, RTOS & firmware emulation        | Standalone `mtk6235-sidecar` subprocess + big-endian binary stdio protocol `v1` | `GPL-2.0-only`                                                                         |
+| [bbk-cappuccino-blender](https://github.com/rainafter-labs/bbk-cappuccino-blender)   | 1:1 measured BBK i518 3D geometry & baked textures | `bbk-i518-web-<ver>.zip` + `manifestVersion: 1`                                 | Scripts `GPL-2.0-or-later`; assets `CC-BY-SA-4.0 OR GPL-2.0-or-later`; fonts `OFL-1.1` |
+| **bbk-cappuccino-desktop** (this repo)                                               | Desktop shell, 3D pipeline, audio & bridge         | Dual TS/Rust `bbk-protocol` + 20 golden fixtures + GLB optimization checks      | `GPL-3.0-or-later`                                                                     |
 
 ## Implementation Details & Code Map
 
@@ -89,7 +89,7 @@ flowchart LR
 ├── tools/
 │   └── upstreams/                # CLI to fetch, SHA-256 verify & link upstream releases or local checkouts
 ├── docs/                         # Architecture docs, compat matrix, B6/B7 reports & README screenshots
-├── upstreams.toml                # Pinned upstream versions, git tags & SHA-256 digests
+├── upstreams.toml                # Upstream version ranges and protocol requirements
 ├── upstreams.local.toml.example  # Local three-repo co-development override template
 ├── deny.toml                     # cargo-deny license policy
 ├── AGENTS.md                     # Repository invariants and coding conventions
@@ -104,10 +104,12 @@ flowchart LR
 - **Rust toolchain** (`cargo`, `rustc`, plus `cargo-deny` for license checks)
 - **Tauri v2 system dependencies** (Linux: `webkit2gtk-4.1`, `gtk3`, etc.; macOS: Xcode Command Line Tools; Windows: WebView2 / MSVC Build Tools)
 
+Release downloads require Python 3.14 or, on Linux, Python 3.11+ with GNU tar and zstd. Set `BBK_RELEASE_LOCK` to an absolute lock file path to replay a release.
+
 ### 1. Install Dependencies & Fetch Upstreams
 
 ```bash
-pnpm install
+pnpm install --frozen-lockfile
 pnpm upstreams:fetch && pnpm upstreams:verify
 ```
 

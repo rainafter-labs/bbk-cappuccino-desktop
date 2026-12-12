@@ -1,5 +1,7 @@
 # BBK Cappuccino 3D 桌面模拟器 · 文档索引
 
+> 历史规划中的手工锁版流程已由[自动解析与重放](UPSTREAM_UPGRADES.md#resolve)取代。
+
 > 核对日期：2026-12-09。设计依据只有一份：[architecture-plan.md](architecture-plan.md)（v2.5）。本索引与 [UPSTREAM_UPGRADES.md](UPSTREAM_UPGRADES.md) 都由它派生，并已对照两个上游仓库的实际源码与落地提交；若与方案冲突，以方案为准，差异登记在升级清单 §6。
 
 ## 1. 项目与三个仓库
