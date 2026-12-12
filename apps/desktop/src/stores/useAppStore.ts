@@ -11,7 +11,7 @@ import {
 } from '@bbk-cappuccino/scene';
 import { type AppSettings_Serialize, commands } from '@/bindings';
 import { DEFAULT_APP_PREFS, type PersistentAppPrefs, prefsToSettingsDto, sanitizeAppPrefs } from '@/stores/prefsCodec';
-import type { ToastNotice } from '@/types';
+import type { SettingsTab, ToastNotice } from '@/types';
 
 const LOCAL_STORAGE_KEY = 'bbk_cappuccino_settings_v1';
 
@@ -20,9 +20,8 @@ sceneActor.start();
 
 export interface AppStoreState extends PersistentAppPrefs {
   hydrated: boolean;
-  wizardOpen: boolean;
   settingsOpen: boolean;
-  diagnosticsOpen: boolean;
+  settingsTab: SettingsTab;
   sceneMode: SceneMode;
   perfWarningFps: number | null;
   cameraPreset: I518InspectPreset;
@@ -39,9 +38,9 @@ export interface AppStoreState extends PersistentAppPrefs {
   jumpCameraPreset: (preset: I518InspectPreset) => void;
   toggleCameraMode: () => void;
   setPerfWarningFps: (fps: number | null) => void;
-  setWizardOpen: (open: boolean) => void;
+  openSettings: (tab?: SettingsTab) => void;
   setSettingsOpen: (open: boolean) => void;
-  setDiagnosticsOpen: (open: boolean) => void;
+  setSettingsTab: (tab: SettingsTab) => void;
   setAltHintsActive: (active: boolean) => void;
   setHoveredKey: (key: string | null) => void;
   showToast: (text: string, tone?: ToastNotice['tone']) => void;
@@ -106,6 +105,7 @@ function pickPersistentSnapshot(s: PersistentAppPrefs): PersistentAppPrefs {
     masterVolume: s.masterVolume,
     muted: s.muted,
     bootOptions: s.bootOptions,
+    powerEnv: s.powerEnv,
   };
 }
 
@@ -130,9 +130,8 @@ export const useAppStore = create<AppStoreState>((set, get) => {
   return {
     ...DEFAULT_APP_PREFS,
     hydrated: false,
-    wizardOpen: false,
     settingsOpen: false,
-    diagnosticsOpen: false,
+    settingsTab: 'general',
     sceneMode: 'use',
     perfWarningFps: null,
     cameraPreset: 'inspect',
@@ -236,9 +235,9 @@ export const useAppStore = create<AppStoreState>((set, get) => {
     },
 
     setPerfWarningFps: (perfWarningFps) => set({ perfWarningFps }),
-    setWizardOpen: (wizardOpen) => set({ wizardOpen }),
+    openSettings: (tab = 'general') => set({ settingsOpen: true, settingsTab: tab }),
     setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
-    setDiagnosticsOpen: (diagnosticsOpen) => set({ diagnosticsOpen }),
+    setSettingsTab: (settingsTab) => set({ settingsTab }),
     setAltHintsActive: (altHintsActive) => set({ altHintsActive }),
     setHoveredKey: (hoveredKey) => set({ hoveredKey }),
 

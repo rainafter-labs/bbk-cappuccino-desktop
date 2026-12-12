@@ -9,7 +9,7 @@ import {
 } from '@bbk-cappuccino/scene';
 import type { AppSettings_Deserialize, AppSettings_Serialize, RenderPreferences_Serialize } from '@/bindings';
 import type { Locale } from '@/i18n';
-import type { BootPreferencesState } from '@/types';
+import type { BootPreferencesState, PowerEnvPreferencesState } from '@/types';
 
 export interface PersistentAppPrefs {
   complianceAccepted: boolean;
@@ -28,6 +28,7 @@ export interface PersistentAppPrefs {
   masterVolume: number;
   muted: boolean;
   bootOptions: BootPreferencesState;
+  powerEnv: PowerEnvPreferencesState;
 }
 
 export const DEFAULT_APP_PREFS: PersistentAppPrefs = {
@@ -51,6 +52,11 @@ export const DEFAULT_APP_PREFS: PersistentAppPrefs = {
     virtualSim: true,
     enableNet: false,
     sdImg: null,
+  },
+  powerEnv: {
+    batteryPct: 85,
+    charger: false,
+    headset: false,
   },
 };
 
@@ -145,6 +151,14 @@ export function sanitizeAppPrefs(raw: Partial<AppSettings_Serialize>): Persisten
       enableNet: Boolean(raw.bootOptions?.enableNet),
       sdImg: raw.bootOptions?.sdImg ?? null,
     },
+    powerEnv: {
+      batteryPct:
+        typeof raw.powerEnv?.batteryPct === 'number' && Number.isFinite(raw.powerEnv.batteryPct)
+          ? Math.max(5, Math.min(100, Math.round(raw.powerEnv.batteryPct)))
+          : 85,
+      charger: Boolean(raw.powerEnv?.charger),
+      headset: Boolean(raw.powerEnv?.headset),
+    },
   };
 }
 
@@ -179,6 +193,11 @@ export function prefsToSettingsDto(prefs: PersistentAppPrefs): AppSettings_Deser
       virtualSim: prefs.bootOptions.virtualSim,
       enableNet: prefs.bootOptions.enableNet,
       sdImg: prefs.bootOptions.sdImg,
+    },
+    powerEnv: {
+      batteryPct: prefs.powerEnv.batteryPct,
+      charger: prefs.powerEnv.charger,
+      headset: prefs.powerEnv.headset,
     },
   };
 }

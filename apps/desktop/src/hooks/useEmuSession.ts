@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
-import { WebAudioEngine } from '@bbk-cappuccino/audio';
 import { type I518ManifestV1, validateI518Manifest } from '@bbk-cappuccino/device-i518';
 import { type EmuTransport, MockTransport, TauriTransport } from '@bbk-cappuccino/emu-client';
 import { commands } from '@/bindings';
+import { useAudioEngineLifecycle } from '@/hooks/useAudioEngineLifecycle';
 import { useEmuTransportEvents } from '@/hooks/useEmuTransportEvents';
 import { prefsToSettingsDto } from '@/stores/prefsCodec';
 import { getAppStoreSnapshot, useAppStore } from '@/stores/useAppStore';
@@ -13,6 +13,16 @@ import type { BootPreferencesState, RuntimeInfo } from '@/types';
 import { roundNumber } from '@/utils/timing';
 
 const MANIFEST_URL = '/assets/i518/manifest.json';
+
+function areBootOptionsEqual(a: BootPreferencesState | null, b: BootPreferencesState): boolean {
+  if (!a) return false;
+  return (
+    a.skipBootAnim === b.skipBootAnim &&
+    a.virtualSim === b.virtualSim &&
+    a.enableNet === b.enableNet &&
+    (a.sdImg ?? null) === (b.sdImg ?? null)
+  );
+}
 
 export interface UseEmuSessionOptions {
   isTauriEnv: boolean;
@@ -24,49 +34,12 @@ export interface UseEmuSessionOptions {
 export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
   const [manifest, setManifest] = useState<I518ManifestV1 | null>(null);
   const transportMode = useEmulatorStore((s) => s.transportMode);
-  const masterVolume = useAppStore((s) => s.masterVolume);
-  const muted = useAppStore((s) => s.muted);
 
   const pendingKeyTsRef = useRef<number | null>(null);
   const bootStartedRef = useRef(false);
-  const audioEngineRef = useRef<WebAudioEngine | null>(null);
-
-  // Why: 将 WebAudioEngine 生命周期托管在 useRef + useEffect 中而非 useMemo，避免 React 19 StrictMode 双重挂载先 dispose 单例导致永久静音。
-  const getAudioEngine = useCallback(() => {
-    if (!audioEngineRef.current || audioEngineRef.current.isDisposed) {
-      const initial = getAppStoreSnapshot();
-      audioEngineRef.current = new WebAudioEngine({
-        initialVolume: initial.masterVolume,
-        initialMuted: initial.muted,
-      });
-    }
-    return audioEngineRef.current;
-  }, []);
-
-  useEffect(() => {
-    const engine = getAudioEngine();
-    const snap = getAppStoreSnapshot();
-    engine.setMasterVolume(snap.masterVolume);
-    engine.setMuted(snap.muted);
-    return () => {
-      if (audioEngineRef.current === engine) {
-        audioEngineRef.current = null;
-      }
-      void engine.dispose();
-    };
-  }, [getAudioEngine]);
-
-  useEffect(() => {
-    const engine = getAudioEngine();
-    engine.setMasterVolume(masterVolume);
-    engine.setMuted(muted);
-  }, [getAudioEngine, masterVolume, muted]);
-
-  const unlockAudio = useCallback(() => {
-    void getAudioEngine()
-      .unlock()
-      .catch(() => {});
-  }, [getAudioEngine]);
+  const lastBootedOptsRef = useRef<BootPreferencesState | null>(null);
+  const lastBootedFirmwareRef = useRef<string | undefined>(undefined);
+  const { audioEngineRef, getAudioEngine, unlockAudio, stopAllAudio } = useAudioEngineLifecycle();
 
   useEffect(() => {
     let cancelled = false;
@@ -110,10 +83,10 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
     void mockTransport.connect().then(() => mockTransport.boot({ audio_sink: 'protocol', camera_mode: 'external' }));
     return () => {
       unsub();
-      audioEngineRef.current?.stopAll();
+      stopAllAudio();
       void mockTransport.shutdown();
     };
-  }, [transportMode, mockTransport, bindTransportListeners]);
+  }, [transportMode, mockTransport, bindTransportListeners, stopAllAudio]);
 
   const bootFirmwareDir = useCallback(
     async (firmwareDir: string | undefined, opts: BootPreferencesState) => {
@@ -133,7 +106,7 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
         }
         if (useTauriTarget) {
           if (emu.sidecarBooted) {
-            audioEngineRef.current?.stopAll();
+            stopAllAudio();
             await commands.sidecarRestart();
             emu.setSidecarConnected(true);
             emu.setSidecarBooted(false);
@@ -143,12 +116,23 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
           }
         }
         emu.setPhase('booting');
+        // Why: MT6235B 联网依赖虚拟 SIM 卡；同时显式传 no_config: true 防止本地联调目录的 emulator.toml 静默覆写桌面端开关。
+        const effectiveVirtualSim = opts.virtualSim || opts.enableNet;
+        const normalizedOpts: BootPreferencesState = {
+          skipBootAnim: opts.skipBootAnim,
+          virtualSim: effectiveVirtualSim,
+          enableNet: opts.enableNet,
+          sdImg: opts.sdImg,
+        };
+        lastBootedOptsRef.current = normalizedOpts;
+        lastBootedFirmwareRef.current = firmwareDir;
         await targetTransport.boot({
           ...(firmwareDir ? { firmware_dir: firmwareDir } : {}),
-          ...(opts.sdImg ? { sd_img: opts.sdImg } : {}),
-          skip_boot_anim: opts.skipBootAnim,
-          virtual_sim: opts.virtualSim,
-          enable_net: opts.enableNet,
+          ...(normalizedOpts.sdImg ? { sd_img: normalizedOpts.sdImg } : {}),
+          no_config: true,
+          skip_boot_anim: normalizedOpts.skipBootAnim,
+          virtual_sim: normalizedOpts.virtualSim,
+          enable_net: normalizedOpts.enableNet,
           audio_sink: 'protocol',
           camera_mode: 'external',
         });
@@ -158,7 +142,7 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
         emu.appendLog(`Boot failed: ${String(err)}`);
       }
     },
-    [tauriTransport, mockTransport, unlockAudio],
+    [tauriTransport, mockTransport, unlockAudio, stopAllAudio],
   );
 
   const refreshGpuStatus = useCallback(async () => {
@@ -178,8 +162,9 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
     if (!isTauriEnv) {
       useAppStore.getState().hydrateFromBrowserStorage();
       const app = useAppStore.getState();
+      useEmulatorStore.getState().setPowerEnvState(app.powerEnv);
       if (!isUrlBench && !app.complianceAccepted) {
-        app.setWizardOpen(true);
+        app.openSettings('firmware');
       }
       return;
     }
@@ -203,6 +188,7 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
 
         const app = useAppStore.getState();
         app.hydrate(settings);
+        emu.setPowerEnvState(useAppStore.getState().powerEnv);
 
         if (info.autoBench || isUrlBench) {
           return;
@@ -217,7 +203,7 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
             sdImg: settings.bootOptions.sdImg,
           });
         } else {
-          app.setWizardOpen(true);
+          app.openSettings('firmware');
         }
       } catch (err) {
         useEmulatorStore.getState().appendLog(`Startup init failed: ${String(err)}`);
@@ -279,7 +265,7 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
     }
     const active = emu.firmwareProfiles.find((p) => p.id === app.activeFirmwareId && p.validOnDisk);
     if (!active) {
-      app.setWizardOpen(true);
+      app.openSettings('firmware');
       return;
     }
     await bootFirmwareDir(active.firmwareDir, app.bootOptions);
@@ -302,7 +288,7 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
     }
     if (!isTauriEnv) return;
     try {
-      audioEngineRef.current?.stopAll();
+      stopAllAudio();
       const ack = await commands.sidecarRestart();
       emu.setSidecarConnected(true);
       emu.setSidecarBooted(false);
@@ -317,16 +303,16 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
     } catch (err) {
       emu.appendLog(`Restart failed: ${String(err)}`);
     }
-  }, [isTauriEnv, mockTransport, bootFirmwareDir]);
+  }, [isTauriEnv, mockTransport, bootFirmwareDir, stopAllAudio]);
 
   const handleStopSidecar = useCallback(async () => {
     try {
-      audioEngineRef.current?.stopAll();
+      stopAllAudio();
       await transport.shutdown();
     } catch (err) {
       useEmulatorStore.getState().appendLog(`Stop failed: ${String(err)}`);
     }
-  }, [transport]);
+  }, [transport, stopAllAudio]);
 
   const handlePing = useCallback(async () => {
     const start = performance.now();
@@ -353,6 +339,16 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
       if (op === 'pause') emu.setPhase('paused');
       if (op === 'resume') emu.setPhase('running');
       if (op === 'reset') {
+        const app = useAppStore.getState();
+        const curBootOpts = app.bootOptions;
+        // Why: sidecar 的 run_control(reset) 会复用首次开机缓存的旧 _boot_params；
+        // 若用户修改过虚拟 SIM 卡、允许联网、跳过开机动画或 SD 镜像，必须走冷重启重新下发最新 boot 参数才能生效。
+        if (transport.kind === 'tauri' && !areBootOptionsEqual(lastBootedOptsRef.current, curBootOpts)) {
+          const active = emu.firmwareProfiles.find((p) => p.id === app.activeFirmwareId && p.validOnDisk);
+          const targetDir = active?.firmwareDir ?? lastBootedFirmwareRef.current;
+          void bootFirmwareDir(targetDir, curBootOpts);
+          return;
+        }
         emu.resetMilestones();
         emu.setPhase('booting');
       }
@@ -360,7 +356,7 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
         emu.appendLog(`runControl(${op}) failed: ${String(err)}`);
       });
     },
-    [transport, unlockAudio],
+    [transport, unlockAudio, bootFirmwareDir],
   );
 
   const handleSetSpeed = useCallback(
@@ -375,8 +371,18 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
 
   const handleSetPowerEnv = useCallback(
     (patch: { batteryPct?: number; charger?: boolean; headset?: boolean }) => {
+      const app = useAppStore.getState();
       const emu = useEmulatorStore.getState();
+      const nextPowerEnv = {
+        batteryPct: patch.batteryPct ?? app.powerEnv.batteryPct,
+        charger: patch.charger ?? app.powerEnv.charger,
+        headset: patch.headset ?? app.powerEnv.headset,
+      };
+      app.updatePrefs({ powerEnv: nextPowerEnv });
       emu.setPowerEnvState(patch);
+      if (transport.kind === 'tauri' && !emu.sidecarBooted) {
+        return;
+      }
       void transport
         .setPowerEnv({
           ...(patch.batteryPct !== undefined ? { battery_pct: patch.batteryPct } : {}),

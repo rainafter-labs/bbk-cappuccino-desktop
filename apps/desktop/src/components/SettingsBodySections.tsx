@@ -6,30 +6,38 @@ import {
   type RenderOptions,
   type SupersampleOption,
 } from '@bbk-cappuccino/scene';
-import { PanelButton, PanelSelect, PanelSwitch, StatusNotice } from '@bbk-cappuccino/ui';
+import { PanelButton, PanelSelect, PanelSwitch, RangeSlider, StatusNotice, StatusText } from '@bbk-cappuccino/ui';
 import { GpuSelectorSection } from '@/components/GpuSelectorSection';
 import { KeymapEditorForm } from '@/components/KeymapEditorForm';
 import { MESSAGES, type Locale } from '@/i18n';
 import { useAppStore } from '@/stores/useAppStore';
+import { useEmulatorStore } from '@/stores/useEmulatorStore';
 
 type BooleanRenderKey = 'hdrOffscreen' | 'msaa' | 'gtao' | 'smaa' | 'agxOutput' | 'bloom';
 
 export interface SettingsBodySectionsProps {
   onRefreshGpuStatus?: () => Promise<unknown>;
   onRestartApp?: () => Promise<void>;
+  onSetPowerEnv: (patch: { batteryPct?: number; charger?: boolean; headset?: boolean }) => void;
   section: 'general' | 'display' | 'input';
 }
 
-/** 偏好设置弹窗内容（面板内部统一使用无穿透轻量控件） */
-export function SettingsBodySections({ onRefreshGpuStatus, onRestartApp, section }: SettingsBodySectionsProps) {
+/** 偏好设置弹窗内容（通用、显示、键位页签，面板内部统一使用无穿透轻量控件） */
+export function SettingsBodySections({
+  onRefreshGpuStatus,
+  onRestartApp,
+  onSetPowerEnv,
+  section,
+}: SettingsBodySectionsProps) {
   const locale = useAppStore((s) => s.locale);
   const quality = useAppStore((s) => s.quality);
   const renderOptions = useAppStore((s) => s.renderOptions);
   const lightingPreset = useAppStore((s) => s.lightingPreset);
   const studioBackdrop = useAppStore((s) => s.studioBackdrop);
   const showHudHint = useAppStore((s) => s.showHudHint);
-  const bootOptions = useAppStore((s) => s.bootOptions);
+  const powerEnv = useAppStore((s) => s.powerEnv);
   const updatePrefs = useAppStore((s) => s.updatePrefs);
+  const cameraActive = useEmulatorStore((s) => s.cameraActive);
 
   const t = MESSAGES[locale];
   const presetDefaults = getDefaultRenderOptions(quality);
@@ -84,23 +92,32 @@ export function SettingsBodySections({ onRefreshGpuStatus, onRestartApp, section
 
         <section className="lg-group">
           <div className="lg-group-header">
-            <h3 className="lg-group-title">{t.bootOptionsTitle}</h3>
+            <h3 className="lg-group-title">{t.peripheralsBtn}</h3>
+            <StatusText tone={cameraActive ? 'ok' : 'neutral'} dot>
+              {cameraActive ? t.cameraActiveLabel : t.cameraStandbyLabel}
+            </StatusText>
           </div>
           <div className="lg-group-list">
             <PanelSwitch
-              label={t.optSkipBootAnim}
-              checked={bootOptions.skipBootAnim}
-              onChange={(checked) => updatePrefs({ bootOptions: { ...bootOptions, skipBootAnim: checked } })}
+              label={t.headsetLabel}
+              checked={powerEnv.headset}
+              description={powerEnv.headset ? t.headsetOnDesc : t.headsetOffDesc}
+              onChange={(headset) => onSetPowerEnv({ headset })}
             />
             <PanelSwitch
-              label={t.optVirtualSim}
-              checked={bootOptions.virtualSim}
-              onChange={(checked) => updatePrefs({ bootOptions: { ...bootOptions, virtualSim: checked } })}
+              label={t.chargerLabel}
+              checked={powerEnv.charger}
+              description={powerEnv.charger ? t.chargerOnDesc : t.chargerOffDesc}
+              onChange={(charger) => onSetPowerEnv({ charger })}
             />
-            <PanelSwitch
-              label={t.optEnableNet}
-              checked={bootOptions.enableNet}
-              onChange={(checked) => updatePrefs({ bootOptions: { ...bootOptions, enableNet: checked } })}
+            <RangeSlider
+              size="sm"
+              label={t.batteryLevelLabel}
+              value={powerEnv.batteryPct}
+              min={5}
+              max={100}
+              step={5}
+              onChange={(value) => onSetPowerEnv({ batteryPct: value })}
             />
           </div>
         </section>

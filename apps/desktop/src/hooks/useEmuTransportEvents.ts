@@ -20,6 +20,22 @@ export function useEmuTransportEvents({ isTauriEnv, getAudioEngine, audioEngineR
   return useCallback(
     (target: EmuTransport, expectedKind: 'tauri' | 'mock') => {
       const isCurrentKind = () => useEmulatorStore.getState().transportMode === expectedKind;
+      let powerEnvSyncedForBoot = false;
+
+      const syncPersistedPowerEnvOnce = () => {
+        if (powerEnvSyncedForBoot) return;
+        powerEnvSyncedForBoot = true;
+        const { powerEnv } = useAppStore.getState();
+        // Why: 仅在持久化外设偏离模拟机初始上电态（80% / 未插充电器 / 未插耳机）时主动同步，
+        // 既确保用户保存的电量/充电/耳机状态开机自动还原，又避免默认状态下触发多余的“拔出”弹窗。
+        const payload: { battery_pct?: number; charger?: boolean; headset?: boolean } = {};
+        if (powerEnv.batteryPct !== 80) payload.battery_pct = powerEnv.batteryPct;
+        if (powerEnv.charger) payload.charger = true;
+        if (powerEnv.headset) payload.headset = true;
+        if (Object.keys(payload).length > 0) {
+          void target.setPowerEnv(payload).catch(() => {});
+        }
+      };
 
       const unsubFrame = target.onFrame((frame: EmuFrameEvent) => {
         if (!isCurrentKind()) return;
@@ -48,13 +64,20 @@ export function useEmuTransportEvents({ isTauriEnv, getAudioEngine, audioEngineR
           cur.setLastError(null);
           cur.appendLog(`hello_ack: protocol=${ev.data.protocol_version}, pkg=${ev.data.package_version}`);
         } else if (ev.type === 'ready') {
+          powerEnvSyncedForBoot = false;
           cur.setSidecarBooted(true);
           cur.setPhase('running');
           cur.setStorageState(ev.data.sd_mounted, null, false);
           cur.appendLog(`ready: ${ev.data.width}x${ev.data.height}, symbols=${ev.data.symbols_count}`);
+          if (expectedKind === 'mock') {
+            syncPersistedPowerEnvOnce();
+          }
         } else if (ev.type === 'milestone') {
           cur.pushMilestone(ev.data.name);
           cur.appendLog(`milestone: ${ev.data.name}`);
+          if (ev.data.name === 'EntryIdleScreen' || ev.data.name === 'EntryScrnSimErrorScreen') {
+            syncPersistedPowerEnvOnce();
+          }
         } else if (ev.type === 'device_state') {
           cur.setDeviceState(ev.data.backlight, ev.data.keypad_led, ev.data.vibrator);
         } else if (ev.type === 'storage') {

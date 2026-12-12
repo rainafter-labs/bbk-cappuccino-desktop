@@ -89,6 +89,11 @@ describe('@bbk-cappuccino/desktop keyboard, gamepad, and Zustand stores', () => 
         enableNet: true,
         sdImg: null,
       },
+      powerEnv: {
+        batteryPct: 120,
+        charger: true,
+        headset: true,
+      },
     });
 
     const afterHydrate = useAppStore.getState();
@@ -104,6 +109,15 @@ describe('@bbk-cappuccino/desktop keyboard, gamepad, and Zustand stores', () => 
     expect(afterHydrate.gpuPreference).toBe('pci:0000:01:00.0');
     expect(afterHydrate.keymapPreset).toBe('wasd');
     expect(afterHydrate.masterVolume).toBe(1);
+    expect(afterHydrate.powerEnv).toEqual({ batteryPct: 100, charger: true, headset: true });
+
+    afterHydrate.openSettings('display');
+    expect(useAppStore.getState().settingsOpen).toBe(true);
+    expect(useAppStore.getState().settingsTab).toBe('display');
+    afterHydrate.openSettings('firmware');
+    expect(useAppStore.getState().settingsTab).toBe('firmware');
+    afterHydrate.setSettingsOpen(false);
+    expect(useAppStore.getState().settingsOpen).toBe(false);
 
     afterHydrate.updatePrefs({ showHudHint: false });
     expect(useAppStore.getState().showHudHint).toBe(false);

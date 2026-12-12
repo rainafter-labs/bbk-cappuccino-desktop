@@ -58,6 +58,25 @@ impl Default for RenderPreferences {
     }
 }
 
+/// 持久化设备电源与外设状态偏好（开机进入待机后自动同步至模拟内核）
+#[derive(Debug, Clone, Serialize, Deserialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PowerEnvPreferences {
+    pub battery_pct: i32,
+    pub charger: bool,
+    pub headset: bool,
+}
+
+impl Default for PowerEnvPreferences {
+    fn default() -> Self {
+        Self {
+            battery_pct: 85,
+            charger: false,
+            headset: false,
+        }
+    }
+}
+
 /// 持久化桌面壳应用设置 DTO（与前端 `useAppStore` 双向同步）
 #[derive(Debug, Clone, Serialize, Deserialize, Type, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
@@ -78,6 +97,7 @@ pub struct AppSettings {
     pub master_volume: f64,
     pub muted: bool,
     pub boot_options: BootPreferences,
+    pub power_env: PowerEnvPreferences,
 }
 
 impl Default for AppSettings {
@@ -99,6 +119,7 @@ impl Default for AppSettings {
             master_volume: 0.85,
             muted: false,
             boot_options: BootPreferences::default(),
+            power_env: PowerEnvPreferences::default(),
         }
     }
 }
@@ -161,6 +182,7 @@ impl AppSettings {
             .sd_img
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty());
+        self.power_env.battery_pct = self.power_env.battery_pct.clamp(5, 100);
         self
     }
 }
@@ -252,6 +274,11 @@ mod tests {
                 enable_net: true,
                 sd_img: Some("  ".to_string()),
             },
+            power_env: PowerEnvPreferences {
+                battery_pct: 150,
+                charger: true,
+                headset: true,
+            },
         };
         let saved = store.update(updated).expect("save settings");
         assert_eq!(saved.quality, "low");
@@ -263,6 +290,9 @@ mod tests {
         assert_eq!(saved.custom_keymap.len(), 1);
         assert_eq!(saved.master_volume, 1.0);
         assert!(saved.boot_options.sd_img.is_none());
+        assert_eq!(saved.power_env.battery_pct, 100);
+        assert!(saved.power_env.charger);
+        assert!(saved.power_env.headset);
 
         let reloaded = SettingsStore::new(tmp.clone()).get();
         assert_eq!(reloaded, saved);

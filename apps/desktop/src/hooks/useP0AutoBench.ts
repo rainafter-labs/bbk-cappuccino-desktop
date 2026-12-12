@@ -96,11 +96,9 @@ export function useP0AutoBench({
     benchRanRef.current = true;
 
     void (async () => {
-      // Why: 先收起所有弹窗与诊断抽屉并切到 Inspect 视角，保证 3D 视口全窗口满载采样与过往基准可比性。
+      // Why: 先收起统一设置弹窗并切到 Inspect 视角，保证 3D 视口全窗口满载采样与过往基准可比性。
       const app = useAppStore.getState();
-      app.setWizardOpen(false);
       app.setSettingsOpen(false);
-      app.setDiagnosticsOpen(false);
       app.jumpCameraPreset('inspect');
       await sleep(250);
 

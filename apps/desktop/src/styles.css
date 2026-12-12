@@ -1,6 +1,12 @@
 :root {
   color-scheme: light;
-  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Noto Sans CJK SC', system-ui, sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Noto Sans CJK SC', system-ui, sans-serif;
+  /* Why: Linux fontconfig 下 `ui-monospace` / `SFMono-Regular` / `Menlo` 均未命中时会回退到 `monospace`（本机映射为「新宋体」），
+     显式将跨平台现代无衬线等宽字体置于泛型 `monospace` 之前，并在尾部衔接无衬线中文字体，保证英文与数字恒为等宽、中文不退化为宋体。 */
+  --font-mono:
+    'JetBrains Mono', 'JetBrainsMono Nerd Font', 'SF Mono', 'Cascadia Mono', 'Cascadia Code', 'Fira Code', 'Consolas',
+    'DejaVu Sans Mono', 'Liberation Mono', 'Noto Sans Mono', 'Adwaita Mono', 'Menlo', 'Monaco', ui-monospace, monospace;
+  font-family: var(--font-sans);
   background-color: #ffffff;
   color: #1c1c1e;
 }
@@ -35,17 +41,17 @@ body,
   position: relative;
 }
 
-/* Why: 仅用 background-image 绘制棚拍渐变兜底，保持 background-color 透明，让 Liquid Glass 的 surfaceColorOf 正常读取页面底色。 */
+/* Why: 仅用 background-image 绘制柔和自然白棚渐变兜底，保持 background-color 透明，让 Liquid Glass 的 surfaceColorOf 正常读取页面底色。 */
 .viewport-pane {
   flex: 1 1 auto;
   height: 100%;
   position: relative;
   min-width: 0;
-  background-image: radial-gradient(circle at 50% 42%, #676c74 0%, #4d5158 55%, #3b3e44 100%);
+  background-image: radial-gradient(circle at 50% 42%, #eff1f5 0%, #e1e5ec 58%, #d2d7e0 100%);
 }
 
 .viewport-pane[data-lighting='warm'] {
-  background-image: radial-gradient(circle at 50% 42%, #6e645b 0%, #534b44 55%, #3f3933 100%);
+  background-image: radial-gradient(circle at 50% 42%, #f4efe8 0%, #e7dfd4 58%, #d9cfc2 100%);
 }
 
 /* Why: 使用独立 @layer app-components（置于 base 与 utilities 之间），避免 React 19 提升 GlassStyles 导致 @layer components 落到 preflight 之前。 */
@@ -61,21 +67,24 @@ body,
   .kv-grid,
   .probe-grid {
     display: grid;
-    grid-template-columns: 112px 1fr;
+    grid-template-columns: 124px 1fr;
     gap: 6px 12px;
     font-size: 12px;
+    font-variant-numeric: tabular-nums;
   }
 
   .kv-label {
     color: rgba(28, 28, 30, 0.56);
     font-weight: 500;
+    font-family: var(--font-mono), var(--font-sans);
   }
 
   .kv-val,
   .mono-small {
     color: rgba(28, 28, 30, 0.78);
     word-break: break-all;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-family: var(--font-mono), var(--font-sans);
+    font-variant-numeric: tabular-nums;
     font-size: 11.5px;
   }
 
@@ -93,7 +102,8 @@ body,
     border: 1px solid rgba(0, 0, 0, 0.07);
     border-radius: 14px;
     padding: 10px 12px;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-family: var(--font-mono), var(--font-sans);
+    font-variant-numeric: tabular-nums;
     font-size: 11px;
     line-height: 1.5;
     color: rgba(28, 28, 30, 0.76);
@@ -189,7 +199,8 @@ body,
     border-radius: 6px;
     background: rgba(28, 28, 30, 0.07);
     border: 1px solid rgba(28, 28, 30, 0.09);
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-family: var(--font-mono), var(--font-sans);
+    font-variant-numeric: tabular-nums;
     font-size: 11px;
     font-weight: 600;
     color: rgba(28, 28, 30, 0.78);

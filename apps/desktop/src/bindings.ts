@@ -61,6 +61,7 @@ export type AppSettings_Deserialize = {
 	masterVolume?: number | null,
 	muted?: boolean,
 	bootOptions?: BootPreferences_Deserialize,
+	powerEnv?: PowerEnvPreferences_Deserialize,
 };
 
 /**  持久化桌面壳应用设置 DTO（与前端 `useAppStore` 双向同步） */
@@ -81,6 +82,7 @@ export type AppSettings_Serialize = {
 	masterVolume: number | null,
 	muted: boolean,
 	bootOptions: BootPreferences_Serialize,
+	powerEnv: PowerEnvPreferences_Serialize,
 };
 
 /**  模拟器启动参数 DTO */
@@ -342,6 +344,23 @@ export type PowerEnvParamsDto_Serialize = {
 	battery_pct: number | null,
 	charger: boolean | null,
 	headset: boolean | null,
+};
+
+/**  持久化设备电源与外设状态偏好（开机进入待机后自动同步至模拟内核） */
+export type PowerEnvPreferences = PowerEnvPreferences_Serialize | PowerEnvPreferences_Deserialize;
+
+/**  持久化设备电源与外设状态偏好（开机进入待机后自动同步至模拟内核） */
+export type PowerEnvPreferences_Deserialize = {
+	batteryPct?: number,
+	charger?: boolean,
+	headset?: boolean,
+};
+
+/**  持久化设备电源与外设状态偏好（开机进入待机后自动同步至模拟内核） */
+export type PowerEnvPreferences_Serialize = {
+	batteryPct: number,
+	charger: boolean,
+	headset: boolean,
 };
 
 /**  3D 场景独立后处理与抗锯齿偏好设置 */

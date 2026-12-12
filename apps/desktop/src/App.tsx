@@ -11,8 +11,6 @@ import {
   refreshGlassBackdrops,
   toast as showGlassToast,
 } from '@bbk-cappuccino/ui';
-import { DiagnosticsPanel } from '@/components/DiagnosticsPanel';
-import { FirmwareWizardModal } from '@/components/FirmwareWizardModal';
 import { SettingsModal } from '@/components/SettingsModal';
 import { TopControlBar } from '@/components/TopControlBar';
 import { useEmuSession } from '@/hooks/useEmuSession';
@@ -49,9 +47,7 @@ export function App() {
   const keymapPreset = useAppStore((s) => s.keymapPreset);
   const customKeymap = useAppStore((s) => s.customKeymap);
   const perfWarningFps = useAppStore((s) => s.perfWarningFps);
-  const wizardOpen = useAppStore((s) => s.wizardOpen);
   const settingsOpen = useAppStore((s) => s.settingsOpen);
-  const diagnosticsOpen = useAppStore((s) => s.diagnosticsOpen);
   const altHintsActive = useAppStore((s) => s.altHintsActive);
   const hoveredKey = useAppStore((s) => s.hoveredKey);
   const toast = useAppStore((s) => s.toast);
@@ -63,11 +59,8 @@ export function App() {
   const setPerfWarningFps = useAppStore((s) => s.setPerfWarningFps);
   const setAltHintsActive = useAppStore((s) => s.setAltHintsActive);
   const setHoveredKey = useAppStore((s) => s.setHoveredKey);
-  const setWizardOpen = useAppStore((s) => s.setWizardOpen);
-  const setSettingsOpen = useAppStore((s) => s.setSettingsOpen);
-  const setDiagnosticsOpen = useAppStore((s) => s.setDiagnosticsOpen);
+  const openSettings = useAppStore((s) => s.openSettings);
 
-  const transportMode = useEmulatorStore((s) => s.transportMode);
   const phase = useEmulatorStore((s) => s.phase);
   const runtimeInfo = useEmulatorStore((s) => s.runtimeInfo);
   const gpuStatus = useEmulatorStore((s) => s.gpuStatus);
@@ -79,14 +72,8 @@ export function App() {
   const loadError = useEmulatorStore((s) => s.loadError);
   const crashDetail = useEmulatorStore((s) => s.crashDetail);
   const lastError = useEmulatorStore((s) => s.lastError);
-  const sidecarConnected = useEmulatorStore((s) => s.sidecarConnected);
-  const pingRttMs = useEmulatorStore((s) => s.pingRttMs);
-  const keyLatencyMs = useEmulatorStore((s) => s.keyLatencyMs);
-  const statsText = useEmulatorStore((s) => s.statsText);
-  const logs = useEmulatorStore((s) => s.logs);
   const setLoadError = useEmulatorStore((s) => s.setLoadError);
   const setLastError = useEmulatorStore((s) => s.setLastError);
-  const setTransportMode = useEmulatorStore((s) => s.setTransportMode);
 
   const [benchmarkSpin, setBenchmarkSpin] = useState(false);
   const metricsRef = useRef<SceneBenchmarkMetrics | null>(null);
@@ -116,7 +103,7 @@ export function App() {
   const t = MESSAGES[locale];
 
   const resolvedCodeMap = useMemo(() => resolveKeymap(keymapPreset, customKeymap), [keymapPreset, customKeymap]);
-  const inputEnabled = !wizardOpen && !settingsOpen && !diagnosticsOpen;
+  const inputEnabled = !settingsOpen;
   const previousToast = useRef<typeof toast>(null);
   useEffect(() => {
     if (toast && previousToast.current !== toast) showGlassToast(toast.text);
@@ -191,12 +178,12 @@ export function App() {
         label: t.firmwareBtn,
         onAction: () => {
           setLastError(null);
-          setWizardOpen(true);
+          openSettings('firmware');
         },
       },
       onDismiss: () => setLastError(null),
     });
-  }, [phase, lastError, t.phaseError, t.firmwareBtn, setLastError, setWizardOpen]);
+  }, [phase, lastError, t.phaseError, t.firmwareBtn, setLastError, openSettings]);
 
   useKeyboardMapping({
     enabled: inputEnabled,
@@ -242,10 +229,11 @@ export function App() {
       ? `${t.hoverKeyPrefix}: ${locale === 'zh-CN' ? I518_KEY_LABELS[hoveredKey as I518SemanticKey].zh : I518_KEY_LABELS[hoveredKey as I518SemanticKey].en} (${I518_KEY_LABELS[hoveredKey as I518SemanticKey].hint})`
       : t.keypadHelp;
 
+  // Why: 性能预警提示与画质/显卡调整直接相关，点击后直达统一设置页的「显示」页签而非「通用」。
   const openSettingsFromPerfToast = () => {
     setPerfWarningFps(null);
     showGlassToast.dismiss(PERF_TOAST_ID);
-    setSettingsOpen(true);
+    openSettings('display');
   };
 
   return (
@@ -300,45 +288,6 @@ export function App() {
         ) : null}
       </div>
 
-      <DiagnosticsPanel
-        open={diagnosticsOpen}
-        onClose={() => setDiagnosticsOpen(false)}
-        onSetPowerEnv={session.handleSetPowerEnv}
-        onToggleSd={() => session.handleToggleSd()}
-        onPickSdImage={() => void session.handlePickSdImage()}
-        t={t}
-        loadError={loadError}
-        variant={variant}
-        quality={quality}
-        benchmarkSpin={benchmarkSpin}
-        runtimeInfo={runtimeInfo}
-        keyLatencyMs={keyLatencyMs}
-        isTauriEnv={isTauriEnv}
-        transportMode={transportMode}
-        sidecarConnected={sidecarConnected}
-        sidecarBooted={sidecarBooted}
-        pingRttMs={pingRttMs}
-        statsText={statsText}
-        logs={logs}
-        onVariantChange={(v) => updatePrefs({ variant: v })}
-        onQualityChange={(q) => updatePrefs({ quality: q })}
-        onRunBench={() => void run5SecBenchmark()}
-        onTransportModeChange={setTransportMode}
-        onConnectSidecar={session.handleConnectSidecar}
-        onPing={session.handlePing}
-        onRestartSidecar={session.handleRestartSidecar}
-        onStopSidecar={session.handleStopSidecar}
-        onBootDefault={session.handleBootActiveFirmware}
-        onPickFirmwareAndBoot={session.handlePickFirmwareAndBoot}
-        onRunControl={session.handleRunControl}
-      />
-
-      <FirmwareWizardModal
-        isTauriEnv={isTauriEnv}
-        onRefreshProfiles={session.refreshFirmwareProfiles}
-        onBootFirmware={session.bootFirmwareDir}
-      />
-
       <GlassToaster
         gather={false}
         side="bottom"
@@ -380,7 +329,25 @@ export function App() {
         }}
       </GlassToaster>
 
-      <SettingsModal onRefreshGpuStatus={session.refreshGpuStatus} onRestartApp={session.handleRestartApp} />
+      <SettingsModal
+        isTauriEnv={isTauriEnv}
+        benchmarkSpin={benchmarkSpin}
+        onRefreshGpuStatus={session.refreshGpuStatus}
+        onRestartApp={session.handleRestartApp}
+        onSetPowerEnv={session.handleSetPowerEnv}
+        onRefreshProfiles={session.refreshFirmwareProfiles}
+        onBootFirmware={session.bootFirmwareDir}
+        onToggleSd={() => session.handleToggleSd()}
+        onPickSdImage={() => void session.handlePickSdImage()}
+        onRunBench={() => void run5SecBenchmark()}
+        onConnectSidecar={session.handleConnectSidecar}
+        onPing={session.handlePing}
+        onRestartSidecar={session.handleRestartSidecar}
+        onStopSidecar={session.handleStopSidecar}
+        onBootDefault={session.handleBootActiveFirmware}
+        onPickFirmwareAndBoot={session.handlePickFirmwareAndBoot}
+        onRunControl={session.handleRunControl}
+      />
     </div>
   );
 }

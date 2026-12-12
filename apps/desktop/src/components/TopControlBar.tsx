@@ -6,7 +6,6 @@ import {
   GlassMenu,
   GlassMenuContent,
   GlassMenuGroup,
-  GlassMenuItem,
   GlassMenuLabel,
   GlassMenuRadioGroup,
   GlassMenuRadioItem,
@@ -41,12 +40,9 @@ export function TopControlBar({ onPowerOrBoot, onRunControl, onSetSpeed, onScree
   const cameraPreset = useAppStore((s) => s.cameraPreset);
   const masterVolume = useAppStore((s) => s.masterVolume);
   const muted = useAppStore((s) => s.muted);
-  const diagnosticsOpen = useAppStore((s) => s.diagnosticsOpen);
   const updatePrefs = useAppStore((s) => s.updatePrefs);
   const jumpCameraPreset = useAppStore((s) => s.jumpCameraPreset);
-  const setWizardOpen = useAppStore((s) => s.setWizardOpen);
-  const setSettingsOpen = useAppStore((s) => s.setSettingsOpen);
-  const setDiagnosticsOpen = useAppStore((s) => s.setDiagnosticsOpen);
+  const openSettings = useAppStore((s) => s.openSettings);
   const phase = useEmulatorStore((s) => s.phase);
   const sidecarBooted = useEmulatorStore((s) => s.sidecarBooted);
   const speed = useEmulatorStore((s) => s.speed);
@@ -198,36 +194,11 @@ export function TopControlBar({ onPowerOrBoot, onRunControl, onSetSpeed, onScree
               aria-label={t.settingsBtn}
               title={t.settingsBtn}
               className="px-2.5"
-              onClick={() => setSettingsOpen(true)}
+              onClick={() => openSettings('general')}
             >
               <ToolbarIcon name="settings" />
             </GlassButtonGroupItem>
           </GlassButtonGroup>
-
-          <GlassMenu opening="stretch" tempo="quick">
-            <GlassButtonGroup material="clear">
-              <GlassMenuTrigger asChild>
-                <GlassButtonGroupItem
-                  id="more-control"
-                  title={t.moreControls}
-                  aria-label={t.moreControls}
-                  className="px-2.5"
-                >
-                  <ToolbarIcon name="more" />
-                </GlassButtonGroupItem>
-              </GlassMenuTrigger>
-            </GlassButtonGroup>
-            <GlassMenuContent align="end" sideOffset={16} className="min-w-44">
-              <GlassMenuItem onSelect={() => setWizardOpen(true)}>{t.firmwareBtn}</GlassMenuItem>
-              <GlassMenuItem onSelect={() => setDiagnosticsOpen(!diagnosticsOpen)}>
-                {t.peripheralsAndDiagnostics}
-              </GlassMenuItem>
-              <GlassMenuSeparator />
-              <GlassMenuItem onSelect={() => updatePrefs({ locale: locale === 'zh-CN' ? 'en-US' : 'zh-CN' })}>
-                {locale === 'zh-CN' ? 'English' : '简体中文'}
-              </GlassMenuItem>
-            </GlassMenuContent>
-          </GlassMenu>
         </GlassButtonGroup>
       </div>
     </header>
