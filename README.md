@@ -1,6 +1,6 @@
 # 步步高（BBK）i518B 音乐手机 3D 桌面模拟器
 
-[![Tauri v2](https://img.shields.io/badge/Tauri-v2-FFC131?logo=tauri&logoColor=white)](#三仓库边界与协议契约)
+[![Tauri v2](https://img.shields.io/badge/Tauri-v2-FFC131?logo=tauri&logoColor=white)](#四仓库边界与协议契约)
 [![Three.js + R3F](https://img.shields.io/badge/3D-Three.js%20%2B%20R3F-000000?logo=threedotjs&logoColor=white)](#实现机制与代码索引)
 [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-14795e)](#前置环境与构建)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg)](#开源许可证)
@@ -19,25 +19,27 @@
 |             ![主界面](docs/assets/app-main-use.png)             | ![白色机身反光](docs/assets/app-white-reflection.png) | ![屏幕内腔特写](docs/assets/closeup-white-screen-bezel.png) |
 | ![键盘背光特写](docs/assets/closeup-black-keypad-backlight.png) | ![背面镜头特写](docs/assets/closeup-back-camera.png)  |      ![显示设置](docs/assets/app-settings-display.png)      |
 
-## 三仓库边界与协议契约
+## 四仓库边界与协议契约
 
-`bbk-cappuccino` 采用三仓库物理与许可证解耦结构，不使用 Git submodule，也不合并 monorepo。[upstreams.toml](upstreams.toml) 声明兼容范围，正式构建读取自动生成的 `release.lock.json`，本地联调通过被 `.gitignore` 忽略的 `upstreams.local.toml` 指向同级源码目录。
+`bbk-cappuccino` 采用四仓库物理与许可证解耦结构，不使用 Git submodule，也不合并 monorepo。[upstreams.toml](upstreams.toml) 声明兼容范围，正式产品构建由根工作区 [bbk-cappuccino](https://github.com/rainafter-labs/bbk-cappuccino) 解析生成统一 `release.lock.json`；本地全栈联调可通过被 `.gitignore` 忽略的 `upstreams.local.toml`（或根工作区的 `just sync` / `just dev`）指向同级源码目录。仅修改桌面界面、材质或音频时，也可单独克隆本仓库直接消费上游 GitHub Releases 制品。
 
 ```mermaid
 flowchart LR
     EMU["bbk-cappuccino-emulator<br/>(GPL-2.0-only · 独立子进程)"] -->|"stdio 二进制协议 v1<br/>帧缓冲 / WAV / 按键 / 外设"| CORE["apps/desktop/src-tauri<br/>(Tauri v2 · R: tauri::Runtime)"]
     BLD["bbk-cappuccino-blender<br/>(CC-BY-SA-4.0 / GPL-2.0-or-later)"] -->|"i518.glb + manifest.json<br/>(optimize.mjs -> meshopt)"| SCENE["packages/scene<br/>(R3F + Three.js 渲染管线)"]
+    ROOT["bbk-cappuccino<br/>(工作区编排 · 联合验证 · 五平台打包)"] -.->|"just sync / resolve<br/>release.lock.json"| CORE
     CORE -->|"RGB24 帧 / 按键状态 / 背光"| SCENE
     CORE -->|"8 通道 PCM/WAV 指令"| AUDIO["packages/audio<br/>(WebAudio 混音与缓存)"]
     SCENE --> UI["apps/desktop/src<br/>(React 19 · 设置 / 键位 / 固件库)"]
     AUDIO --> UI
 ```
 
-| 仓库                                                                                 | 职责                              | 契约与制品边界（兼容范围见 [upstreams.toml](upstreams.toml)）  | 许可证                                                                               |
-| ------------------------------------------------------------------------------------ | --------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| [bbk-cappuccino-emulator](https://github.com/rainafter-labs/bbk-cappuccino-emulator) | MT6235B 硬件 + RTOS + 固件模拟    | `mtk6235-sidecar` 独立进程 + 大端 stdio 二进制协议 `v1`        | `GPL-2.0-only`                                                                       |
-| [bbk-cappuccino-blender](https://github.com/rainafter-labs/bbk-cappuccino-blender)   | 1:1 实测 BBK i518 3D 资产与贴图   | `bbk-i518-web-<ver>.zip` + `manifestVersion: 1`                | 脚本 `GPL-2.0-or-later`；模型纹理 `CC-BY-SA-4.0 OR GPL-2.0-or-later`；字体 `OFL-1.1` |
-| **bbk-cappuccino-desktop**（本仓库）                                                 | 桌面壳、3D 渲染管线、音频与协议桥 | TS/Rust 双端 `bbk-protocol` + 20 组金标契约样本 + GLB 优化校验 | `GPL-3.0-or-later`                                                                   |
+| 仓库                                                                                 | 职责                                 | 契约与制品边界（兼容范围见 [upstreams.toml](upstreams.toml)）    | 许可证                                                                               |
+| ------------------------------------------------------------------------------------ | ------------------------------------ | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| [bbk-cappuccino](https://github.com/rainafter-labs/bbk-cappuccino)                   | 多仓库工作区编排、联合验证与产品发版 | `meta` + `just` 调度、`release.lock.json` 锁定与五平台便携包打包 | `GPL-3.0-or-later`                                                                   |
+| [bbk-cappuccino-emulator](https://github.com/rainafter-labs/bbk-cappuccino-emulator) | MT6235B 硬件 + RTOS + 固件模拟       | `mtk6235-sidecar` 独立进程 + 大端 stdio 二进制协议 `v1`          | `GPL-2.0-only`                                                                       |
+| [bbk-cappuccino-blender](https://github.com/rainafter-labs/bbk-cappuccino-blender)   | 1:1 实测 BBK i518 3D 资产与贴图      | `bbk-i518-web-<ver>.zip` + `manifestVersion: 1`                  | 脚本 `GPL-2.0-or-later`；模型纹理 `CC-BY-SA-4.0 OR GPL-2.0-or-later`；字体 `OFL-1.1` |
+| **bbk-cappuccino-desktop**（本仓库）                                                 | 桌面壳、3D 渲染管线、音频与协议桥    | TS/Rust 双端 `bbk-protocol` + 20 组金标契约样本 + GLB 优化校验   | `GPL-3.0-or-later`                                                                   |
 
 ## 实现机制与代码索引
 
@@ -115,7 +117,7 @@ pnpm upstreams:fetch && pnpm upstreams:verify
 
 命令将按 [upstreams.toml](upstreams.toml) 下载 `mtk6235-sidecar`、protocol v1 金标样本与 `bbk-i518-web` 资产包并校验 SHA-256。
 
-> **本地三仓库联调**：若同级目录存在 `../emulator` 与 `../blender`，可复制 `upstreams.local.toml.example` 为 `upstreams.local.toml`（已被 `.gitignore` 忽略），再运行上述命令即可解析本地构建产物；追加 `-- --remote` 可强制拉取远端 Release。
+> **本地多仓库联调**：若通过 [bbk-cappuccino](https://github.com/rainafter-labs/bbk-cappuccino) 完整工作区开发，在根目录运行 `just sync` 或 `just dev` 会自动生成并维护 `upstreams.local.toml`；在独立目录中也可手动复制 `upstreams.local.toml.example` 为 `upstreams.local.toml`（已被 `.gitignore` 忽略）指向同级 `../emulator` 与 `../blender` 后执行上述命令；追加 `-- --remote` 可强制拉取远端 Release。
 
 ### 2. 优化 3D 机模资产
 

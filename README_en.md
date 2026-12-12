@@ -1,6 +1,6 @@
 # BBK i518B Music Phone 3D Desktop
 
-[![Tauri v2](https://img.shields.io/badge/Tauri-v2-FFC131?logo=tauri&logoColor=white)](#three-repo-boundary--protocol-contracts)
+[![Tauri v2](https://img.shields.io/badge/Tauri-v2-FFC131?logo=tauri&logoColor=white)](#four-repo-boundary--protocol-contracts)
 [![Three.js + R3F](https://img.shields.io/badge/3D-Three.js%20%2B%20R3F-000000?logo=threedotjs&logoColor=white)](#implementation-details--code-map)
 [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-14795e)](#prerequisites--build)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg)](#license)
@@ -19,25 +19,27 @@ Cross-platform desktop application for the **bbk-cappuccino** project, built wit
 |                 ![Main View](docs/assets/app-main-use.png)                  |  ![White Reflection](docs/assets/app-white-reflection.png)  | ![Screen Bezel Closeup](docs/assets/closeup-white-screen-bezel.png) |
 | ![Keypad Backlight Closeup](docs/assets/closeup-black-keypad-backlight.png) | ![Rear Camera Closeup](docs/assets/closeup-back-camera.png) |      ![Display Settings](docs/assets/app-settings-display.png)      |
 
-## Three-Repo Boundary & Protocol Contracts
+## Four-Repo Boundary & Protocol Contracts
 
-All three repositories in `bbk-cappuccino` remain physically and license-decoupled (no monorepo merge, no Git submodules). [upstreams.toml](upstreams.toml) declares supported ranges. Official builds use a generated `release.lock.json`, while local co-development overrides sibling source checkouts via gitignored `upstreams.local.toml`.
+All four repositories in `bbk-cappuccino` remain physically and license-decoupled (no monorepo merge, no Git submodules). [upstreams.toml](upstreams.toml) declares supported ranges; official product releases are resolved by the root workspace [bbk-cappuccino](https://github.com/rainafter-labs/bbk-cappuccino) into a single `release.lock.json`, while local co-development links sibling source checkouts via gitignored `upstreams.local.toml` (or root `just sync` / `just dev`). For UI, shader, or audio-only work, you can still clone this repository standalone and fetch published upstream releases.
 
 ```mermaid
 flowchart LR
     EMU["bbk-cappuccino-emulator<br/>(GPL-2.0-only · Sidecar Process)"] -->|"Binary stdio protocol v1<br/>Framebuffer / WAV / Keys / Env"| CORE["apps/desktop/src-tauri<br/>(Tauri v2 · R: tauri::Runtime)"]
     BLD["bbk-cappuccino-blender<br/>(CC-BY-SA-4.0 / GPL-2.0-or-later)"] -->|"i518.glb + manifest.json<br/>(optimize.mjs -> meshopt)"| SCENE["packages/scene<br/>(R3F + Three.js Render Pipeline)"]
+    ROOT["bbk-cappuccino<br/>(Workspace Hub · Integration CI · 5-OS Packaging)"] -.->|"just sync / resolve<br/>release.lock.json"| CORE
     CORE -->|"RGB24 frames / key state / LED"| SCENE
     CORE -->|"8-ch PCM/WAV commands"| AUDIO["packages/audio<br/>(WebAudio Mixer & Cache)"]
     SCENE --> UI["apps/desktop/src<br/>(React 19 · Settings / Keymap / Vault)"]
     AUDIO --> UI
 ```
 
-| Repository                                                                           | Responsibility                                     | Contract / Artifact Boundary (ranges in [upstreams.toml](upstreams.toml))       | License                                                                                |
-| ------------------------------------------------------------------------------------ | -------------------------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| [bbk-cappuccino-emulator](https://github.com/rainafter-labs/bbk-cappuccino-emulator) | MT6235B hardware, RTOS & firmware emulation        | Standalone `mtk6235-sidecar` subprocess + big-endian binary stdio protocol `v1` | `GPL-2.0-only`                                                                         |
-| [bbk-cappuccino-blender](https://github.com/rainafter-labs/bbk-cappuccino-blender)   | 1:1 measured BBK i518 3D geometry & baked textures | `bbk-i518-web-<ver>.zip` + `manifestVersion: 1`                                 | Scripts `GPL-2.0-or-later`; assets `CC-BY-SA-4.0 OR GPL-2.0-or-later`; fonts `OFL-1.1` |
-| **bbk-cappuccino-desktop** (this repo)                                               | Desktop shell, 3D pipeline, audio & bridge         | Dual TS/Rust `bbk-protocol` + 20 golden fixtures + GLB optimization checks      | `GPL-3.0-or-later`                                                                     |
+| Repository                                                                           | Responsibility                                     | Contract / Artifact Boundary (ranges in [upstreams.toml](upstreams.toml))        | License                                                                                |
+| ------------------------------------------------------------------------------------ | -------------------------------------------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| [bbk-cappuccino](https://github.com/rainafter-labs/bbk-cappuccino)                   | Multi-repo workspace, integration CI & releases    | `meta` + `just` orchestration, `release.lock.json` & 5-platform portable bundles | `GPL-3.0-or-later`                                                                     |
+| [bbk-cappuccino-emulator](https://github.com/rainafter-labs/bbk-cappuccino-emulator) | MT6235B hardware, RTOS & firmware emulation        | Standalone `mtk6235-sidecar` subprocess + big-endian binary stdio protocol `v1`  | `GPL-2.0-only`                                                                         |
+| [bbk-cappuccino-blender](https://github.com/rainafter-labs/bbk-cappuccino-blender)   | 1:1 measured BBK i518 3D geometry & baked textures | `bbk-i518-web-<ver>.zip` + `manifestVersion: 1`                                  | Scripts `GPL-2.0-or-later`; assets `CC-BY-SA-4.0 OR GPL-2.0-or-later`; fonts `OFL-1.1` |
+| **bbk-cappuccino-desktop** (this repo)                                               | Desktop shell, 3D pipeline, audio & bridge         | Dual TS/Rust `bbk-protocol` + 20 golden fixtures + GLB optimization checks       | `GPL-3.0-or-later`                                                                     |
 
 ## Implementation Details & Code Map
 
@@ -115,7 +117,7 @@ pnpm upstreams:fetch && pnpm upstreams:verify
 
 Fetches `mtk6235-sidecar`, protocol v1 golden fixtures, and the `bbk-i518-web` bundle declared in [upstreams.toml](upstreams.toml) and verifies SHA-256 digests.
 
-> **Local Co-Development**: If sibling checkouts exist at `../emulator` and `../blender`, copy `upstreams.local.toml.example` to `upstreams.local.toml` (gitignored) and run the command above to link local artifacts; pass `-- --remote` to force remote GitHub Releases.
+> **Local Multi-Repo Co-Development**: Within the full [bbk-cappuccino](https://github.com/rainafter-labs/bbk-cappuccino) workspace, running `just sync` or `just dev` at the root generates and maintains `upstreams.local.toml` automatically. Otherwise, if sibling checkouts exist at `../emulator` and `../blender`, copy `upstreams.local.toml.example` to `upstreams.local.toml` (gitignored) and run the command above to link local artifacts; pass `-- --remote` to force remote GitHub Releases.
 
 ### 2. Optimize the 3D Phone Asset
 
