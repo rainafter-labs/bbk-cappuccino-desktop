@@ -35,7 +35,7 @@ flowchart LR
 
 | 仓库                                                                                 | 职责                              | 契约与制品边界（兼容范围见 [upstreams.toml](upstreams.toml)）  | 许可证                                                                               |
 | ------------------------------------------------------------------------------------ | --------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| [bbk-cappuccino-emulator](https://github.com/rainafter-labs/BBK-Cappuccino-Emulator) | MT6235B 硬件 + RTOS + 固件模拟    | `mtk6235-sidecar` 独立进程 + 大端 stdio 二进制协议 `v1`        | `GPL-2.0-only`                                                                       |
+| [bbk-cappuccino-emulator](https://github.com/rainafter-labs/bbk-cappuccino-emulator) | MT6235B 硬件 + RTOS + 固件模拟    | `mtk6235-sidecar` 独立进程 + 大端 stdio 二进制协议 `v1`        | `GPL-2.0-only`                                                                       |
 | [bbk-cappuccino-blender](https://github.com/rainafter-labs/bbk-cappuccino-blender)   | 1:1 实测 BBK i518 3D 资产与贴图   | `bbk-i518-web-<ver>.zip` + `manifestVersion: 1`                | 脚本 `GPL-2.0-or-later`；模型纹理 `CC-BY-SA-4.0 OR GPL-2.0-or-later`；字体 `OFL-1.1` |
 | **bbk-cappuccino-desktop**（本仓库）                                                 | 桌面壳、3D 渲染管线、音频与协议桥 | TS/Rust 双端 `bbk-protocol` + 20 组金标契约样本 + GLB 优化校验 | `GPL-3.0-or-later`                                                                   |
 
@@ -183,6 +183,6 @@ Copyright (C) 2026 IceTeacher
 
 本仓库基于 **[GNU General Public License v3.0 or later（GPL-3.0-or-later）](LICENSE)** 开源发布（依赖门禁见 [deny.toml](deny.toml)）：
 
-- [bbk-cappuccino-emulator](https://github.com/rainafter-labs/BBK-Cappuccino-Emulator)（`GPL-2.0-only`）：独立进程通过 stdio 管道通信，不与本仓库代码静态链接；
+- [bbk-cappuccino-emulator](https://github.com/rainafter-labs/bbk-cappuccino-emulator)（`GPL-2.0-only`）：独立进程通过 stdio 管道通信，不与本仓库代码静态链接；
 - [bbk-cappuccino-blender](https://github.com/rainafter-labs/bbk-cappuccino-blender) Web 资产包：模型与烘焙纹理以 `CC-BY-SA-4.0 OR GPL-2.0-or-later` 消费，内嵌烘焙字形保留上游 `OFL-1.1`（随 `pnpm assets:optimize` 生成 `ATTRIBUTION.md` 与 `LICENSES/`）；
 - Rust 与 Node 传递依赖经 `cargo deny check licenses` 校验，仅允许与 `GPL-3.0-or-later` 兼容的开源许可证。

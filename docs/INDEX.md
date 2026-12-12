@@ -73,7 +73,7 @@
 
 | 项 | emulator | blender |
 | --- | --- | --- |
-| 远程 | `rainafter-labs/BBK-Cappuccino-Emulator` | `rainafter-labs/bbk-cappuccino-blender` |
+| 远程 | `rainafter-labs/bbk-cappuccino-emulator` | `rainafter-labs/bbk-cappuccino-blender` |
 | 分支 / HEAD | `main` / `3d6b809`（已与 `origin/main` 同步并打 tag `v0.2.0`） | `main` / `f90cdda`（已与 `origin/main` 同步） |
 | 版本 | `0.2.0` | `1.0.0` |
 | tag | `v0.2.0`（GitHub Release 已发布 5 平台制品） | `v1.0.0`（GitHub Release 已发布） |

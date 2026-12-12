@@ -77,7 +77,7 @@
 | AUXADC 已模拟 VBAT（ch5）和 VCHARGER（ch6） | ✅ 电量与充电器功能有现成入口 |
 | 后台线程只能经 `GuestIlmInjector` 投递消息 | ✅ 协议命令也只在切片边界执行 |
 | 不含固件 | 🔧 桌面壳需要提供固件导入向导 |
-| GitHub 仓库名为 `BBK-Cappuccino-Emulator`（GitHub 不区分大小写） | 文档统一写作 `bbk-cappuccino-emulator` |
+| GitHub 仓库名为 `bbk-cappuccino-emulator`（GitHub 不区分大小写） | 文档统一写作 `bbk-cappuccino-emulator` |
 
 ---
 

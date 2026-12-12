@@ -1,5 +1,5 @@
 [emulator]
-repo = "rainafter-labs/BBK-Cappuccino-Emulator"
+repo = "rainafter-labs/bbk-cappuccino-emulator"
 version = ">=0.2.0 <0.3.0"
 protocol = "^1.0"
 

@@ -25,7 +25,7 @@
 
 | 项 | 实测 |
 | --- | --- |
-| 远程 | `https://github.com/rainafter-labs/BBK-Cappuccino-Emulator.git` |
+| 远程 | `https://github.com/rainafter-labs/bbk-cappuccino-emulator.git` |
 | 分支 / HEAD | `main` / `3d6b809`（工作区干净；已同步 `origin/main` 并打 tag `v0.2.0`） |
 | 版本 | `pyproject.toml`：`mtk6235-emu 0.2.0`，`requires-python >=3.13`，新增 `[project.optional-dependencies]`（`pyav` / `packaging`） |
 | tag / CI | 已打 `v0.2.0` 并通过 `.github/workflows/release.yml` 完成 5 平台构建与 Release 发布 |
@@ -356,7 +356,7 @@ pnpm build
 | D7 | P1 只保留 LCD 的 `pygame.Surface`（§10.3） | 实际 import pygame 的有 4 个文件：`mmio/lcd.py`、`hle/audio/backend.py`、`hle/camera/imaging.py`、`ui/sdl_window.py` | P1 的 sidecar 制品仍然打包 pygame-ce，并设 `SDL_VIDEODRIVER=dummy`。要让 `ProtocolSink` 真正不依赖 mixer，`backend.py` 的 pygame import 要改为延迟导入或可选导入；相机路径同理 |
 | D8 | 本地覆盖读取 blender 的 `dist/web/`（§4.6） | blender 原 `.gitignore` 没有 `dist/` | ✅ 已将 `dist/` 加入 `.gitignore` |
 | D9 | `upstreams.toml` 示例版本为 emulator `0.3.0`、blender `1.1.0`（§4.6） | 上游实际首版为 emulator `0.2.0`、blender `1.0.0` | ✅ 已同步为 emulator `0.2.0`、blender `1.0.0` 并更新方案 §4.6 / §4.7 / §15 |
-| D10 | 仓库名统一写作 `bbk-cappuccino-emulator`（§1.2） | 远程地址为 `BBK-Cappuccino-Emulator` | GitHub 不区分大小写，`upstreams.toml` 用小写即可；Release 下载地址落地时实测一次 |
+| D10 | 仓库名统一写作 `bbk-cappuccino-emulator`（§1.2） | 远程地址为 `bbk-cappuccino-emulator` | GitHub 不区分大小写，`upstreams.toml` 用小写即可；Release 下载地址落地时实测一次 |
 | D11 | P1 假设通过 `PYGAME_HIDE_SUPPORT_PROMPT=1` + `os.dup2` 即可避免污染 stdout（§5.3、§10.3） | 实测 `import mtk6235` 时原顶层 `__init__.py` 会直接导入 `core/machine.py → mmio/lcd.py → pygame`，使 `pygame-ce` 打印横幅并在导入阶段占用资源 | ✅ 已落地：`mtk6235/__init__.py`、`core/__init__.py` 改为 PEP 562 延迟导入，`hle/audio/sinks.py` 与 `hle/camera/imaging.py` 延迟 `import pygame`，配合 `StdioTransport.claim_stdio()` 保持 stdio 零污染 |
 | D12 | 方案默认在 Python sidecar 选用常用 MessagePack 库（§5.3） | PyPI `msgpack` 采用 Apache-2.0 单许可，与 emulator `GPL-2.0-only` 存在许可证冲突 | ✅ 已落地：新增内置零依赖纯 Python 严格编解码器 `src/mtk6235/server/_msgpack.py`；其线格式与 Rust `rmp-serde`（MIT）及 TS `@msgpack/msgpack`（ISC）完全互通，后续 Rust 重构可直接替换 |
 | D13 | 方案假设 PyAV 内置 FFmpeg 在 GPL/LGPL 下均可直接打入 sidecar（§10.4） | 2026-12-07 实测 PyPI `av==19.0.2` wheel 的 `av._core.library_meta` 显示 7 个 FFmpeg 库均启用 `--enable-version3`（`LGPL version 3 or later`），与 `GPL-2.0-only` 不兼容 | ✅ 已落地：`av` 放入 `[project.optional-dependencies].pyav`，新增 fail-closed `probe_pyav_license()` 探测，并在 `packaging/sidecar.spec` 與 `audit_bundle_dir` 中强行排除 `av`，默认仍由系统 `ffmpeg` 优雅降级 |

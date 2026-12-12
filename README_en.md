@@ -35,7 +35,7 @@ flowchart LR
 
 | Repository                                                                           | Responsibility                                     | Contract / Artifact Boundary (ranges in [upstreams.toml](upstreams.toml))       | License                                                                                |
 | ------------------------------------------------------------------------------------ | -------------------------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| [bbk-cappuccino-emulator](https://github.com/rainafter-labs/BBK-Cappuccino-Emulator) | MT6235B hardware, RTOS & firmware emulation        | Standalone `mtk6235-sidecar` subprocess + big-endian binary stdio protocol `v1` | `GPL-2.0-only`                                                                         |
+| [bbk-cappuccino-emulator](https://github.com/rainafter-labs/bbk-cappuccino-emulator) | MT6235B hardware, RTOS & firmware emulation        | Standalone `mtk6235-sidecar` subprocess + big-endian binary stdio protocol `v1` | `GPL-2.0-only`                                                                         |
 | [bbk-cappuccino-blender](https://github.com/rainafter-labs/bbk-cappuccino-blender)   | 1:1 measured BBK i518 3D geometry & baked textures | `bbk-i518-web-<ver>.zip` + `manifestVersion: 1`                                 | Scripts `GPL-2.0-or-later`; assets `CC-BY-SA-4.0 OR GPL-2.0-or-later`; fonts `OFL-1.1` |
 | **bbk-cappuccino-desktop** (this repo)                                               | Desktop shell, 3D pipeline, audio & bridge         | Dual TS/Rust `bbk-protocol` + 20 golden fixtures + GLB optimization checks      | `GPL-3.0-or-later`                                                                     |
 
@@ -183,6 +183,6 @@ Copyright (C) 2026 IceTeacher
 
 This repository is licensed under **[GNU General Public License v3.0 or later (`GPL-3.0-or-later`)](LICENSE)** (enforced via [deny.toml](deny.toml)):
 
-- [bbk-cappuccino-emulator](https://github.com/rainafter-labs/BBK-Cappuccino-Emulator) (`GPL-2.0-only`): executed solely as an independent child process communicating over stdio, without static linking;
+- [bbk-cappuccino-emulator](https://github.com/rainafter-labs/bbk-cappuccino-emulator) (`GPL-2.0-only`): executed solely as an independent child process communicating over stdio, without static linking;
 - [bbk-cappuccino-blender](https://github.com/rainafter-labs/bbk-cappuccino-blender) Web Asset Bundle: 3D geometry and baked textures are consumed under `CC-BY-SA-4.0 OR GPL-2.0-or-later`, while baked keypad/screen font artwork remains under `OFL-1.1` (`ATTRIBUTION.md` and `LICENSES/` are emitted by `pnpm assets:optimize`);
 - Rust and Node transitive dependencies are audited with `cargo deny check licenses` against `GPL-3.0-or-later`-compatible open-source licenses.
