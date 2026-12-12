@@ -324,7 +324,7 @@ impl UpstreamConfig {
         })
     }
 
-    /// 仅在本地联调模式且 `../qemu/emulator.toml` 配置了有效目录时返回默认固件目录，用于向导一键验证导入。
+    /// 仅在本地联调模式且 `../emulator/emulator.toml` 配置了有效目录时返回默认固件目录，用于向导一键验证导入。
     pub fn detect_default_firmware_dir(&self) -> Option<PathBuf> {
         let emu_dir = self.local_emulator_dir.as_ref()?;
         let abs = std::fs::canonicalize(emu_dir).unwrap_or_else(|_| emu_dir.clone());

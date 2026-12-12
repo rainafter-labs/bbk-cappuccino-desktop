@@ -14,7 +14,7 @@
 | 渲染与色管链 | 无头 Chromium（WebGL2 / ANGLE SwiftShader），`2× SSAA`（`HalfFloatType` HDR 靶）+ 全屏后置 `CustomToneMapping`（精确拟合 Blender 5.3 **`AgX - Medium High Contrast`** 9 阶 Horner 多项式，`MAE = 0.74 sRGB`）+ `SRGBColorSpace` 输出 |
 | 贴图与 AO 链路 | 全材质贴图 `16×` 各向异性过滤；`CrystalKeycap` Ultra 透射零 LOD（`lod = 0.0`, `transmissionResolutionScale = 1.0`）；§9.2 `FrontGlass` `CustomBlending` 菲涅耳覆写；`aoMap` 直接光微缝遮蔽 + 毫米尺度实时 `GTAOPass`（`uGtaoIntensity = 0.45`，隐藏玻璃后采样深度与法线） |
 | 棚拍光源与环境复现 | 暗场棚拍自定义 PMREM（`size = 512, sigma = 0`, `environmentIntensity = 1.0`，世界背景 `(0.24, 0.245, 0.255) × 0.55`，含随距离渐亮的 `Studio_Backdrop` 反射地板且**不与 `RectAreaLight` 重复置灯**）+ 6 盏对应 `build_i518.py` 坐标/面积的 `RectAreaLight` + 轻量化地板接触柔影贴花 |
-| 对照输出目录 | `../model/BBK-i518/validation/b6/`（位于 `.gitignore` 忽略目录，不入库） |
+| 对照输出目录 | `../blender/validation/b6/`（位于 `.gitignore` 忽略目录，不入库） |
 
 > 本次验证脚本与 `three` 依赖全部运行在临时 scratch 目录，未在 `BBK-i518` 仓库引入任何 `package.json` 或 `node_modules`（符合契约三 C3.7）。
 
@@ -49,7 +49,7 @@
 
 ## 3. 同机位对照与 1:1 放大核验（10 组视角 + 6 张拼板）
 
-对照板位于 `../model/BBK-i518/validation/b6/`：
+对照板位于 `../blender/validation/b6/`：
 - `b6_compare_front.png`（白/黑正面：`white_front`、`black_front`）
 - `b6_compare_back.png`（白/黑背面：`white_back`、`black_back`）
 - `b6_compare_keypad.png`（白/黑键盘微距：`white_keypad_macro`、`black_keypad_macro`）

@@ -73,8 +73,8 @@ async function cmdVerify() {
 }
 
 async function cmdLink(args) {
-  let emuPath = '../qemu';
-  let bldPath = '../model/BBK-i518';
+  let emuPath = '../emulator';
+  let bldPath = '../blender';
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--emulator' && args[i + 1]) emuPath = args[++i];
     if (args[i] === '--blender' && args[i + 1]) bldPath = args[++i];

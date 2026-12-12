@@ -8,8 +8,8 @@
 
 | 仓库 | 本地目录 | 角色 | 桌面壳消费的内容 |
 | --- | --- | --- | --- |
-| [bbk-cappuccino-emulator](https://github.com/rainafter-labs/bbk-cappuccino-emulator) | `../qemu` | MT6235B 模拟器（Python + Unicorn） | sidecar 制品、协议规范、金标样本 |
-| [bbk-cappuccino-blender](https://github.com/rainafter-labs/bbk-cappuccino-blender) | `../model/BBK-i518` | BBK i518 外观资产（Blender 脚本） | Web 资产包、manifest |
+| [bbk-cappuccino-emulator](https://github.com/rainafter-labs/bbk-cappuccino-emulator) | `../emulator` | MT6235B 模拟器（Python + Unicorn） | sidecar 制品、协议规范、金标样本 |
+| [bbk-cappuccino-blender](https://github.com/rainafter-labs/bbk-cappuccino-blender) | `../blender` | BBK i518 外观资产（Blender 脚本） | Web 资产包、manifest |
 | bbk-cappuccino-desktop（建议名） | `.`（即 `web/`） | 桌面壳、高级棚拍 3D 舞台、空间音频 | — |
 
 两个上游通过「版本化制品 + 契约」集成，不用 submodule，也不合并成 monorepo（D5）。
@@ -21,7 +21,7 @@
 | [architecture-plan.md](architecture-plan.md) | 可行性、决策、三仓库契约、运行时架构、场景、音频、路线图、风险 | 动手前先读；设计问题以它为准 |
 | [UPSTREAM_UPGRADES.md](UPSTREAM_UPGRADES.md) | 两个上游各自要做的改动、验收标准、提交范围、发布顺序、方案与现状的差异 | 在上游仓库开工、或升级 `upstreams.toml` 版本之前 |
 | [B6_THREEJS_COMPARISON.md](B6_THREEJS_COMPARISON.md) | `i518.glb` 在 Three.js 中的同机位对比、交互契约验证与运行时材质覆写建议 | 在桌面壳 `packages/scene` 实现手机材质与交互前 |
-| [BLENDER_SCREEN_RECESS_PLAN.md](BLENDER_SCREEN_RECESS_PLAN.md) | 非全贴合屏幕黑色内腔高度与四周窄黑边的 Blender 上游独立改造规划（B7） | 在 `../model/BBK-i518` 处理屏幕内腔深度与发布 `v1.0.1` 资产包前 |
+| [BLENDER_SCREEN_RECESS_PLAN.md](BLENDER_SCREEN_RECESS_PLAN.md) | 非全贴合屏幕黑色内腔高度与四周窄黑边的 Blender 上游独立改造规划（B7） | 在 `../blender` 处理屏幕内腔深度与发布 `v1.0.1` 资产包前 |
 | [compat.md](compat.md) | 桌面壳 ↔ emulator / 协议 ↔ blender 资产版本兼容矩阵 | 升级 `upstreams.toml` 或发版时 |
 
 ## 3. 按任务找入口

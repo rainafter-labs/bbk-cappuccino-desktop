@@ -113,7 +113,7 @@ pnpm upstreams:fetch && pnpm upstreams:verify
 
 Fetches `mtk6235-sidecar`, protocol v1 golden fixtures, and the `bbk-i518-web` bundle declared in [upstreams.toml](upstreams.toml) and verifies SHA-256 digests.
 
-> **Local Co-Development**: If sibling checkouts exist at `../qemu` and `../model/BBK-i518`, copy `upstreams.local.toml.example` to `upstreams.local.toml` (gitignored) and run the command above to link local artifacts; pass `-- --remote` to force remote GitHub Releases.
+> **Local Co-Development**: If sibling checkouts exist at `../emulator` and `../blender`, copy `upstreams.local.toml.example` to `upstreams.local.toml` (gitignored) and run the command above to link local artifacts; pass `-- --remote` to force remote GitHub Releases.
 
 ### 2. Optimize the 3D Phone Asset
 

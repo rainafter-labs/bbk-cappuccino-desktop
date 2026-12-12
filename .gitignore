@@ -11,7 +11,7 @@ target/
 apps/desktop/src-tauri/gen/
 apps/desktop/src-tauri/binaries/
 
-# Local upstream override (points to sibling ../qemu and ../model/BBK-i518)
+# Local upstream override (points to sibling ../emulator and ../blender)
 upstreams.local.toml
 *.local
 

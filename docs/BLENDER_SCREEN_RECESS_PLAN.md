@@ -1,12 +1,12 @@
 # BBK i518 非全贴合屏幕黑色内腔优化规划（B7）
 
-> 立项日期：2026-12-08。本任务属于独立的上游资产仓库 **`bbk-cappuccino-blender`**（`../model/BBK-i518`）的增量升级项（编号 **B7**），依据三仓库隔离决策 D5（见 [UPSTREAM_UPGRADES.md](UPSTREAM_UPGRADES.md)），桌面壳仓库仅通过版本化资产包与 `manifestVersion: 1` 契约消费成果，不在桌面壳层打临时网格补丁。
+> 立项日期：2026-12-08。本任务属于独立的上游资产仓库 **`bbk-cappuccino-blender`**（`../blender`）的增量升级项（编号 **B7**），依据三仓库隔离决策 D5（见 [UPSTREAM_UPGRADES.md](UPSTREAM_UPGRADES.md)），桌面壳仓库仅通过版本化资产包与 `manifestVersion: 1` 契约消费成果，不在桌面壳层打临时网格补丁。
 
 ## 1. 背景与现状排查
 
 实机侧视与当前 3D 渲染对比发现：真机采用 **2009 年典型非全贴合 TFT 屏幕结构**——从斜侧视角观察时，在前玻璃保护层（`FrontGlass`）与下沉液晶显示层（`ScreenLCD`）之间存在一段**清晰可见的黑色空气层侧壁与显示屏四周窄黑边**；而当前白机渲染在倾斜视角下，液晶边缘直接贴着 **珍珠白色的 `FrontShell` 开窗切槽壁**，缺乏立体黑腔井深。
 
-核查 `bbk-cappuccino-blender` 基线（`v1.0.0` / `f90cdda`）建模脚本 `../model/BBK-i518/scripts/build_i518.py` 的毫米坐标，确切根因如下：
+核查 `bbk-cappuccino-blender` 基线（`v1.0.0` / `f90cdda`）建模脚本 `../blender/scripts/build_i518.py` 的毫米坐标，确切根因如下：
 
 | 参数 / 对象 | 文件位置 | 实测数值 | 问题影响 |
 | --- | --- | --- | --- |
@@ -17,7 +17,7 @@
 
 ## 2. 上游（`bbk-cappuccino-blender`）改造方案
 
-> 以下所有改动均应在独立仓库 `../model/BBK-i518` 中实施并经过 Blender 5.3 实跑验证。
+> 以下所有改动均应在独立仓库 `../blender` 中实施并经过 Blender 5.3 实跑验证。
 
 ### 2.1 几何结构改造（`scripts/build_i518.py`）
 

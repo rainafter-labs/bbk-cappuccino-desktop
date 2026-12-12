@@ -218,9 +218,9 @@ artifact = "sha256:…"
 
 ```toml
 [emulator]
-path = "../qemu"               # dev 模式改为执行 uv run --directory ../qemu python -m mtk6235.server
+path = "../emulator"               # dev 模式改为执行 uv run --directory ../emulator python -m mtk6235.server
 [blender]
-path = "../model/BBK-i518"     # 直接读取本地 export_web.py 的输出目录 dist/web/
+path = "../blender"     # 直接读取本地 export_web.py 的输出目录 dist/web/
 ```
 
 > 这与当前的本地目录布局 `bbk-cappuccino/{model/BBK-i518, qemu, web}` 完全吻合：`web/` 初始化为桌面壳仓库后，开箱即可联调。
@@ -776,9 +776,9 @@ flowchart LR
 ```bash
 # 目录布局：bbk-cappuccino/{qemu, model/BBK-i518, web}
 cd web
-cp upstreams.local.toml.example upstreams.local.toml   # 指向 ../qemu 与 ../model/BBK-i518
+cp upstreams.local.toml.example upstreams.local.toml   # 指向 ../emulator 与 ../blender
 pnpm install
-pnpm dev            # Tauri dev：前端热更新；sidecar 通过 uv run 从 ../qemu 源码启动
+pnpm dev            # Tauri dev：前端热更新；sidecar 通过 uv run 从 ../emulator 源码启动
 # 修改 Python 后：在开发面板点击“重启 sidecar”，无需重新打包
 ```
 

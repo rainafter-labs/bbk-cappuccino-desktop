@@ -23,7 +23,7 @@
 ## 核心架构不变量与避坑准则
 
 1. **三仓库独立与制品契约（D5）**：
-   - `bbk-cappuccino-emulator`（`../qemu`）与 `bbk-cappuccino-blender`（`../model/BBK-i518`）保持完全独立，不使用 Git submodule，也不合并源码。
+   - `bbk-cappuccino-emulator`（`../emulator`）与 `bbk-cappuccino-blender`（`../blender`）保持完全独立，不使用 Git submodule，也不合并源码。
    - 正式发布与 CI 消费 `upstreams.toml` 锁定的版本化制品与 SHA256；本地联调仅通过已忽略的 `upstreams.local.toml` 指向同级目录。
    - 禁止在仓库源码、配置或测试中硬编码个人绝对路径；严禁提交固件二进制、NAND/SD 镜像、`vendor/` 与 `upstreams.local.toml`。
 

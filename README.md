@@ -113,7 +113,7 @@ pnpm upstreams:fetch && pnpm upstreams:verify
 
 命令将按 [upstreams.toml](upstreams.toml) 下载 `mtk6235-sidecar`、protocol v1 金标样本与 `bbk-i518-web` 资产包并校验 SHA-256。
 
-> **本地三仓库联调**：若同级目录存在 `../qemu` 与 `../model/BBK-i518`，可复制 `upstreams.local.toml.example` 为 `upstreams.local.toml`（已被 `.gitignore` 忽略），再运行上述命令即可解析本地构建产物；追加 `-- --remote` 可强制拉取远端 Release。
+> **本地三仓库联调**：若同级目录存在 `../emulator` 与 `../blender`，可复制 `upstreams.local.toml.example` 为 `upstreams.local.toml`（已被 `.gitignore` 忽略），再运行上述命令即可解析本地构建产物；追加 `-- --remote` 可强制拉取远端 Release。
 
 ### 2. 优化 3D 机模资产
 
