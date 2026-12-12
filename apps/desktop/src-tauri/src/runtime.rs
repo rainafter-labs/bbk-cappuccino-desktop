@@ -40,6 +40,16 @@ pub fn run_app<R: tauri::Runtime>(
     builder: tauri::Builder<R>,
     applied_gpu: AppliedGpuRuntime,
 ) {
+    #[cfg(all(target_os = "linux", feature = "runtime-wry"))]
+    {
+        // Why: tao 在初始化 GTK 时以 `argv[0]` 冻结 `g_prgname` 且不调用 `g_application_run()`，
+        // 导致 GTK3 Wayland 的 `xdg_toplevel.set_app_id` 始终发送二进制名 `bbk-cappuccino-desktop`。
+        // 在构建 Tauri 运行时（`gtk::init()`）前显式设定 `prgname` 为应用 `identifier`，
+        // 使 Wayland 合成器按 `io.github.rainafterlabs.bbk-cappuccino.desktop` 匹配窗口图标，
+        // 同时无需开启 `enableGTKAppId` 即可避免 D-Bus 单实例锁阻塞 GPU 切换重启。
+        webkit2gtk::glib::set_prgname(Some(crate::gpu::APP_IDENTIFIER));
+    }
+
     let upstream = UpstreamConfig::load_default().expect("load upstreams.toml configuration");
     let specta = specta_builder::<R>();
 
