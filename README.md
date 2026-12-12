@@ -169,7 +169,7 @@ cargo test -p bbk-protocol && pnpm --filter @bbk-cappuccino/protocol test
 pnpm --filter @bbk-cappuccino/device-i518 test && pnpm --filter @bbk-cappuccino/assets-i518 test
 
 # Rust 工作区测试与 GPL-3.0-or-later 许可证检查
-cargo test --workspace && cargo deny check licenses
+cargo test --workspace && pnpm license:check
 ```
 
 更多设计细节与版本矩阵请参阅 [docs/INDEX.md](docs/INDEX.md)、[docs/compat.md](docs/compat.md) 与 [AGENTS.md](AGENTS.md)。
@@ -187,4 +187,4 @@ Copyright (C) 2026 IceTeacher
 
 - [bbk-cappuccino-emulator](https://github.com/rainafter-labs/bbk-cappuccino-emulator)（`GPL-2.0-only`）：独立进程通过 stdio 管道通信，不与本仓库代码静态链接；
 - [bbk-cappuccino-blender](https://github.com/rainafter-labs/bbk-cappuccino-blender) Web 资产包：模型与烘焙纹理以 `CC-BY-SA-4.0 OR GPL-2.0-or-later` 消费，内嵌烘焙字形保留上游 `OFL-1.1`（随 `pnpm assets:optimize` 生成 `ATTRIBUTION.md` 与 `LICENSES/`）；
-- Rust 与 Node 传递依赖经 `cargo deny check licenses` 校验，仅允许与 `GPL-3.0-or-later` 兼容的开源许可证。
+- `pnpm license:check` 分别通过 cargo-deny 检查 Rust 依赖、通过 pnpm 检查 Node 生产依赖的完整许可表达式。未知许可和仅授权 GPLv2 的依赖会阻止构建。

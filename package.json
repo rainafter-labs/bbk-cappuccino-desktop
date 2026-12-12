@@ -14,7 +14,8 @@
     "lint": "oxlint",
     "fmt": "oxfmt --write .",
     "fmt:check": "oxfmt --check .",
-    "license:check": "cargo deny check licenses"
+    "license:node": "node --test tools/licenses/check.test.mjs && node tools/licenses/check.mjs",
+    "license:check": "pnpm license:node && cargo deny check licenses"
   },
   "devDependencies": {
     "oxfmt": "^0.82.0",

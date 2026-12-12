@@ -91,6 +91,6 @@
 - 静态检查与格式：`pnpm lint && pnpm fmt:check`
 - 协议契约双端测试：`cargo test -p bbk-protocol && pnpm --filter @bbk-cappuccino/protocol test`
 - 资产与设备校验：`pnpm --filter @bbk-cappuccino/device-i518 test && pnpm --filter @bbk-cappuccino/assets-i518 run optimize && pnpm --filter @bbk-cappuccino/assets-i518 test`
-- Rust 中枢与许可证检查：`cargo test --workspace && cargo deny check licenses`
+- Rust 中枢与许可证检查：`cargo test --workspace && pnpm license:check`
 - 全图构建与类型检查：`pnpm build && pnpm typecheck && pnpm test`
 - 交付前执行 `git diff --check`，最终报告严格区分已验证项、未执行项及原因、剩余风险。

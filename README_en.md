@@ -169,7 +169,7 @@ cargo test -p bbk-protocol && pnpm --filter @bbk-cappuccino/protocol test
 pnpm --filter @bbk-cappuccino/device-i518 test && pnpm --filter @bbk-cappuccino/assets-i518 test
 
 # Rust workspace tests & GPL-3.0-or-later license check
-cargo test --workspace && cargo deny check licenses
+cargo test --workspace && pnpm license:check
 ```
 
 For architectural decisions and version compatibility records, see [docs/INDEX.md](docs/INDEX.md), [docs/compat.md](docs/compat.md), and [AGENTS.md](AGENTS.md).
@@ -187,4 +187,4 @@ This repository is licensed under **[GNU General Public License v3.0 or later (`
 
 - [bbk-cappuccino-emulator](https://github.com/rainafter-labs/bbk-cappuccino-emulator) (`GPL-2.0-only`): executed solely as an independent child process communicating over stdio, without static linking;
 - [bbk-cappuccino-blender](https://github.com/rainafter-labs/bbk-cappuccino-blender) Web Asset Bundle: 3D geometry and baked textures are consumed under `CC-BY-SA-4.0 OR GPL-2.0-or-later`, while baked keypad/screen font artwork remains under `OFL-1.1` (`ATTRIBUTION.md` and `LICENSES/` are emitted by `pnpm assets:optimize`);
-- Rust and Node transitive dependencies are audited with `cargo deny check licenses` against `GPL-3.0-or-later`-compatible open-source licenses.
+- `pnpm license:check` audits Rust dependencies with cargo-deny and checks the full license expressions of production Node dependencies with pnpm. Unknown and GPL-2.0-only licenses fail the checks.
