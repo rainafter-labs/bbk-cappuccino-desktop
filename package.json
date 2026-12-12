@@ -19,7 +19,8 @@
   "devDependencies": {
     "oxfmt": "^0.82.0",
     "oxlint": "^1.97.0",
-    "tsc-alias": "^1.9.12"
+    "tsc-alias": "^1.9.12",
+    "turbo": "2.7.2"
   },
   "engines": {
     "node": ">=22.0.0",

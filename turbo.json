@@ -2,8 +2,7 @@
   "$schema": "https://turborepo.com/schema.json",
   "tasks": {
     "@bbk-cappuccino/upstreams#fetch": {
-      "inputs": ["$TURBO_ROOT$/upstreams.toml", "$TURBO_ROOT$/upstreams.local.toml"],
-      "outputs": ["$TURBO_ROOT$/vendor/**"]
+      "cache": false
     },
     "@bbk-cappuccino/assets-i518#optimize": {
       "dependsOn": ["^build"],
@@ -26,6 +25,27 @@
     "dev": {
       "cache": false,
       "persistent": true
+    },
+    "@bbk-cappuccino/assets-i518#build": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_ROOT$/vendor/blender/i518/**", "scripts/**", "package.json"],
+      "outputs": ["dist/**"]
+    },
+    "@bbk-cappuccino/protocol#test": {
+      "dependsOn": ["^build"],
+      "cache": false
+    },
+    "@bbk-cappuccino/assets-i518#test": {
+      "dependsOn": ["^build"],
+      "cache": false
+    },
+    "@bbk-cappuccino/device-i518#test": {
+      "dependsOn": ["^build"],
+      "cache": false
+    },
+    "@bbk-cappuccino/desktop#build": {
+      "dependsOn": ["^build", "@bbk-cappuccino/assets-i518#build"],
+      "outputs": ["dist/**"]
     }
   }
 }
