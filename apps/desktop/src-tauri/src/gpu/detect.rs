@@ -456,31 +456,47 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn probes_live_host_drm_adapters_read_only() {
+        let drm_root = Path::new("/sys/class/drm");
+        // Why: 容器和无 GPU 的 CI runner 可能只有空的 DRM sysfs 目录，纯软件枚举由合成 sysfs 测试覆盖。
+        let has_host_cards = std::fs::read_dir(drm_root)
+            .ok()
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+            .any(|entry| {
+                entry
+                    .file_name()
+                    .to_str()
+                    .map(is_drm_card_dir)
+                    .unwrap_or(false)
+            });
+        if !has_host_cards {
+            return;
+        }
+
         let host_adapters = enumerate_gpu_adapters();
-        if Path::new("/sys/class/drm").is_dir() {
-            assert!(
-                !host_adapters.is_empty(),
-                "expected at least one DRM adapter on Linux host"
+        assert!(
+            !host_adapters.is_empty(),
+            "DRM card devices are present but no adapters were enumerated"
+        );
+        for adapter in &host_adapters {
+            assert!(!adapter.id.is_empty());
+            assert!(!adapter.name.is_empty());
+            let planned = crate::gpu::plan_gpu_env_for_adapter(
+                adapter,
+                Path::new("/usr/share/glvnd/egl_vendor.d/10_nvidia.json").is_file(),
+                Path::new("/usr/share/glvnd/egl_vendor.d/50_mesa.json").is_file(),
+                Path::new("/usr/share/vulkan/icd.d/nvidia_icd.json").is_file(),
             );
-            for adapter in &host_adapters {
-                assert!(!adapter.id.is_empty());
-                assert!(!adapter.name.is_empty());
-                let planned = crate::gpu::plan_gpu_env_for_adapter(
-                    adapter,
-                    Path::new("/usr/share/glvnd/egl_vendor.d/10_nvidia.json").is_file(),
-                    Path::new("/usr/share/glvnd/egl_vendor.d/50_mesa.json").is_file(),
-                    Path::new("/usr/share/vulkan/icd.d/nvidia_icd.json").is_file(),
+            if adapter.driver.as_deref() == Some("nvidia") {
+                assert_eq!(
+                    planned.get("__NV_PRIME_RENDER_OFFLOAD").map(String::as_str),
+                    Some("1")
                 );
-                if adapter.driver.as_deref() == Some("nvidia") {
-                    assert_eq!(
-                        planned.get("__NV_PRIME_RENDER_OFFLOAD").map(String::as_str),
-                        Some("1")
-                    );
-                    assert!(!planned.contains_key("DRI_PRIME"));
-                } else if adapter.pci_slot.is_some() {
-                    assert!(planned.contains_key("DRI_PRIME"));
-                    assert!(!planned.contains_key("__NV_PRIME_RENDER_OFFLOAD"));
-                }
+                assert!(!planned.contains_key("DRI_PRIME"));
+            } else if adapter.pci_slot.is_some() {
+                assert!(planned.contains_key("DRI_PRIME"));
+                assert!(!planned.contains_key("__NV_PRIME_RENDER_OFFLOAD"));
             }
         }
     }
