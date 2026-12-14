@@ -1,3 +1,5 @@
+#[cfg(any(feature = "custom-protocol", test))]
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use bbk_protocol::parse_version;
@@ -228,12 +230,31 @@ fn check_emulator_default_firmware(emu_dir: &Path) -> (bool, Option<String>) {
     (resolved.is_some(), toml_str)
 }
 
+#[cfg(any(feature = "custom-protocol", test))]
+fn packaged_root_from_exe(exe: &Path) -> Result<PathBuf, UpstreamError> {
+    let exe_dir = exe.parent().ok_or(UpstreamError::NotFound)?;
+    if exe_dir.join("upstreams.toml").is_file() {
+        return Ok(exe_dir.to_path_buf());
+    }
+    // Why: macOS `.app` bundle 将可执行文件放在 `Contents/MacOS/`，
+    // 而配置文件、sidecar 与许可材料放在同级的 `Contents/Resources/`。
+    if exe_dir.file_name() == Some(OsStr::new("MacOS")) {
+        if let Some(resources_dir) = exe_dir.parent().map(|contents| contents.join("Resources")) {
+            if resources_dir.join("upstreams.toml").is_file() {
+                return Ok(resources_dir);
+            }
+        }
+    }
+    Ok(exe_dir.to_path_buf())
+}
+
 impl UpstreamConfig {
     pub fn for_runtime() -> Result<Self, UpstreamError> {
         #[cfg(feature = "custom-protocol")]
         {
             let exe = std::env::current_exe()?;
-            Self::load_packaged(exe.parent().ok_or(UpstreamError::NotFound)?)
+            let root = packaged_root_from_exe(&exe)?;
+            Self::load_packaged(&root)
         }
         #[cfg(not(feature = "custom-protocol"))]
         Self::load_default()
@@ -438,5 +459,28 @@ mod tests {
         component.local_path = None;
         assert!(component.directory(root, "other", true).is_err());
         assert!(component.directory(root, "repo", true).unwrap().is_none());
+    }
+
+    #[test]
+    fn packaged_root_supports_portable_dir_and_macos_app_bundle() {
+        let base = std::env::temp_dir().join(format!("bbk-upstream-root-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+
+        let portable = base.join("portable");
+        std::fs::create_dir_all(&portable).unwrap();
+        std::fs::write(portable.join("upstreams.toml"), "").unwrap();
+        let portable_exe = portable.join("bbk-cappuccino-desktop");
+        assert_eq!(packaged_root_from_exe(&portable_exe).unwrap(), portable);
+
+        let contents = base.join("BBK Cappuccino.app/Contents");
+        let macos = contents.join("MacOS");
+        let resources = contents.join("Resources");
+        std::fs::create_dir_all(&macos).unwrap();
+        std::fs::create_dir_all(&resources).unwrap();
+        std::fs::write(resources.join("upstreams.toml"), "").unwrap();
+        let macos_exe = macos.join("bbk-cappuccino-desktop");
+        assert_eq!(packaged_root_from_exe(&macos_exe).unwrap(), resources);
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { candidates, targets, validateLock } from './resolver.mjs';
-import { readTomlIfExists, UPSTREAMS_TOML } from './utils.mjs';
+import { detectTargetTriple, readTomlIfExists, UPSTREAMS_TOML } from './utils.mjs';
 
 const policy = await readTomlIfExists(UPSTREAMS_TOML);
 const sha = 'sha256:' + 'a'.repeat(64);
@@ -58,5 +58,18 @@ test('重放锁文件必须匹配桌面提交、仓库、版本、五平台摘�
     const copy = structuredClone(lock);
     change(copy);
     assert.throws(() => validateLock(policy, copy, commit));
+  }
+});
+
+test('BBK_TARGET_TRIPLE 允许交叉编译覆盖并拒绝非法目标', () => {
+  const prev = process.env.BBK_TARGET_TRIPLE;
+  try {
+    process.env.BBK_TARGET_TRIPLE = 'x86_64-apple-darwin';
+    assert.equal(detectTargetTriple(), 'x86_64-apple-darwin');
+    process.env.BBK_TARGET_TRIPLE = 'invalid-triple';
+    assert.throws(() => detectTargetTriple(), /Unsupported BBK_TARGET_TRIPLE/);
+  } finally {
+    if (prev === undefined) delete process.env.BBK_TARGET_TRIPLE;
+    else process.env.BBK_TARGET_TRIPLE = prev;
   }
 });

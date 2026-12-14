@@ -15,8 +15,23 @@ export const LOCAL_TOML = path.join(REPO_ROOT, 'upstreams.local.toml');
 export const LOCAL_EXAMPLE_TOML = path.join(REPO_ROOT, 'upstreams.local.toml.example');
 export const VENDOR_DIR = path.join(REPO_ROOT, 'vendor');
 
-/** 探测当前宿主机的 Rust 目标三元组，用于按平台拉取 Release 二进制制品 */
+export const SUPPORTED_TARGET_TRIPLES = [
+  'x86_64-unknown-linux-gnu',
+  'aarch64-unknown-linux-gnu',
+  'x86_64-apple-darwin',
+  'aarch64-apple-darwin',
+  'x86_64-pc-windows-msvc',
+];
+
+/** 探测目标 Rust 三元组（支持通过 `BBK_TARGET_TRIPLE` 显式覆盖以用于交叉编译） */
 export function detectTargetTriple() {
+  const override = process.env.BBK_TARGET_TRIPLE?.trim();
+  if (override) {
+    if (!SUPPORTED_TARGET_TRIPLES.includes(override)) {
+      throw new Error(`Unsupported BBK_TARGET_TRIPLE: ${override}`);
+    }
+    return override;
+  }
   const platform = os.platform();
   const arch = os.arch();
   const rustArch = arch === 'x64' ? 'x86_64' : arch === 'arm64' ? 'aarch64' : arch;
