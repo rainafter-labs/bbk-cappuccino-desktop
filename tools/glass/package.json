@@ -1,0 +1,14 @@
+{
+  "name": "@bbk-cappuccino/glass",
+  "version": "0.1.0",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "test": "node --test src/glass.test.mjs",
+    "typecheck": "node --check src/cli.mjs && node --check src/upstream.mjs && node --check src/manifest.mjs && node --check src/diff.mjs && node --check src/merge.mjs && node --check src/update.mjs"
+  },
+  "dependencies": {
+    "typescript": "^5.9.3"
+  }
+}

@@ -4,6 +4,8 @@
   "private": true,
   "license": "GPL-3.0-or-later",
   "scripts": {
+    "glass:check": "node tools/glass/src/cli.mjs check",
+    "glass:update": "node tools/glass/src/cli.mjs update",
     "upstreams:fetch": "pnpm --filter @bbk-cappuccino/upstreams run fetch",
     "upstreams:verify": "pnpm --filter @bbk-cappuccino/upstreams run verify",
     "assets:optimize": "pnpm --filter @bbk-cappuccino/assets-i518 run optimize",
