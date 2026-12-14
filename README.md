@@ -3,10 +3,11 @@
 [![Tauri v2](https://img.shields.io/badge/Tauri-v2-FFC131?logo=tauri&logoColor=white)](#四仓库边界与协议契约)
 [![Three.js + R3F](https://img.shields.io/badge/3D-Three.js%20%2B%20R3F-000000?logo=threedotjs&logoColor=white)](#实现机制与代码索引)
 [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-14795e)](#前置环境与构建)
+[![Releases](https://img.shields.io/github/v/release/rainafter-labs/bbk-cappuccino?label=Product%20Release)](https://github.com/rainafter-labs/bbk-cappuccino/releases)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg)](#开源许可证)
 [![English README](https://img.shields.io/badge/README-English-blue)](README_en.md)
 
-简体中文 | [English](README_en.md)
+简体中文 | [English](README_en.md) · [下载完整桌面发行版（主仓库 Releases）](https://github.com/rainafter-labs/bbk-cappuccino/releases)
 
 **bbk-cappuccino** 系列的跨平台桌面端应用，基于 **Tauri v2 + React 19 + React Three Fiber + Three.js** 构建。应用以独立子进程形式拉起上游 ARM9/MT6235B 模拟器，将 `240×320` 帧缓冲、8 通道音频与按键/外设状态映射至同源 Blender 实测 3D 机模与棚拍舞台中。
 

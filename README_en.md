@@ -3,10 +3,11 @@
 [![Tauri v2](https://img.shields.io/badge/Tauri-v2-FFC131?logo=tauri&logoColor=white)](#four-repo-boundary--protocol-contracts)
 [![Three.js + R3F](https://img.shields.io/badge/3D-Three.js%20%2B%20R3F-000000?logo=threedotjs&logoColor=white)](#implementation-details--code-map)
 [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-14795e)](#prerequisites--build)
+[![Releases](https://img.shields.io/github/v/release/rainafter-labs/bbk-cappuccino?label=Product%20Release)](https://github.com/rainafter-labs/bbk-cappuccino/releases)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg)](#license)
 [![中文 README](https://img.shields.io/badge/README-%E4%B8%AD%E6%96%87-blue)](README.md)
 
-[简体中文](README.md) | English
+[简体中文](README.md) | English · [Download Desktop Releases (Product Repository)](https://github.com/rainafter-labs/bbk-cappuccino/releases)
 
 Cross-platform desktop application for the **bbk-cappuccino** project, built with **Tauri v2 + React 19 + React Three Fiber + Three.js**. It supervises the upstream MT6235B / ARM926EJ-S emulator as an isolated child process and maps the `240×320` framebuffer, 8-channel audio stream, and keypad/peripheral state onto a real-world measured 3D BBK i518 model and studio stage.
 
