@@ -132,6 +132,7 @@ impl SidecarSupervisor {
         let launch_spec = self.launch_spec()?;
         let started = Instant::now();
         let mut cmd = Command::new(&launch_spec.program);
+        crate::process::hide_console_window_tokio(&mut cmd);
         // Why: 开启 `kill_on_drop(true)` 兜底，防止宿主进程异常退出时留下孤儿 sidecar 进程。
         cmd.args(&launch_spec.args)
             .current_dir(&launch_spec.working_dir)

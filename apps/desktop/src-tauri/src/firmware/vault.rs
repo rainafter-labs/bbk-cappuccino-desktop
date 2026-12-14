@@ -144,6 +144,7 @@ impl FirmwareVault {
 
         let tool_spec = self.tool_spec.resolve().map_err(|err| err.to_string())?;
         let mut cmd = Command::new(&tool_spec.program);
+        crate::process::hide_console_window_tokio(&mut cmd);
         cmd.args(&tool_spec.base_args)
             .args([
                 "firmware",

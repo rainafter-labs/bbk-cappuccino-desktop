@@ -251,7 +251,9 @@ pub fn enumerate_gpu_adapters() -> Vec<GpuAdapterDto> {
 
 #[cfg(target_os = "windows")]
 fn enumerate_windows_adapters() -> Vec<GpuAdapterDto> {
-    let output = Command::new("powershell")
+    let mut cmd = Command::new("powershell");
+    crate::process::hide_console_window_std(&mut cmd);
+    let output = cmd
         .args([
             "-NoProfile",
             "-Command",
