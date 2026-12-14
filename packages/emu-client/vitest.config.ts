@@ -1,10 +1,4 @@
-import path from 'node:path';
+import { createVitestConfig } from '@bbk-cappuccino/config/vitest';
 import { defineConfig } from 'vitest/config';
 
-export default defineConfig({
-  resolve: {
-    alias: {
-      '@': path.resolve(import.meta.dirname, 'src'),
-    },
-  },
-});
+export default defineConfig(createVitestConfig(import.meta.dirname));

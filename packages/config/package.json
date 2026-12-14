@@ -6,6 +6,18 @@
   "files": [
     "tsconfig.base.json",
     "tsconfig.react.json",
-    "tsconfig.node.json"
-  ]
+    "tsconfig.node.json",
+    "vitest.mjs",
+    "vitest.d.ts"
+  ],
+  "type": "module",
+  "exports": {
+    "./tsconfig.base.json": "./tsconfig.base.json",
+    "./tsconfig.react.json": "./tsconfig.react.json",
+    "./tsconfig.node.json": "./tsconfig.node.json",
+    "./vitest": {
+      "types": "./vitest.d.ts",
+      "default": "./vitest.mjs"
+    }
+  }
 }

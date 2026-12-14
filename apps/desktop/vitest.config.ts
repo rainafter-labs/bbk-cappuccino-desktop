@@ -1,9 +1,4 @@
+import { createVitestConfig } from '@bbk-cappuccino/config/vitest';
 import { defineConfig } from 'vitest/config';
 
-export default defineConfig({
-  resolve: {
-    alias: {
-      '@': new URL('./src', import.meta.url).pathname,
-    },
-  },
-});
+export default defineConfig(createVitestConfig(import.meta.dirname));

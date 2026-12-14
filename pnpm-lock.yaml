@@ -106,6 +106,9 @@ importers:
         specifier: workspace:*
         version: link:../devices/i518
     devDependencies:
+      '@bbk-cappuccino/config':
+        specifier: workspace:*
+        version: link:../config
       '@gltf-transform/core':
         specifier: ^4.5.1
         version: 4.5.1

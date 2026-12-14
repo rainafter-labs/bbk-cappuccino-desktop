@@ -8,15 +8,21 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 24
-      - name: Set up pnpm
-        uses: pnpm/action-setup@v4
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - name: Cache Rust toolchain build
+        uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
       - name: Install Linux dependencies
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev zstd
       - name: Install dependencies
@@ -44,13 +50,18 @@ jobs:
       - name: Check frontend types
         run: pnpm typecheck
       - name: Run frontend tests
-        run: pnpm test
+        env:
+          BBK_VITEST_REPORT_DIR: ${{ runner.temp }}/vitest-reports
+        run: pnpm turbo run test --force
+      - name: Publish frontend test summary
+        if: always()
+        run: node tools/ci/vitest-summary.mjs "${{ runner.temp }}/vitest-reports" "Desktop Frontend Test Report"
       - name: Run Rust workspace tests
         run: cargo test --workspace --locked
       - name: Build desktop application
         run: cargo build --locked -p bbk-cappuccino-desktop --features custom-protocol
       - name: Upload release lock
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-lock
           path: vendor/targets/*/release.lock.json

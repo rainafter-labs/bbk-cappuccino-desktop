@@ -1,5 +1,6 @@
 {
   "$schema": "https://turborepo.com/schema.json",
+  "globalPassThroughEnv": ["GITHUB_ACTIONS", "BBK_VITEST_REPORT_DIR", "BBK_RELEASE_LOCK", "BBK_TARGET_TRIPLE"],
   "tasks": {
     "@bbk-cappuccino/upstreams#fetch": {
       "cache": false
