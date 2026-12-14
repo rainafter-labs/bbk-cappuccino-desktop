@@ -53,4 +53,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: release-lock
-          path: vendor/release.lock.json
+          path: vendor/targets/*/release.lock.json
+          if-no-files-found: error

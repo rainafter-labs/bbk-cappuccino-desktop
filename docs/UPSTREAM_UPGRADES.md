@@ -339,7 +339,9 @@ pnpm build
 
 解析器按语义版本降序查找稳定版，要求五个平台制品完整，并检查 GitHub 提供的摘要、协议金标清单和模型 Manifest。用 `BBK_EMULATOR_VERSION`、`BBK_BLENDER_VERSION` 指定不带 v 的版本。解析命令拒绝覆盖已有文件。
 
-重建历史发行版时，先检出清单里的 Desktop 提交，再指定已有锁文件执行 fetch。锁文件优先于本地路径。未指定锁文件时，`node tools/upstreams/src/cli.mjs fetch --remote` 重新解析。开发模式下重新执行 `pnpm upstreams:fetch` 恢复本地配置。Rust 读取最近一次成功同步的 `vendor/upstreams.resolved.json`。
+重建历史发行版时，先检出清单里的 Desktop 提交，再指定已有锁文件执行 fetch。锁文件优先于本地路径。未指定锁文件时，`node tools/upstreams/src/cli.mjs fetch --remote` 重新解析。开发模式下重新执行 `pnpm upstreams:fetch` 恢复本地配置。同步工具将本机解析结果写入 `vendor/targets/<target-triple>/upstreams.resolved.json`。旧开发副本在首次重新同步前仍可读取根级清单。打包工具将目标清单复制到发行目录的 `vendor/upstreams.resolved.json`。
+
+桌面窗口可以在缺少本机 Sidecar 时打开。诊断页显示目标或依赖错误，修复制品后可在原窗口重新连接。握手期间可停止连接。日志分别记录进程创建、HELLO_ACK、READY 和首帧耗时，内核提前退出时显示最后阶段及退出状态。
 
 ## 6. 方案与现状的差异
 

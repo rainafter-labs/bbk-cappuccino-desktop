@@ -18,7 +18,17 @@ import {
   detectTargetTriple,
   readJsonFile,
   readTomlIfExists,
+  sha256File,
 } from './utils.mjs';
+
+// Why: 每个宿主只更新自己的解析结果，打包时再复制为单目标清单。
+const targetDir = path.join(VENDOR_DIR, 'targets', detectTargetTriple());
+const targetManifest = path.join(targetDir, 'upstreams.resolved.json');
+const targetLock = path.join(targetDir, 'release.lock.json');
+
+function manifestRoot() {
+  return fs.existsSync(targetDir) ? targetDir : VENDOR_DIR;
+}
 
 async function cmdFetch(args) {
   const lockPath = process.env.BBK_RELEASE_LOCK;
@@ -28,18 +38,16 @@ async function cmdFetch(args) {
   const local = forceRemote ? null : await readTomlIfExists(LOCAL_TOML);
   const triple = detectTargetTriple();
 
-  await fsp.mkdir(VENDOR_DIR, { recursive: true });
+  await fsp.mkdir(targetDir, { recursive: true });
 
-  const resolvedFile = path.join(VENDOR_DIR, 'upstreams.resolved.json');
+  await fsp.rm(targetManifest, { force: true });
   if (!local?.emulator?.path || !local?.blender?.path) {
     const lock = lockPath ? await readJsonFile(lockPath) : await resolveLock(upstreams);
     upstreams = validateLock(upstreams, lock, sourceInfo(REPO_ROOT).commit);
-    await fsp.writeFile(path.join(VENDOR_DIR, 'release.lock.json'), JSON.stringify(lock, null, 2) + '\n');
+    await fsp.writeFile(targetLock, JSON.stringify(lock, null, 2) + '\n');
   } else {
-    await fsp.rm(path.join(VENDOR_DIR, 'release.lock.json'), { force: true });
+    await fsp.rm(targetLock, { force: true });
   }
-  // Why: 同步失败后禁止运行时继续使用旧清单启动已被部分替换的制品。
-  await fsp.rm(resolvedFile, { force: true });
   const emuInfo = local?.emulator?.path
     ? await syncEmulatorLocal(upstreams.emulator, local.emulator.path)
     : await syncEmulatorRemote(upstreams.emulator, triple);
@@ -53,12 +61,9 @@ async function cmdFetch(args) {
     targetTriple: triple,
     emulator: emuInfo,
     blender: bldInfo,
+    fixturesManifestSha256: await sha256File(path.join(VENDOR_DIR, 'emulator', 'fixtures', 'v1', 'manifest.json')),
   };
-  await fsp.writeFile(
-    path.join(VENDOR_DIR, 'upstreams.resolved.json'),
-    `${JSON.stringify(resolved, null, 2)}\n`,
-    'utf8',
-  );
+  await fsp.writeFile(targetManifest, `${JSON.stringify(resolved, null, 2)}\n`, 'utf8');
   console.log(
     `[upstreams] fetch ok: emulator=${emuInfo.mode} (${emuInfo.fixturesCount} fixtures, protocol ${emuInfo.protocol}), blender=${bldInfo.mode} (v${bldInfo.version}, manifest v${bldInfo.manifestVersion})`,
   );
@@ -67,7 +72,7 @@ async function cmdFetch(args) {
 async function cmdVerify() {
   const upstreams = await readTomlIfExists(UPSTREAMS_TOML);
   if (!upstreams) throw new Error(`Missing ${UPSTREAMS_TOML}`);
-  const resolvedPath = path.join(VENDOR_DIR, 'upstreams.resolved.json');
+  const resolvedPath = path.join(manifestRoot(), 'upstreams.resolved.json');
   if (!fs.existsSync(resolvedPath)) {
     throw new Error(`Missing ${resolvedPath}; run 'pnpm upstreams:fetch' first.`);
   }
@@ -83,7 +88,7 @@ async function cmdVerify() {
   if (resolved.emulator.mode === 'remote' || resolved.blender.mode === 'remote') {
     const lock = validateLock(
       upstreams,
-      await readJsonFile(path.join(VENDOR_DIR, 'release.lock.json')),
+      await readJsonFile(path.join(manifestRoot(), 'release.lock.json')),
       sourceInfo(REPO_ROOT).commit,
     );
     for (const kind of ['emulator', 'blender']) {
@@ -93,10 +98,20 @@ async function cmdVerify() {
     }
   }
   const fixturesDir = path.join(VENDOR_DIR, 'emulator', 'fixtures', 'v1');
-  const { manifest: fixturesManifest } = await verifyFixturesDir(fixturesDir, upstreams.emulator.protocol);
+  const { manifest: fixturesManifest, manifestPath } = await verifyFixturesDir(
+    fixturesDir,
+    upstreams.emulator.protocol,
+  );
+  if (resolved.fixturesManifestSha256 && (await sha256File(manifestPath)) !== resolved.fixturesManifestSha256)
+    throw new Error('共享协议样本已改变，请重新同步当前目标');
 
   const blenderDir = path.join(VENDOR_DIR, 'blender', 'i518');
   const blenderManifest = await verifyBlenderDist(blenderDir, upstreams.blender.manifest);
+  if (
+    blenderManifest.assetVersion !== resolved.blender.version ||
+    blenderManifest.blendSha256 !== resolved.blender.blendSha256
+  )
+    throw new Error('共享模型与当前目标清单不一致，请重新同步');
 
   console.log(
     `[upstreams] verify ok: ${fixturesManifest.fixtures.length} protocol fixtures verified, blender i518 v${blenderManifest.assetVersion} (manifest v${blenderManifest.manifestVersion}) verified [mode=${resolved.emulator.mode}/${resolved.blender.mode}]`,
@@ -118,12 +133,13 @@ async function cmdLink(args) {
 async function cmdInfo() {
   const upstreams = await readTomlIfExists(UPSTREAMS_TOML);
   const local = await readTomlIfExists(LOCAL_TOML);
-  const resolvedPath = path.join(VENDOR_DIR, 'upstreams.resolved.json');
+  const resolvedPath = path.join(manifestRoot(), 'upstreams.resolved.json');
   const resolved = fs.existsSync(resolvedPath) ? await readJsonFile(resolvedPath) : null;
   console.log(
     JSON.stringify(
       {
         targetTriple: detectTargetTriple(),
+        manifestRoot: manifestRoot(),
         upstreams,
         localOverride: local,
         hasExample: fs.existsSync(LOCAL_EXAMPLE_TOML),
