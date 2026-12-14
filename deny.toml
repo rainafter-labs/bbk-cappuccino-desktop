@@ -37,6 +37,8 @@ allow = [
   "OpenSSL",
 ]
 confidence-threshold = 0.8
+# Why: 白名单覆盖 Linux/macOS/Windows 跨平台及 GPL-3.0-or-later 兼容许可，单平台检查时允许未命中的白名单项不报警告。
+unused-allowed-license = "allow"
 exceptions = []
 
 [licenses.private]

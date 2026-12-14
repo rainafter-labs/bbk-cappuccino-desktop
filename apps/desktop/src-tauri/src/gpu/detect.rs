@@ -1,10 +1,12 @@
 //! 跨平台显卡适配器枚举与集成/独立显卡分类逻辑。
 
+#[cfg(target_os = "linux")]
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::gpu::{GpuAdapterDto, GpuKind};
 
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 fn vendor_name_from_id(vendor_id: &str) -> &'static str {
     match vendor_id.to_ascii_lowercase().as_str() {
         "0x8086" | "8086" => "Intel",

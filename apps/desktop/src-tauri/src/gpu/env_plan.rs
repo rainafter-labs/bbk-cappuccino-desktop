@@ -37,6 +37,7 @@ pub fn plan_gpu_env_for_adapter(
     mesa_egl_exists: bool,
     nvidia_vk_exists: bool,
 ) -> BTreeMap<String, String> {
+    #[cfg_attr(not(any(target_os = "linux", target_os = "windows")), allow(unused_mut))]
     let mut env = BTreeMap::new();
     let is_nvidia = adapter.driver.as_deref() == Some("nvidia")
         || (adapter.driver.as_deref() != Some("nouveau")
