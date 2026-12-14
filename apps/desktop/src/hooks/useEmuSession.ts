@@ -123,12 +123,14 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
           virtualSim: effectiveVirtualSim,
           enableNet: opts.enableNet,
           sdImg: opts.sdImg,
+          factoryConfigDir: opts.factoryConfigDir,
         };
         lastBootedOptsRef.current = normalizedOpts;
         lastBootedFirmwareRef.current = firmwareDir;
         await targetTransport.boot({
           ...(firmwareDir ? { firmware_dir: firmwareDir } : {}),
           ...(normalizedOpts.sdImg ? { sd_img: normalizedOpts.sdImg } : {}),
+          ...(normalizedOpts.factoryConfigDir ? { factory_config_dir: normalizedOpts.factoryConfigDir } : {}),
           no_config: true,
           skip_boot_anim: normalizedOpts.skipBootAnim,
           virtual_sim: normalizedOpts.virtualSim,
@@ -195,12 +197,13 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
         }
 
         const active = profiles.find((p) => p.id === settings.activeFirmwareId && p.validOnDisk);
-        if (settings.complianceAccepted && active) {
+        if (info.launch && settings.complianceAccepted && active) {
           await bootFirmwareDir(active.firmwareDir, {
             skipBootAnim: settings.bootOptions.skipBootAnim,
             virtualSim: settings.bootOptions.virtualSim,
             enableNet: settings.bootOptions.enableNet,
             sdImg: settings.bootOptions.sdImg,
+            factoryConfigDir: settings.bootOptions.factoryConfigDir,
           });
         } else {
           app.openSettings('firmware');
@@ -253,6 +256,9 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
       useEmulatorStore.getState().appendLog(`Sidecar connected: v${ack.protocol_version} (${ack.package_version})`);
     } catch (err) {
       useEmulatorStore.getState().appendLog(`Sidecar connect failed: ${String(err)}`);
+    } finally {
+      const info = await invoke<RuntimeInfo>('get_runtime_info').catch(() => null);
+      if (info) useEmulatorStore.getState().setRuntimeInfo(info);
     }
   }, [transport]);
 
@@ -309,6 +315,11 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
     try {
       stopAllAudio();
       await transport.shutdown();
+      const emu = useEmulatorStore.getState();
+      emu.setSidecarConnected(false);
+      emu.setSidecarBooted(false);
+      emu.setCameraActive(false);
+      emu.setPhase('idle');
     } catch (err) {
       useEmulatorStore.getState().appendLog(`Stop failed: ${String(err)}`);
     }

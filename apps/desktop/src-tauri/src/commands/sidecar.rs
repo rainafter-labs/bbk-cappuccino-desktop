@@ -54,7 +54,7 @@ pub async fn sidecar_boot(
             no_config: params.no_config,
             nand_img: params.nand_img,
             factory_archive: None,
-            factory_config_dir: None,
+            factory_config_dir: params.factory_config_dir,
             sd_img: params.sd_img,
             sd_pack: None,
             no_sd: params.no_sd,

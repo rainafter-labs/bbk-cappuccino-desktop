@@ -163,6 +163,9 @@ export function FirmwareSettingsSection({
       </div>
 
       {errorMsg && <StatusNotice tone="danger">{errorMsg}</StatusNotice>}
+      {probeSummary?.factoryArchive?.toLowerCase().endsWith('.rar') && !bootOptions.factoryConfigDir && (
+        <StatusNotice tone="info">{t.factoryRarHint}</StatusNotice>
+      )}
       {busy && <StatusNotice tone="info">{t.probingTip}</StatusNotice>}
 
       {isTauriEnv && (
@@ -279,6 +282,35 @@ export function FirmwareSettingsSection({
           <h3 className="lg-group-title">{t.bootOptionsTitle}</h3>
         </div>
         <div className="lg-group-list">
+          {isTauriEnv && (
+            <div className="lg-action-row">
+              <PanelButton
+                size="xs"
+                onClick={async () => {
+                  try {
+                    const dir = await openDialog({ directory: true, multiple: false });
+                    if (typeof dir === 'string')
+                      updatePrefs({ bootOptions: { ...bootOptions, factoryConfigDir: dir } }, true);
+                  } catch (err) {
+                    setErrorMsg(String(err));
+                  }
+                }}
+              >
+                {t.factoryConfigDir}
+              </PanelButton>
+              {bootOptions.factoryConfigDir && (
+                <>
+                  <small>{bootOptions.factoryConfigDir}</small>
+                  <PanelButton
+                    size="xs"
+                    onClick={() => updatePrefs({ bootOptions: { ...bootOptions, factoryConfigDir: null } }, true)}
+                  >
+                    ×
+                  </PanelButton>
+                </>
+              )}
+            </div>
+          )}
           <PanelSwitch
             checked={bootOptions.skipBootAnim}
             onChange={(checked) => updatePrefs({ bootOptions: { ...bootOptions, skipBootAnim: checked } })}

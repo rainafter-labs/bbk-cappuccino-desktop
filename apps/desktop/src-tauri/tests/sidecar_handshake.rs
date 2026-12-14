@@ -93,6 +93,36 @@ async fn real_sidecar_handshake_ping_not_booted_and_shutdown() {
 }
 
 #[tokio::test]
+async fn stop_cancels_pending_hello_and_allows_retry() {
+    let upstream = UpstreamConfig::load_default().unwrap();
+    let mut spec = upstream.launch_spec().unwrap();
+    let marker = std::env::temp_dir().join(format!("bbk-handshake-{}", std::process::id()));
+    let _ = std::fs::remove_file(&marker);
+    spec.program = if cfg!(windows) { "python" } else { "python3" }.into();
+    // Why: 第一次启动阻塞握手，第二次发送正常金标，验证取消后同一 supervisor 可复用。
+    spec.args = vec![
+        "-c".into(),
+        "import sys,time,pathlib\np=pathlib.Path(sys.argv[1])\nif not p.exists(): p.touch(); time.sleep(90)\nsys.stdout.buffer.write(pathlib.Path(sys.argv[2]).read_bytes()); sys.stdout.buffer.flush(); sys.stdin.buffer.read()".into(),
+        marker.to_string_lossy().into_owned(),
+        upstream.repo_root.join("vendor/emulator/fixtures/v1/hello_ack.bin").to_string_lossy().into_owned(),
+    ];
+    let supervisor = SidecarSupervisor::new(spec, BridgeHub::new());
+    let worker = supervisor.clone();
+    let start = tokio::spawn(async move { worker.start().await });
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        while !marker.exists() {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    }).await.expect("测试进程已启动");
+    supervisor.stop().await.unwrap();
+    assert!(matches!(start.await.unwrap(), Err(SidecarError::Cancelled)));
+    assert!(!supervisor.is_running().await);
+    supervisor.start().await.expect("取消后重新握手");
+    supervisor.stop().await.unwrap();
+    std::fs::remove_file(marker).unwrap();
+}
+
+#[tokio::test]
 async fn unexpected_sidecar_exit_clears_session_and_emits_fatal() {
     let upstream = UpstreamConfig::load_default().expect("load upstream config");
     let mut spec = upstream.launch_spec().expect("build launch spec");
@@ -142,6 +172,8 @@ os._exit(42)
                 {
                     let detail = ev.pointer("/data/detail").and_then(|v| v.as_str()).unwrap_or("");
                     assert!(detail.contains("crash-sentinel-stderr"), "detail={detail}");
+                    let message = ev.pointer("/data/message").and_then(|v| v.as_str()).unwrap();
+                    assert!(message.contains("HELLO_ACK") && message.contains("42"), "{message}");
                     saw_fatal_exit = true;
                     break;
                 }

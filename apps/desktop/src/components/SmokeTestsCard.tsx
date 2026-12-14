@@ -41,6 +41,7 @@ export function SmokeTestsCard({ t }: SmokeTestsCardProps) {
         {cameraSmoke && (
           <div className="mono-small">
             Camera: {cameraSmoke.status} · devices={cameraSmoke.videoInputCount}
+            {cameraSmoke.status === 'api_missing' && ` · ${t.cameraApiMissing}`}
             {cameraSmoke.resolution ? ` · ${cameraSmoke.resolution}` : ''}
             {cameraSmoke.errorName ? ` (${cameraSmoke.errorName})` : ''}
           </div>

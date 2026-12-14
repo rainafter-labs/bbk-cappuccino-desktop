@@ -5,6 +5,28 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use thiserror::Error;
 
+/// 测试可直接提供制品规格，宿主在每次使用时重新解析，从而允许原地修复缺失制品。
+#[derive(Clone)]
+pub enum LaunchSource<T> {
+    Fixed(T),
+    Resolve(fn() -> Result<T, UpstreamError>),
+}
+
+impl<T: Clone> LaunchSource<T> {
+    pub fn resolve(&self) -> Result<T, UpstreamError> {
+        match self {
+            Self::Fixed(value) => Ok(value.clone()),
+            Self::Resolve(load) => load(),
+        }
+    }
+}
+
+impl<T> From<T> for LaunchSource<T> {
+    fn from(value: T) -> Self {
+        Self::Fixed(value)
+    }
+}
+
 #[derive(Debug, Error)]
 pub enum UpstreamError {
     #[error("Failed to locate upstreams.toml from workspace")]
@@ -142,14 +164,22 @@ fn find_repo_root() -> Result<PathBuf, UpstreamError> {
     Err(UpstreamError::NotFound)
 }
 
-fn resolve_uv_binary() -> String {
+fn resolve_uv_binary() -> Result<String, UpstreamError> {
     if let Ok(home) = std::env::var("HOME") {
         let local_uv = PathBuf::from(home).join(".local/bin/uv");
         if local_uv.is_file() {
-            return local_uv.to_string_lossy().into_owned();
+            return Ok(local_uv.to_string_lossy().into_owned());
         }
     }
-    "uv".to_string()
+    let binary = if cfg!(windows) { "uv.exe" } else { "uv" };
+    std::env::var_os("PATH")
+        .and_then(|paths| {
+            std::env::split_paths(&paths)
+                .map(|dir| dir.join(binary))
+                .find(|path| path.is_file())
+        })
+        .map(|path| path.to_string_lossy().into_owned())
+        .ok_or_else(|| UpstreamError::Invalid(format!("本地源码模式缺少 {binary}，请安装 uv 或同步当前平台的发行制品")))
 }
 
 fn resolve_emulator_default_firmware_dir(emu_dir: &Path) -> (Option<PathBuf>, Option<String>) {
@@ -199,6 +229,16 @@ fn check_emulator_default_firmware(emu_dir: &Path) -> (bool, Option<String>) {
 }
 
 impl UpstreamConfig {
+    pub fn for_runtime() -> Result<Self, UpstreamError> {
+        #[cfg(feature = "custom-protocol")]
+        {
+            let exe = std::env::current_exe()?;
+            Self::load_packaged(exe.parent().ok_or(UpstreamError::NotFound)?)
+        }
+        #[cfg(not(feature = "custom-protocol"))]
+        Self::load_default()
+    }
+
     pub fn load_default() -> Result<Self, UpstreamError> {
         let root = find_repo_root()?;
         Self::load_from_repo_root(&root)
@@ -215,7 +255,10 @@ impl UpstreamConfig {
     fn load(repo_root: &Path, packaged: bool) -> Result<Self, UpstreamError> {
         let up_path = repo_root.join("upstreams.toml");
         if !up_path.is_file() {
-            return Err(UpstreamError::NotFound);
+            return Err(UpstreamError::Invalid(format!(
+                "缺少 {}，请检查 {} 平台的完整制品目录",
+                up_path.display(), current_target_triple()
+            )));
         }
         let raw = std::fs::read_to_string(&up_path)?;
         let parsed: UpstreamsToml = toml::from_str(&raw)?;
@@ -235,12 +278,19 @@ impl UpstreamConfig {
         parse_version(req).map_err(|e| UpstreamError::Invalid(e.to_string()))?;
 
         // Why: 以本次同步结果为准，避免远程构建被遗留的本地覆盖配置切回源码模式。
-        let resolved: Resolved = serde_json::from_slice(&std::fs::read(
-            repo_root.join("vendor/upstreams.resolved.json"),
-        )?)
-        .map_err(|e| UpstreamError::Invalid(e.to_string()))?;
+        let vendor = repo_root.join("vendor");
+        let target_dir = vendor.join("targets").join(current_target_triple());
+        let manifest = if !packaged && target_dir.is_dir() {
+            target_dir.join("upstreams.resolved.json")
+        } else {
+            vendor.join("upstreams.resolved.json")
+        };
+        let bytes = std::fs::read(&manifest)
+            .map_err(|err| UpstreamError::Invalid(format!("{}: {err}", manifest.display())))?;
+        let resolved: Resolved = serde_json::from_slice(&bytes)
+            .map_err(|e| UpstreamError::Invalid(e.to_string()))?;
         if resolved.target_triple != current_target_triple() {
-            return Err(UpstreamError::Invalid("Target triple mismatch".into()));
+            return Err(UpstreamError::Invalid(format!("目标平台不匹配：需要 {}，清单为 {}", current_target_triple(), resolved.target_triple)));
         }
         let local_emulator_dir =
             resolved
@@ -274,7 +324,7 @@ impl UpstreamConfig {
                 )));
             }
             let (fw_ok, toml_path) = check_emulator_default_firmware(&abs);
-            let uv = resolve_uv_binary();
+            let uv = resolve_uv_binary()?;
             return Ok(SidecarLaunchSpec {
                 mode: "local".to_string(),
                 program: uv,

@@ -18,11 +18,10 @@ use crate::firmware::FirmwareVault;
 use crate::gpu::AppliedGpuRuntime;
 use crate::settings::SettingsStore;
 use crate::sidecar::SidecarSupervisor;
-use crate::upstream::UpstreamConfig;
+use crate::upstream::{LaunchSource, UpstreamConfig};
 
 /// 跨命令与运行时生命周期共享的全局应用状态
 pub struct AppState {
-    pub upstream: UpstreamConfig,
     pub supervisor: SidecarSupervisor,
     pub bridge: BridgeHub,
     pub settings: SettingsStore,
@@ -34,19 +33,14 @@ pub struct AppState {
 }
 
 impl AppState {
-    pub fn new(
-        upstream: UpstreamConfig,
-        data_dir: PathBuf,
-        applied_gpu: AppliedGpuRuntime,
-    ) -> Result<Self, String> {
-        let spec = upstream.launch_spec().map_err(|e| e.to_string())?;
-        let tool_spec = upstream.tool_launch_spec().map_err(|e| e.to_string())?;
+    pub fn new(data_dir: PathBuf, applied_gpu: AppliedGpuRuntime) -> Self {
+        let spec = LaunchSource::Resolve(|| UpstreamConfig::for_runtime()?.launch_spec());
+        let tool_spec = LaunchSource::Resolve(|| UpstreamConfig::for_runtime()?.tool_launch_spec());
         let bridge = BridgeHub::new();
         let supervisor = SidecarSupervisor::new(spec, bridge.clone());
         let settings = SettingsStore::new(data_dir.clone());
         let vault = FirmwareVault::new(data_dir, tool_spec);
-        Ok(Self {
-            upstream,
+        Self {
             supervisor,
             bridge,
             settings,
@@ -54,7 +48,7 @@ impl AppState {
             applied_gpu,
             exit_notify: Arc::new(tokio::sync::Notify::new()),
             restart_notify: Arc::new(tokio::sync::Notify::new()),
-        })
+        }
     }
 }
 
@@ -68,10 +62,12 @@ pub async fn get_runtime_info(state: State<'_, Arc<AppState>>) -> Result<Runtime
         "cef".to_string()
     };
     let auto_bench = std::env::var("BBK_P0_BENCH").ok().as_deref() == Some("1");
+    let launch = state.supervisor.launch_spec();
     Ok(RuntimeInfoDto {
         runtime,
         target_triple: crate::upstream::current_target_triple().to_string(),
-        launch: state.supervisor.launch_spec().clone(),
+        launch_error: launch.as_ref().err().map(ToString::to_string),
+        launch: launch.ok(),
         sidecar_running: running,
         auto_bench,
     })

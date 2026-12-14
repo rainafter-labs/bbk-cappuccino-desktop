@@ -66,7 +66,8 @@ export function useEmuTransportEvents({ isTauriEnv, getAudioEngine, audioEngineR
         } else if (ev.type === 'ready') {
           powerEnvSyncedForBoot = false;
           cur.setSidecarBooted(true);
-          cur.setPhase('running');
+          // Why: READY 和 LCD 帧经不同 IPC 通道投递，首帧先到时应保留运行状态。
+          if (cur.phase !== 'running' && cur.phase !== 'paused') cur.setPhase('booting');
           cur.setStorageState(ev.data.sd_mounted, null, false);
           cur.appendLog(`ready: ${ev.data.width}x${ev.data.height}, symbols=${ev.data.symbols_count}`);
           if (expectedKind === 'mock') {
@@ -109,7 +110,7 @@ export function useEmuTransportEvents({ isTauriEnv, getAudioEngine, audioEngineR
           cur.setSidecarConnected(false);
           cur.setCameraActive(false);
           cur.setPhase('crashed');
-          cur.setCrashDetail(ev.data.detail ?? ev.data.message);
+          cur.setCrashDetail([ev.data.message, ev.data.detail].filter(Boolean).join('\n'));
           cur.setLastError(ev.data.message);
           cur.appendLog(`fatal(${ev.data.code}): ${ev.data.message}`);
           audioEngineRef.current?.stopAll();

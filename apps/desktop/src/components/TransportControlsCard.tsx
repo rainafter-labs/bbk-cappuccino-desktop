@@ -46,6 +46,7 @@ export function TransportControlsCard({
         <h3 className="lg-group-title">{t.transport}</h3>
       </div>
       <div className="lg-group-list">
+        {runtimeInfo?.launchError && <p role="status">{runtimeInfo.launchError}</p>}
         <div className="lg-row">
           <span className="text-[13px] font-medium text-neutral-900">{t.transport}</span>
           <GlassTabs<TransportMode>
@@ -80,7 +81,7 @@ export function TransportControlsCard({
               </PanelButton>
             </div>
             <div className="lg-action-row">
-              {runtimeInfo?.launch.defaultFirmwareAvailable && (
+              {runtimeInfo?.launch?.defaultFirmwareAvailable && (
                 <PanelButton size="xs" onClick={() => void onBootDefault()}>
                   {t.bootDefault}
                 </PanelButton>
@@ -89,7 +90,7 @@ export function TransportControlsCard({
                 {t.pickFirmwareDir}
               </PanelButton>
             </div>
-            {!runtimeInfo?.launch.defaultFirmwareAvailable && (
+            {!runtimeInfo?.launch?.defaultFirmwareAvailable && (
               <small className="muted-subtitle">{t.noFirmwareNote}</small>
             )}
           </div>

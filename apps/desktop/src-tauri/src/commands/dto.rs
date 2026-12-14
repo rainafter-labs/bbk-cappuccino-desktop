@@ -12,7 +12,8 @@ use crate::upstream::SidecarLaunchSpec;
 pub struct RuntimeInfoDto {
     pub runtime: String,
     pub target_triple: String,
-    pub launch: SidecarLaunchSpec,
+    pub launch: Option<SidecarLaunchSpec>,
+    pub launch_error: Option<String>,
     pub sidecar_running: bool,
     pub auto_bench: bool,
 }
@@ -40,6 +41,7 @@ impl From<HelloAckPayload> for HelloAckDto {
 #[derive(Debug, Clone, Deserialize, Type)]
 pub struct BootParamsDto {
     pub firmware_dir: Option<String>,
+    pub factory_config_dir: Option<String>,
     pub config_path: Option<String>,
     pub no_config: Option<bool>,
     pub nand_img: Option<String>,

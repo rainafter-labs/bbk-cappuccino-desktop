@@ -88,6 +88,7 @@ describe('@bbk-cappuccino/desktop keyboard, gamepad, and Zustand stores', () => 
         virtualSim: false,
         enableNet: true,
         sdImg: null,
+        factoryConfigDir: null,
       },
       powerEnv: {
         batteryPct: 120,

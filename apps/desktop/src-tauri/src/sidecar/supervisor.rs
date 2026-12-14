@@ -13,14 +13,24 @@ use serde_json::json;
 use thiserror::Error;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{Child, Command};
-use tokio::sync::{mpsc, oneshot, Mutex};
+use tokio::sync::{mpsc, oneshot, watch, Mutex};
 use tokio::task::JoinHandle;
 
 use crate::bridge::BridgeHub;
-use crate::upstream::SidecarLaunchSpec;
+use crate::upstream::{LaunchSource, SidecarLaunchSpec, UpstreamError};
+
+#[cfg(test)]
+#[path = "handshake_tests.rs"]
+mod handshake_tests;
 
 #[derive(Debug, Error)]
 pub enum SidecarError {
+    #[error("已取消 Sidecar 握手")]
+    Cancelled,
+    #[error("等待 Sidecar HELLO_ACK 超时（{0:?}）")]
+    HandshakeTimeout(Duration),
+    #[error("{0}")]
+    Upstream(#[from] UpstreamError),
     #[error("Sidecar is not running")]
     NotRunning,
     #[error("Sidecar failed to spawn: {0}")]
@@ -50,28 +60,32 @@ struct ActiveSession {
 
 #[derive(Clone)]
 pub struct SidecarSupervisor {
-    launch_spec: SidecarLaunchSpec,
+    launch_spec: LaunchSource<SidecarLaunchSpec>,
     bridge: BridgeHub,
     seq: Arc<AtomicU32>,
     session: Arc<Mutex<Option<ActiveSession>>>,
+    lifecycle: Arc<Mutex<()>>,
+    cancel_handshake: watch::Sender<()>,
     pong_waiter: Arc<Mutex<Option<oneshot::Sender<PongPayload>>>>,
     shutdown_waiter: Arc<Mutex<Option<oneshot::Sender<ShutdownAckPayload>>>>,
 }
 
 impl SidecarSupervisor {
-    pub fn new(launch_spec: SidecarLaunchSpec, bridge: BridgeHub) -> Self {
+    pub fn new(launch_spec: impl Into<LaunchSource<SidecarLaunchSpec>>, bridge: BridgeHub) -> Self {
         Self {
-            launch_spec,
+            launch_spec: launch_spec.into(),
             bridge,
             seq: Arc::new(AtomicU32::new(1)),
             session: Arc::new(Mutex::new(None)),
+            lifecycle: Arc::new(Mutex::new(())),
+            cancel_handshake: watch::channel(()).0,
             pong_waiter: Arc::new(Mutex::new(None)),
             shutdown_waiter: Arc::new(Mutex::new(None)),
         }
     }
 
-    pub fn launch_spec(&self) -> &SidecarLaunchSpec {
-        &self.launch_spec
+    pub fn launch_spec(&self) -> Result<SidecarLaunchSpec, UpstreamError> {
+        self.launch_spec.resolve()
     }
 
     fn next_seq(&self) -> u32 {
@@ -83,15 +97,44 @@ impl SidecarSupervisor {
     }
 
     pub async fn start(&self) -> Result<HelloAckPayload, SidecarError> {
+        if cfg!(target_os = "macos") {
+            // Why: mac26 实测重新创建的进程也可能需要 41.7 秒才应答。
+            let budget = Duration::from_secs(60);
+            self.start_with_budgets(budget, Some(budget)).await
+        } else {
+            self.start_with_budgets(Duration::from_secs(15), None).await
+        }
+    }
+
+    async fn start_with_budgets(&self, first: Duration, retry: Option<Duration>) -> Result<HelloAckPayload, SidecarError> {
+        let mut cancel = self.cancel_handshake.subscribe();
+        let _lifecycle = self.lifecycle.lock().await;
+        let result = self.start_once(&mut cancel, first).await;
+        // Why: mac26 实测首次握手超时后新进程在一秒内应答；仅重试 HELLO，绝不重放 BOOT。
+        if matches!(result, Err(SidecarError::HandshakeTimeout(_))) {
+            if let Some(budget) = retry {
+                log::warn!("[sidecar] 首次握手超时，已回收进程，重试一次 HELLO");
+                return self.start_once(&mut cancel, budget).await;
+            }
+        }
+        result
+    }
+
+    async fn start_once(&self, cancel: &mut watch::Receiver<()>, budget: Duration) -> Result<HelloAckPayload, SidecarError> {
+        if cancel.has_changed().unwrap_or(false) {
+            return Err(SidecarError::Cancelled);
+        }
         let mut guard = self.session.lock().await;
         if let Some(existing) = guard.as_ref() {
             return Ok(existing.hello_ack.clone());
         }
 
-        let mut cmd = Command::new(&self.launch_spec.program);
+        let launch_spec = self.launch_spec()?;
+        let started = Instant::now();
+        let mut cmd = Command::new(&launch_spec.program);
         // Why: 开启 `kill_on_drop(true)` 兜底，防止宿主进程异常退出时留下孤儿 sidecar 进程。
-        cmd.args(&self.launch_spec.args)
-            .current_dir(&self.launch_spec.working_dir)
+        cmd.args(&launch_spec.args)
+            .current_dir(&launch_spec.working_dir)
             .env("PYGAME_HIDE_SUPPORT_PROMPT", "1")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -99,6 +142,7 @@ impl SidecarSupervisor {
             .kill_on_drop(true);
 
         let mut child = cmd.spawn()?;
+        log::info!("[sidecar] spawn pid={:?} {:?}", child.id(), started.elapsed());
         let mut stdin = child
             .stdin
             .take()
@@ -155,7 +199,7 @@ impl SidecarSupervisor {
             return Err(err.into());
         }
 
-        let ack_res = tokio::time::timeout(Duration::from_secs(15), async {
+        let handshake = async {
             loop {
                 let raw = read_frame_async(&mut stdout)
                     .await?
@@ -179,8 +223,11 @@ impl SidecarSupervisor {
                     }
                 }
             }
-        })
-        .await;
+        };
+        let ack_res = tokio::select! {
+            _ = cancel.changed() => Ok(Err(SidecarError::Cancelled)),
+            result = tokio::time::timeout(budget, handshake) => result,
+        };
         let ack = match ack_res {
             Ok(Ok(ack)) => ack,
             Ok(Err(err)) => {
@@ -191,17 +238,18 @@ impl SidecarSupervisor {
             Err(_) => {
                 stderr_task.abort();
                 let _ = child.kill().await;
-                return Err(SidecarError::Timeout(Duration::from_secs(15)));
+                return Err(SidecarError::HandshakeTimeout(budget));
             }
         };
 
-        let ok = satisfies_caret(&ack.protocol_version, &self.launch_spec.protocol_constraint)?;
+        log::info!("[sidecar] HELLO_ACK pid={:?} {:?}", child.id(), started.elapsed());
+        let ok = satisfies_caret(&ack.protocol_version, &launch_spec.protocol_constraint)?;
         if !ok {
             stderr_task.abort();
             let _ = child.kill().await;
             return Err(SidecarError::IncompatibleVersion {
                 actual: ack.protocol_version,
-                expected: self.launch_spec.protocol_constraint.clone(),
+                expected: launch_spec.protocol_constraint,
             });
         }
 
@@ -224,10 +272,20 @@ impl SidecarSupervisor {
         let stderr_tail_reader = stderr_tail.clone();
         let reader_task = tokio::spawn(async move {
             let mut wire_error_msg: Option<String> = None;
+            let mut phase = "HELLO_ACK";
             loop {
                 match read_frame_async(&mut stdout).await {
                     Ok(Some(raw)) => match SidecarMessage::decode(&raw) {
                         Ok(msg) => {
+                            let next = match &msg {
+                                SidecarMessage::Ready(_) => "READY",
+                                SidecarMessage::Frame(_) => "FRAME",
+                                _ => phase,
+                            };
+                            if next != phase {
+                                phase = next;
+                                log::info!("[sidecar] {phase} {:?}", started.elapsed());
+                            }
                             if let SidecarMessage::Pong(ref pong) = msg {
                                 if let Some(tx) = pong_waiter.lock().await.take() {
                                     let _ = tx.send(pong.clone());
@@ -263,23 +321,29 @@ impl SidecarSupervisor {
 
             // Why: 非主动 `stop()` 触发的 EOF/断线说明 sidecar 异常崩溃或提前退出；必须清理 `session` 槽位防止 `is_running()` 卡死在 true 并通知前端一键重启。
             if !stopping_reader.load(Ordering::SeqCst) {
-                let taken = session_ref.lock().await.take();
+                // Why: 发布本次退出事件前保持槽位互斥，防止旧 fatal 覆盖重连后的状态。
+                let mut slot = session_ref.lock().await;
+                if !slot.as_ref().is_some_and(|s| Arc::ptr_eq(&s.stopping, &stopping_reader)) {
+                    return;
+                }
                 let mut exit_desc = "unexpected stdout EOF".to_string();
-                if let Some(mut active) = taken {
+                if let Some(mut active) = slot.take() {
                     active.heartbeat_task.abort();
                     active.writer_task.abort();
-                    active.stderr_task.abort();
-                    match active.child.try_wait() {
-                        Ok(Some(status)) => {
+                    match tokio::time::timeout(Duration::from_millis(500), active.child.wait()).await {
+                        Ok(Ok(status)) => {
                             exit_desc = format!("sidecar exited ({status})");
                         }
-                        Ok(None) => {
+                        Err(_) => {
                             let _ = active.child.kill().await;
                             exit_desc = "sidecar pipe closed unexpectedly".to_string();
                         }
-                        Err(err) => {
+                        Ok(Err(err)) => {
                             exit_desc = format!("sidecar wait error: {err}");
                         }
+                    }
+                    if tokio::time::timeout(Duration::from_millis(250), &mut active.stderr_task).await.is_err() {
+                        active.stderr_task.abort();
                     }
                 }
                 let tail_lines: Vec<String> = stderr_tail_reader.lock().await.iter().cloned().collect();
@@ -298,7 +362,7 @@ impl SidecarSupervisor {
                         "type": "fatal",
                         "data": {
                             "code": code,
-                            "message": message,
+                            "message": format!("{message} (last stage: {phase}, elapsed: {:?})", started.elapsed()),
                             "detail": detail,
                         }
                     }))
@@ -375,6 +439,8 @@ impl SidecarSupervisor {
     }
 
     pub async fn stop(&self) -> Result<ShutdownAckPayload, SidecarError> {
+        self.cancel_handshake.send_replace(());
+        let _lifecycle = self.lifecycle.lock().await;
         let mut active = {
             let mut guard = self.session.lock().await;
             match guard.take() {

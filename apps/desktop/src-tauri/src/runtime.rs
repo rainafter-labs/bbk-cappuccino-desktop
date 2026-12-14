@@ -4,7 +4,6 @@ use tauri::{Manager, RunEvent, WindowEvent};
 
 use crate::commands::{specta_builder, AppState};
 use crate::gpu::{spawn_clean_restart, AppliedGpuRuntime};
-use crate::upstream::UpstreamConfig;
 
 #[cfg(all(target_os = "linux", feature = "runtime-wry"))]
 fn configure_linux_webview<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) {
@@ -59,23 +58,12 @@ pub fn run_app<R: tauri::Runtime>(builder: tauri::Builder<R>, applied_gpu: Appli
         .invoke_handler(specta.invoke_handler())
         .setup(move |app| {
             // Why: 必须在 `.setup` 内通过 `app.path().app_data_dir()` 取得平台规范应用数据目录后再构造 AppState，确保不硬编码用户目录。
-            // Why: 自包含发行包只信任随应用分发的配置，禁止从启动目录查找上游。
-            #[cfg(feature = "custom-protocol")]
-            let upstream = UpstreamConfig::load_packaged(
-                std::env::current_exe()?.parent().ok_or("missing executable directory")?,
-            )?;
-            #[cfg(not(feature = "custom-protocol"))]
-            let upstream = UpstreamConfig::load_default()?;
             let data_dir = app
                 .path()
                 .app_data_dir()
                 .map_err(|e| format!("resolve app_data_dir: {e}"))?;
             std::fs::create_dir_all(&data_dir)?;
-            let app_state = Arc::new(AppState::new(
-                upstream.clone(),
-                data_dir,
-                applied_gpu.clone(),
-            )?);
+            let app_state = Arc::new(AppState::new(data_dir, applied_gpu.clone()));
             let exit_notify = app_state.exit_notify.clone();
             let restart_notify = app_state.restart_notify.clone();
             let restart_sup = app_state.supervisor.clone();

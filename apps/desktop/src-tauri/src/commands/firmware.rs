@@ -62,11 +62,8 @@ pub async fn firmware_remove(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn firmware_detect_local_default(
-    state: State<'_, Arc<AppState>>,
-) -> Result<Option<String>, String> {
-    Ok(state
-        .upstream
-        .detect_default_firmware_dir()
+pub async fn firmware_detect_local_default() -> Result<Option<String>, String> {
+    Ok(crate::upstream::UpstreamConfig::for_runtime().ok()
+        .and_then(|config| config.detect_default_firmware_dir())
         .map(|p| p.to_string_lossy().into_owned()))
 }

@@ -18,6 +18,7 @@ pub struct BootPreferences {
     pub virtual_sim: bool,
     pub enable_net: bool,
     pub sd_img: Option<String>,
+    pub factory_config_dir: Option<String>,
 }
 
 impl Default for BootPreferences {
@@ -27,6 +28,7 @@ impl Default for BootPreferences {
             virtual_sim: true,
             enable_net: false,
             sd_img: None,
+            factory_config_dir: None,
         }
     }
 }
@@ -273,6 +275,7 @@ mod tests {
                 virtual_sim: false,
                 enable_net: true,
                 sd_img: Some("  ".to_string()),
+                factory_config_dir: None,
             },
             power_env: PowerEnvPreferences {
                 battery_pct: 150,

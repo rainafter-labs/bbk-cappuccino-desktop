@@ -105,6 +105,10 @@ export const EN_US_MESSAGES: AppMessages = {
   noSavedProfiles: 'No firmware imported yet. You can preview the 3D phone first.',
   importDirBtn: 'Import Folder',
   importZipBtn: 'Import ZIP',
+  factoryConfigDir: 'Select extracted factory config folder',
+  factoryRarHint:
+    'This firmware uses a factory RAR archive. If extraction fails, select the extracted config folder under Boot options.',
+  cameraApiMissing: 'This WebView does not provide camera capture.',
   detectLocalBtn: 'Use Default',
   tryMockBtn: 'Preview 3D',
   probingTip: 'Checking firmware…',

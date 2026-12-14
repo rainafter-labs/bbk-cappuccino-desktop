@@ -91,6 +91,7 @@ export type BootParamsDto = BootParamsDto_Serialize | BootParamsDto_Deserialize;
 /**  模拟器启动参数 DTO */
 export type BootParamsDto_Deserialize = {
 	firmware_dir?: string | null,
+	factory_config_dir?: string | null,
 	config_path?: string | null,
 	no_config?: boolean | null,
 	nand_img?: string | null,
@@ -107,6 +108,7 @@ export type BootParamsDto_Deserialize = {
 /**  模拟器启动参数 DTO */
 export type BootParamsDto_Serialize = {
 	firmware_dir: string | null,
+	factory_config_dir: string | null,
 	config_path: string | null,
 	no_config: boolean | null,
 	nand_img: string | null,
@@ -129,6 +131,7 @@ export type BootPreferences_Deserialize = {
 	virtualSim?: boolean,
 	enableNet?: boolean,
 	sdImg?: string | null,
+	factoryConfigDir?: string | null,
 };
 
 /**  默认开机引导选项偏好 */
@@ -137,6 +140,7 @@ export type BootPreferences_Serialize = {
 	virtualSim: boolean,
 	enableNet: boolean,
 	sdImg: string | null,
+	factoryConfigDir: string | null,
 };
 
 /**  单个固件镜像文件的校验摘要 */
@@ -412,7 +416,8 @@ export type RuntimeInfoDto = RuntimeInfoDto_Serialize | RuntimeInfoDto_Deseriali
 export type RuntimeInfoDto_Deserialize = {
 	runtime: string,
 	targetTriple: string,
-	launch: SidecarLaunchSpec_Deserialize,
+	launch?: SidecarLaunchSpec_Deserialize | null,
+	launchError?: string | null,
 	sidecarRunning: boolean,
 	autoBench: boolean,
 };
@@ -421,7 +426,8 @@ export type RuntimeInfoDto_Deserialize = {
 export type RuntimeInfoDto_Serialize = {
 	runtime: string,
 	targetTriple: string,
-	launch: SidecarLaunchSpec_Serialize,
+	launch: SidecarLaunchSpec_Serialize | null,
+	launchError: string | null,
 	sidecarRunning: boolean,
 	autoBench: boolean,
 };

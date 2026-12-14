@@ -16,7 +16,7 @@ use crate::firmware::{
     FirmwareSymbolsDigestDto,
 };
 use crate::storage::{now_unix_ms, read_json_or_default, write_json_atomic};
-use crate::upstream::ToolLaunchSpec;
+use crate::upstream::{LaunchSource, ToolLaunchSpec};
 
 const PROBE_TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -78,19 +78,19 @@ pub struct FirmwareVault {
     data_dir: PathBuf,
     manifest_path: PathBuf,
     managed_root: PathBuf,
-    tool_spec: ToolLaunchSpec,
+    tool_spec: LaunchSource<ToolLaunchSpec>,
     lock: Mutex<()>,
 }
 
 impl FirmwareVault {
-    pub fn new(data_dir: PathBuf, tool_spec: ToolLaunchSpec) -> Self {
+    pub fn new(data_dir: PathBuf, tool_spec: impl Into<LaunchSource<ToolLaunchSpec>>) -> Self {
         let manifest_path = data_dir.join("firmware_vault.json");
         let managed_root = data_dir.join("firmware");
         Self {
             data_dir,
             manifest_path,
             managed_root,
-            tool_spec,
+            tool_spec: tool_spec.into(),
             lock: Mutex::new(()),
         }
     }
@@ -142,8 +142,9 @@ impl FirmwareVault {
             return Err(format!("固件目录不存在: {}", dir.display()));
         }
 
-        let mut cmd = Command::new(&self.tool_spec.program);
-        cmd.args(&self.tool_spec.base_args)
+        let tool_spec = self.tool_spec.resolve().map_err(|err| err.to_string())?;
+        let mut cmd = Command::new(&tool_spec.program);
+        cmd.args(&tool_spec.base_args)
             .args([
                 "firmware",
                 "probe",
@@ -152,7 +153,7 @@ impl FirmwareVault {
                 "--no-config",
                 "--json",
             ])
-            .current_dir(&self.tool_spec.working_dir)
+            .current_dir(&tool_spec.working_dir)
             .env("PYGAME_HIDE_SUPPORT_PROMPT", "1")
             .kill_on_drop(true);
 

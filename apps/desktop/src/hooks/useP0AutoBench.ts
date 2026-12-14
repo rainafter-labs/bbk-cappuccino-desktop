@@ -26,7 +26,7 @@ async function runSidecarSmokeSuite(runtimeInfo: RuntimeInfo | null): Promise<Re
       ts: performance.now(),
     });
     let realFirmwareFrameMs: number | null = null;
-    if (runtimeInfo?.launch.defaultFirmwareAvailable) {
+    if (runtimeInfo?.launch?.defaultFirmwareAvailable) {
       const bootStart = performance.now();
       await new Promise<void>((resolve) => {
         let done = false;
@@ -54,7 +54,7 @@ async function runSidecarSmokeSuite(runtimeInfo: RuntimeInfo | null): Promise<Re
       protocolVersion: ack.protocol_version,
       packageVersion: ack.package_version,
       pingRttMs: roundNumber(pingRes.rttMs),
-      defaultFirmwareAvailable: runtimeInfo?.launch.defaultFirmwareAvailable ?? false,
+      defaultFirmwareAvailable: runtimeInfo?.launch?.defaultFirmwareAvailable ?? false,
       realFirmwareFirstFrameMs: realFirmwareFrameMs,
       shutdownFlushed: flushed,
     };
