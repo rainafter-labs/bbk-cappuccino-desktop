@@ -43,7 +43,10 @@ pub fn run_app<R: tauri::Runtime>(builder: tauri::Builder<R>, applied_gpu: Appli
         // 在构建 Tauri 运行时（`gtk::init()`）前显式设定 `prgname` 为应用 `identifier`，
         // 使 Wayland 合成器按 `io.github.rainafterlabs.bbk-cappuccino.desktop` 匹配窗口图标，
         // 同时无需开启 `enableGTKAppId` 即可避免 D-Bus 单实例锁阻塞 GPU 切换重启。
-        webkit2gtk::glib::set_prgname(Some(crate::gpu::APP_IDENTIFIER));
+        webkit2gtk::glib::set_prgname(Some(crate::linux_desktop::window_id()));
+        if let Err(err) = crate::linux_desktop::integrate() {
+            eprintln!("[linux:desktop] {err}");
+        }
     }
 
     let specta = specta_builder::<R>();

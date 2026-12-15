@@ -247,6 +247,9 @@ mod tests {
 /// 组装重启当前应用的子进程命令，确保清除旧的 GPU 自管环境变量避免残留
 pub fn spawn_clean_restart() -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| format!("resolve current_exe: {e}"))?;
+    // Why: 原进程退出后 AppImage 的临时挂载点会被回收，重启必须重新进入外层镜像。
+    #[cfg(target_os = "linux")]
+    let exe = crate::linux_desktop::image_path(&exe).unwrap_or(exe);
     let mut cmd = Command::new(&exe);
     let args: Vec<String> = std::env::args().skip(1).collect();
     if !args.is_empty() {
