@@ -178,4 +178,87 @@ describe('WebCameraBridge and camera helpers', () => {
     await Promise.resolve();
     expect(errors).toEqual(['denied']);
   });
+
+  it('mounts hidden video in DOM before getUserMedia resolves and stops tracks immediately if closed during video.play warmup', async () => {
+    let resolvePlay!: () => void;
+    const play = vi.fn<() => Promise<void>>(
+      () =>
+        new Promise<void>((res) => {
+          resolvePlay = res;
+        }),
+    );
+    const pause = vi.fn<() => void>();
+    const remove = vi.fn<() => void>();
+    const setAttribute = vi.fn<(k: string, v: string) => void>();
+    const addEventListener = vi.fn<(ev: string, cb: () => void) => void>();
+    const removeEventListener = vi.fn<(ev: string, cb: () => void) => void>();
+    const fakeVideo = {
+      muted: false,
+      playsInline: false,
+      autoplay: false,
+      srcObject: null as MediaStream | null,
+      readyState: 0,
+      videoWidth: 0,
+      videoHeight: 0,
+      style: { cssText: '' },
+      setAttribute,
+      addEventListener,
+      removeEventListener,
+      play,
+      pause,
+      remove,
+    } as unknown as HTMLVideoElement;
+
+    const appendChild = vi.fn<(node: unknown) => void>();
+    const origDocument = globalThis.document;
+    const origRaf = globalThis.requestAnimationFrame;
+    const { canvas } = createFakeCanvasAndVideo(640, 480);
+
+    try {
+      globalThis.document = {
+        body: { appendChild },
+        createElement: (tag: string) => (tag === 'video' ? fakeVideo : canvas),
+      } as unknown as Document;
+      globalThis.requestAnimationFrame = ((cb: FrameRequestCallback) => {
+        cb(0);
+        return 1;
+      }) as typeof requestAnimationFrame;
+
+      const { stream, stop } = createFakeStream();
+      let resolveGUM!: (s: MediaStream) => void;
+      const getUserMedia = vi.fn<(constraints: MediaStreamConstraints) => Promise<MediaStream>>(
+        () =>
+          new Promise<MediaStream>((res) => {
+            resolveGUM = res;
+          }),
+      );
+      const { transport } = createFakeTransport();
+      const bridge = new WebCameraBridge({}, { getUserMedia });
+
+      bridge.handleRequest(transport, { active: true, w: 320, h: 240 });
+      // 在 getUserMedia 返回前，隐藏 <video> 必须已挂载到 DOM 并带有自动播放属性（WebKitGTK 兼容）。
+      expect(appendChild).toHaveBeenCalledWith(fakeVideo);
+      expect(setAttribute).toHaveBeenCalledWith('autoplay', '');
+      expect(setAttribute).toHaveBeenCalledWith('muted', '');
+      expect(setAttribute).toHaveBeenCalledWith('playsinline', '');
+
+      resolveGUM(stream);
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(play).toHaveBeenCalledTimes(1);
+
+      // 在 video.play() 预热期间收到关闭指令，必须立刻停掉轨道并移除 DOM 节点，不等 play() 返回。
+      bridge.handleRequest(transport, { active: false, w: 0, h: 0 });
+      expect(stop).toHaveBeenCalledTimes(1);
+      expect(remove).toHaveBeenCalledTimes(1);
+      expect(removeEventListener).toHaveBeenCalledWith('loadeddata', expect.any(Function));
+
+      resolvePlay();
+      await Promise.resolve();
+    } finally {
+      globalThis.document = origDocument;
+      globalThis.requestAnimationFrame = origRaf;
+    }
+  });
 });

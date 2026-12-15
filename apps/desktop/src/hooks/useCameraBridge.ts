@@ -89,6 +89,8 @@ export class WebCameraBridge {
   private transport: EmuTransport | null = null;
   private stream: MediaStream | null = null;
   private video: HTMLVideoElement | null = null;
+  private videoMounted = false;
+  private videoCleanup: (() => void) | null = null;
   private canvas: HTMLCanvasElement | null = null;
   private ctx: CanvasRenderingContext2D | null = null;
   private timerId: ReturnType<typeof setInterval> | null = null;
@@ -96,6 +98,8 @@ export class WebCameraBridge {
   private targetW = DEFAULT_TARGET_WIDTH;
   private targetH = DEFAULT_TARGET_HEIGHT;
   private errorReportedForSession = false;
+  private firstFrameLogged = false;
+  private sendErrorLogged = false;
 
   constructor(callbacks: CameraBridgeCallbacks = {}, env: CameraBridgeEnv = {}) {
     this.callbacks = callbacks;
@@ -130,6 +134,8 @@ export class WebCameraBridge {
     this.stop();
     this.transport = transport;
     this.errorReportedForSession = false;
+    this.firstFrameLogged = false;
+    this.sendErrorLogged = false;
     const token = ++this.sessionToken;
     this.opening = true;
     void this.openAndStart(transport, token);
@@ -140,9 +146,19 @@ export class WebCameraBridge {
     this.opening = false;
     this.inFlight = false;
     this.transport = null;
+    this.firstFrameLogged = false;
+    this.sendErrorLogged = false;
     if (this.timerId !== null) {
       clearInterval(this.timerId);
       this.timerId = null;
+    }
+    if (this.videoCleanup !== null) {
+      try {
+        this.videoCleanup();
+      } catch {
+        // 忽略事件解绑异常
+      }
+      this.videoCleanup = null;
     }
     if (this.stream !== null) {
       for (const track of this.stream.getTracks()) {
@@ -158,10 +174,14 @@ export class WebCameraBridge {
       try {
         this.video.pause();
         this.video.srcObject = null;
+        if (this.videoMounted && typeof this.video.remove === 'function') {
+          this.video.remove();
+        }
       } catch {
         // 忽略清理异常
       }
       this.video = null;
+      this.videoMounted = false;
     }
     this.canvas = null;
     this.ctx = null;
@@ -200,6 +220,13 @@ export class WebCameraBridge {
       return;
     }
 
+    // Why: Linux WebKitGTK (2.54 + GStreamer) 中离屏或在 getUserMedia 之后同微任务新建的 <video>
+    // 不会建立视频合成槽，导致 video.play() 永久挂起且 readyState 停留在 0（指示灯亮但一帧不出）。
+    // 必须在申请流之前先将隐藏 <video> 挂载至 DOM 并显式写入 autoplay/muted/playsinline 属性。
+    const { video, mounted } = this.createAndMountVideo();
+    this.video = video;
+    this.videoMounted = mounted;
+
     let acquired: MediaStream;
     try {
       try {
@@ -221,10 +248,12 @@ export class WebCameraBridge {
       }
     } catch (err) {
       if (token === this.sessionToken) {
-        this.opening = false;
+        this.stop();
         const kind = classifyCameraError(err);
         const msg = err instanceof Error ? err.message : String(err);
         this.reportErrorOnce(kind, msg);
+      } else if (mounted && video && typeof video.remove === 'function') {
+        video.remove();
       }
       return;
     }
@@ -238,17 +267,30 @@ export class WebCameraBridge {
           // 忽略
         }
       }
+      if (mounted && video && typeof video.remove === 'function') {
+        video.remove();
+      }
       return;
     }
 
-    const video = this.env.createVideo ? this.env.createVideo() : document.createElement('video');
-    video.muted = true;
-    video.playsInline = true;
-    video.srcObject = acquired;
+    // 若挂载后尚未经历布局帧（例如权限已缓存导致 getUserMedia 极快返回），让出一帧确保 WebKitGTK 完成挂载布局。
+    if (mounted && typeof requestAnimationFrame === 'function') {
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => resolve());
+      });
+      if (token !== this.sessionToken) {
+        for (const track of acquired.getTracks()) {
+          try {
+            track.stop();
+          } catch {
+            // 忽略
+          }
+        }
+        return;
+      }
+    }
 
-    try {
-      await video.play();
-    } catch (err) {
+    if (!video) {
       for (const track of acquired.getTracks()) {
         try {
           track.stop();
@@ -256,21 +298,8 @@ export class WebCameraBridge {
           // 忽略
         }
       }
-      if (token === this.sessionToken) {
-        this.opening = false;
-        this.reportErrorOnce('error', err instanceof Error ? err.message : String(err));
-      }
-      return;
-    }
-
-    if (token !== this.sessionToken) {
-      for (const track of acquired.getTracks()) {
-        try {
-          track.stop();
-        } catch {
-          // 忽略
-        }
-      }
+      this.stop();
+      this.reportErrorOnce('api_missing', 'HTMLVideoElement unavailable');
       return;
     }
 
@@ -284,22 +313,79 @@ export class WebCameraBridge {
           // 忽略
         }
       }
-      this.opening = false;
+      this.stop();
       this.reportErrorOnce('error', 'Canvas 2D context unavailable');
       return;
     }
 
+    // Why: 在调用 video.play() 前先挂载 stream/canvas 状态，确保摄像头预热期间若固件关闭相机，stop() 可立刻释放硬件轨道。
     this.stream = acquired;
-    this.video = video;
     this.canvas = canvas;
     this.ctx = ctx;
     this.opening = false;
+
+    const onReady = () => {
+      this.captureAndPush(transport, token);
+    };
+    if (typeof video.addEventListener === 'function' && typeof video.removeEventListener === 'function') {
+      video.addEventListener('loadeddata', onReady);
+      video.addEventListener('playing', onReady);
+      this.videoCleanup = () => {
+        video.removeEventListener('loadeddata', onReady);
+        video.removeEventListener('playing', onReady);
+      };
+    }
+
+    video.srcObject = acquired;
+    try {
+      await video.play();
+    } catch (err) {
+      if (token === this.sessionToken) {
+        this.stop();
+        this.reportErrorOnce('error', err instanceof Error ? err.message : String(err));
+      }
+      return;
+    }
+
+    if (token !== this.sessionToken) {
+      return;
+    }
+
     this.callbacks.onLog?.(`camera: started capture (${this.targetW}x${this.targetH})`);
 
     this.captureAndPush(transport, token);
     this.timerId = setInterval(() => {
       this.captureAndPush(transport, token);
     }, CAPTURE_INTERVAL_MS);
+  }
+
+  private createAndMountVideo(): { video: HTMLVideoElement | null; mounted: boolean } {
+    if (this.env.createVideo) {
+      const video = this.env.createVideo();
+      video.muted = true;
+      video.playsInline = true;
+      video.autoplay = true;
+      return { video, mounted: false };
+    }
+    if (typeof document === 'undefined') {
+      return { video: null, mounted: false };
+    }
+    const video = document.createElement('video');
+    video.setAttribute('autoplay', '');
+    video.setAttribute('muted', '');
+    video.setAttribute('playsinline', '');
+    video.muted = true;
+    video.playsInline = true;
+    video.autoplay = true;
+    let mounted = false;
+    if (document.body) {
+      // Why: 必须保留在视口内非零尺寸且不使用 display:none / visibility:hidden，否则 WebKitGTK 会跳过视频管线渲染。
+      video.style.cssText =
+        'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.001;pointer-events:none;z-index:-1;';
+      document.body.appendChild(video);
+      mounted = true;
+    }
+    return { video, mounted };
   }
 
   private captureAndPush(transport: EmuTransport, token: number): void {
@@ -327,8 +413,15 @@ export class WebCameraBridge {
     this.inFlight = true;
     void transport
       .sendCameraFrame(dstW, dstH, this.rgbBuffer)
+      .then(() => {
+        if (token === this.sessionToken && !this.firstFrameLogged) {
+          this.firstFrameLogged = true;
+          this.callbacks.onLog?.(`camera: first frame sent (${dstW}x${dstH}, src=${srcW}x${srcH})`);
+        }
+      })
       .catch((err) => {
-        if (token === this.sessionToken) {
+        if (token === this.sessionToken && !this.sendErrorLogged) {
+          this.sendErrorLogged = true;
           this.callbacks.onLog?.(`camera sendFrame failed: ${String(err)}`);
         }
       })

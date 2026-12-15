@@ -1,6 +1,7 @@
 //! Sidecar 进程控制与 IPC 流订阅 Tauri 命令实现。
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use bbk_protocol::{
@@ -235,19 +236,56 @@ pub async fn sidecar_request_screenshot(
     .await
 }
 
+/// 从 `InvokeBody` 提取摄像头原始数据包（优先 Raw Binary，兼容 postMessage 回退时的 JSON 字节数组）。
+fn extract_camera_packet_bytes(body: &InvokeBody) -> Result<Vec<u8>, String> {
+    match body {
+        InvokeBody::Raw(bytes) => Ok(bytes.clone()),
+        InvokeBody::Json(val) => {
+            static WARNED_JSON_FALLBACK: AtomicBool = AtomicBool::new(false);
+            if !WARNED_JSON_FALLBACK.swap(true, Ordering::Relaxed) {
+                log::warn!(
+                    "[camera] sidecar_send_camera_frame 收到 JSON 回退负载（custom protocol IPC 可能已回退至 postMessage）"
+                );
+            }
+            let arr = val
+                .as_array()
+                .ok_or_else(|| "sidecar_send_camera_frame 仅接受二进制或字节数组负载".to_string())?;
+            if arr.len() > 4 + MAX_CAMERA_PAYLOAD_BYTES {
+                return Err(format!(
+                    "摄像头帧载荷 ({}) 超出协议上限 ({MAX_CAMERA_PAYLOAD_BYTES})",
+                    arr.len()
+                ));
+            }
+            let mut bytes = Vec::with_capacity(arr.len());
+            for item in arr {
+                let n = item
+                    .as_u64()
+                    .and_then(|v| u8::try_from(v).ok())
+                    .ok_or_else(|| "摄像头帧 JSON 负载包含非字节元素".to_string())?;
+                bytes.push(n);
+            }
+            Ok(bytes)
+        }
+    }
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn sidecar_send_camera_frame(
     state: State<'_, Arc<AppState>>,
     request: Request<'_>,
 ) -> Result<(), String> {
-    let raw = match request.body() {
-        InvokeBody::Raw(bytes) => bytes.clone(),
-        InvokeBody::Json(_) => {
-            return Err("sidecar_send_camera_frame 仅接受 Raw Binary 负载".to_string())
-        }
-    };
+    let raw = extract_camera_packet_bytes(request.body())?;
     let payload = decode_raw_camera_packet(raw)?;
+    static LOGGED_FIRST_FRAME: AtomicBool = AtomicBool::new(false);
+    if !LOGGED_FIRST_FRAME.swap(true, Ordering::Relaxed) {
+        log::info!(
+            "[camera] 首帧已转发至 sidecar: {}x{} ({} bytes)",
+            payload.width,
+            payload.height,
+            payload.rgb24.len()
+        );
+    }
     dispatch_host_message(&state, HostMessage::CameraFrame(payload)).await
 }
 
@@ -355,6 +393,15 @@ mod tests {
         assert!(decode_raw_camera_packet(vec![0, 1, 0]).is_err());
         assert!(decode_raw_camera_packet(vec![0, 0, 0, 2]).is_err());
         assert!(decode_raw_camera_packet(vec![0, 4, 0, 2, 1, 2, 3]).is_err());
+
+        // 兼容 postMessage 回退路径的 JSON 字节数组解码与非法元素拒止
+        let json_body = InvokeBody::Json(serde_json::json!([0, 2, 0, 1, 10, 20, 30, 40, 50, 60]));
+        let extracted = extract_camera_packet_bytes(&json_body).expect("valid json byte array");
+        let parsed = decode_raw_camera_packet(extracted).expect("valid decoded json camera packet");
+        assert_eq!((parsed.width, parsed.height, parsed.rgb24.len()), (2, 1, 6));
+
+        let bad_json = InvokeBody::Json(serde_json::json!([0, 256]));
+        assert!(extract_camera_packet_bytes(&bad_json).is_err());
     }
 
     #[test]
