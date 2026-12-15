@@ -11,10 +11,17 @@ use tokio::sync::mpsc;
 
 #[tokio::test]
 async fn real_sidecar_handshake_ping_not_booted_and_shutdown() {
-    let upstream = UpstreamConfig::load_default().expect("load upstream config");
+    // Why: 打包后从实际交付目录读取清单，避免工作区 vendor 掩盖缺失或不可执行的 Sidecar。
+    let upstream = match std::env::var_os("BBK_PACKAGED_ROOT") {
+        Some(root) => UpstreamConfig::load_packaged(std::path::Path::new(&root)),
+        None => UpstreamConfig::load_default(),
+    }
+    .expect("load upstream config");
     let spec = upstream.launch_spec().expect("build launch spec");
     let expected_version = spec.emulator_version.clone();
-    if std::env::var_os("BBK_RELEASE_LOCK").is_some() {
+    if std::env::var_os("BBK_RELEASE_LOCK").is_some()
+        || std::env::var_os("BBK_PACKAGED_ROOT").is_some()
+    {
         assert_eq!(spec.mode, "release");
     }
 
