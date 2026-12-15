@@ -28,6 +28,7 @@ export interface BootPayload {
   factory_archive?: string;
   factory_config_dir?: string;
   sd_img?: string;
+  sd_dir?: string;
   sd_pack?: string;
   no_sd?: boolean;
   virtual_sim?: boolean;
@@ -57,6 +58,7 @@ export interface RunControlPayload {
 
 export interface SdPayload {
   op: 'insert' | 'eject';
+  dir?: string;
   image?: string;
 }
 
@@ -138,6 +140,8 @@ export interface StoragePayload {
   sd_mounted: boolean;
   sd_image: string | null;
   pending_sd_image: string | null;
+  sd_dir?: string | null;
+  pending_sd_dir?: string | null;
   requires_reset: boolean;
 }
 

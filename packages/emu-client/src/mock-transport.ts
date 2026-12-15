@@ -75,7 +75,7 @@ export class MockTransport implements EmuTransport {
   private timerId: ReturnType<typeof setInterval> | null = null;
   private lastKeyAt = 'NONE';
   private sdMounted = false;
-  private sdImage: string | null = null;
+  private sdDir: string | null = null;
 
   constructor(options: MockTransportOptions = {}) {
     this.frameIntervalMs = options.frameIntervalMs ?? 33;
@@ -242,17 +242,19 @@ export class MockTransport implements EmuTransport {
   async setSd(params: SdPayload): Promise<void> {
     if (params.op === 'insert') {
       this.sdMounted = true;
-      this.sdImage = params.image ?? 'virtual-sd-card.img';
+      this.sdDir = params.dir ?? params.image ?? 'virtual-sd-folder';
     } else {
       this.sdMounted = false;
-      this.sdImage = null;
+      this.sdDir = null;
     }
     this.hub.emitEvent({
       type: 'storage',
       data: {
         sd_mounted: this.sdMounted,
-        sd_image: this.sdImage,
+        sd_image: null,
         pending_sd_image: null,
+        sd_dir: this.sdDir,
+        pending_sd_dir: null,
         requires_reset: false,
       },
     });

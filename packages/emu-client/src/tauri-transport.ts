@@ -156,12 +156,17 @@ export class TauriTransport implements EmuTransport {
     await invoke('sidecar_request_screenshot', { format });
   }
 
+  /**
+   * 通过 Tauri v2 Raw Binary IPC 直传摄像头 RGB24 帧，避免 JSON 数组序列化开销。
+   * 二进制布局：`[u16 BE width][u16 BE height][RGB24 原始像素]`。
+   */
   async sendCameraFrame(width: number, height: number, rgb24: Uint8Array): Promise<void> {
-    await invoke('sidecar_send_camera_frame', {
-      width,
-      height,
-      rgb24: Array.from(rgb24),
-    });
+    const packet = new Uint8Array(4 + rgb24.byteLength);
+    const view = new DataView(packet.buffer);
+    view.setUint16(0, width, false);
+    view.setUint16(2, height, false);
+    packet.set(rgb24, 4);
+    await invoke('sidecar_send_camera_frame', packet);
   }
 
   async replyAudioHas(id: string, has: boolean): Promise<void> {

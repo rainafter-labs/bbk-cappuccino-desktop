@@ -36,6 +36,8 @@ pub struct BootPayload {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sd_img: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sd_dir: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sd_pack: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub no_sd: Option<bool>,
@@ -78,10 +80,12 @@ pub struct RunControlPayload {
     pub speed: Option<f64>,
 }
 
-/// SD 卡插拔与镜像切换负载（`SD`）。
+/// SD 卡插拔与目录/镜像切换负载（`SD`）。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SdPayload {
     pub op: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dir: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
 }
@@ -200,6 +204,10 @@ pub struct StoragePayload {
     pub sd_image: Option<String>,
     #[serde(default)]
     pub pending_sd_image: Option<String>,
+    #[serde(default)]
+    pub sd_dir: Option<String>,
+    #[serde(default)]
+    pub pending_sd_dir: Option<String>,
     pub requires_reset: bool,
 }
 
