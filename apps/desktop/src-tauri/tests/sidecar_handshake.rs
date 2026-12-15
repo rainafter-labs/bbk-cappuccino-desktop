@@ -285,6 +285,7 @@ async fn real_firmware_e2e_probe_boot_key_audio_screenshot_shutdown() {
             factory_archive: None,
             factory_config_dir: None,
             sd_img: None,
+            sd_dir: None,
             sd_pack: None,
             no_sd: None,
             virtual_sim: Some(true),

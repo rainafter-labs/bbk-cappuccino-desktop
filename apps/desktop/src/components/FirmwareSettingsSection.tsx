@@ -14,7 +14,8 @@ export interface FirmwareSettingsSectionProps {
   onRefreshProfiles: () => Promise<FirmwareProfileDto_Serialize[]>;
   onBootFirmware: (firmwareDir: string | undefined, opts: BootPreferencesState) => Promise<void>;
   onToggleSd: () => void;
-  onPickSdImage: () => void;
+  onPickSdDir: () => void;
+  onClearSdDir: () => void;
 }
 
 /** 统一设置页「固件」页签：合规声明、固件管理与全应用唯一一处「启动选项」 */
@@ -23,7 +24,8 @@ export function FirmwareSettingsSection({
   onRefreshProfiles,
   onBootFirmware,
   onToggleSd,
-  onPickSdImage,
+  onPickSdDir,
+  onClearSdDir,
 }: FirmwareSettingsSectionProps) {
   const open = useAppStore((s) => s.settingsOpen);
   const locale = useAppStore((s) => s.locale);
@@ -37,7 +39,7 @@ export function FirmwareSettingsSection({
   const profiles = useEmulatorStore((s) => s.firmwareProfiles);
   const localDefaultDir = useEmulatorStore((s) => s.localDefaultFirmwareDir);
   const sdMounted = useEmulatorStore((s) => s.sdMounted);
-  const sdImage = useEmulatorStore((s) => s.sdImage);
+  const sdDir = useEmulatorStore((s) => s.sdDir);
   const sdRequiresReset = useEmulatorStore((s) => s.sdRequiresReset);
   const setTransportMode = useEmulatorStore((s) => s.setTransportMode);
 
@@ -77,7 +79,7 @@ export function FirmwareSettingsSection({
     setErrorMsg(null);
   };
 
-  const handleImport = async (kind: 'directory' | 'archive', explicitDir?: string) => {
+  const handleImport = async (explicitDir?: string) => {
     if (!isTauriEnv || !hydrated || !complianceAccepted || busy) return;
     setErrorMsg(null);
     setBusy(true);
@@ -85,15 +87,11 @@ export function FirmwareSettingsSection({
       const path =
         explicitDir ??
         (await openDialog({
-          directory: kind === 'directory',
+          directory: true,
           multiple: false,
-          filters: kind === 'archive' ? [{ name: 'Firmware Archive', extensions: ['zip', 'rar'] }] : undefined,
         }));
       if (typeof path !== 'string' || !path) return;
-      const profile =
-        kind === 'directory'
-          ? await commands.firmwareImportDir(path, explicitDir ? 'Local Default' : null)
-          : await commands.firmwareImportZip(path, null);
+      const profile = await commands.firmwareImportDir(path, explicitDir ? 'Local Default' : null);
       await handleImportResult(profile);
     } catch (err) {
       setErrorMsg(String(err));
@@ -146,8 +144,14 @@ export function FirmwareSettingsSection({
         1024
       ).toFixed(1)
     : null;
-  const effectiveSdPath = bootOptions.sdImg ?? sdImage;
-  const sdFileName = effectiveSdPath ? (effectiveSdPath.split(/[/\\]/).pop() ?? effectiveSdPath) : null;
+  const effectiveSdPath = bootOptions.sdDir ?? sdDir;
+  const sdFolderName = effectiveSdPath
+    ? (effectiveSdPath
+        .replace(/[/\\]+$/, '')
+        .split(/[/\\]/)
+        .pop() ?? effectiveSdPath)
+    : null;
+  const hasFactoryData = Boolean(probeSummary?.factoryConfigDir || probeSummary?.factoryArchive);
 
   return (
     <>
@@ -163,9 +167,6 @@ export function FirmwareSettingsSection({
       </div>
 
       {errorMsg && <StatusNotice tone="danger">{errorMsg}</StatusNotice>}
-      {probeSummary?.factoryArchive?.toLowerCase().endsWith('.rar') && !bootOptions.factoryConfigDir && (
-        <StatusNotice tone="info">{t.factoryRarHint}</StatusNotice>
-      )}
       {busy && <StatusNotice tone="info">{t.probingTip}</StatusNotice>}
 
       {isTauriEnv && (
@@ -173,18 +174,11 @@ export function FirmwareSettingsSection({
           <div className="lg-group-header">
             <h3 className="lg-group-title">{t.savedProfilesTitle}</h3>
             <div className="lg-action-row">
-              <PanelButton size="xs" disabled={importDisabled} onClick={() => void handleImport('directory')}>
+              <PanelButton size="xs" disabled={importDisabled} onClick={() => void handleImport()}>
                 {t.importDirBtn}
               </PanelButton>
-              <PanelButton size="xs" disabled={importDisabled} onClick={() => void handleImport('archive')}>
-                {t.importZipBtn}
-              </PanelButton>
               {localDefaultDir && (
-                <PanelButton
-                  size="xs"
-                  disabled={importDisabled}
-                  onClick={() => void handleImport('directory', localDefaultDir)}
-                >
+                <PanelButton size="xs" disabled={importDisabled} onClick={() => void handleImport(localDefaultDir)}>
                   {t.detectLocalBtn}
                 </PanelButton>
               )}
@@ -202,9 +196,6 @@ export function FirmwareSettingsSection({
                     <div className="profile-meta">
                       <div className="flex items-center gap-2">
                         <span className="truncate text-[13.5px] font-semibold text-neutral-900">{p.label}</span>
-                        <span className="text-[11.5px] text-neutral-500">
-                          {p.sourceKind === 'zip' ? t.sourceZip : t.sourceDir}
-                        </span>
                         {!p.validOnDisk && <StatusText tone="danger">{t.missingOnDisk}</StatusText>}
                       </div>
                       <div className="mono-small truncate" title={p.firmwareDir}>
@@ -262,7 +253,7 @@ export function FirmwareSettingsSection({
                     <span className="kv-label">{t.symbolsLabel}</span>
                     <span className="mono-small">
                       {probeSummary.symbols.name} ({probeSummary.symbols.count}) ·{' '}
-                      {probeSummary.factoryArchive ? t.factoryFound : t.factoryMissing}
+                      {hasFactoryData ? t.factoryFound : t.factoryMissing}
                     </span>
                     <span className="kv-label">{t.milestonesLabel}</span>
                     <span className="mono-small">
@@ -282,35 +273,6 @@ export function FirmwareSettingsSection({
           <h3 className="lg-group-title">{t.bootOptionsTitle}</h3>
         </div>
         <div className="lg-group-list">
-          {isTauriEnv && (
-            <div className="lg-action-row">
-              <PanelButton
-                size="xs"
-                onClick={async () => {
-                  try {
-                    const dir = await openDialog({ directory: true, multiple: false });
-                    if (typeof dir === 'string')
-                      updatePrefs({ bootOptions: { ...bootOptions, factoryConfigDir: dir } }, true);
-                  } catch (err) {
-                    setErrorMsg(String(err));
-                  }
-                }}
-              >
-                {t.factoryConfigDir}
-              </PanelButton>
-              {bootOptions.factoryConfigDir && (
-                <>
-                  <small>{bootOptions.factoryConfigDir}</small>
-                  <PanelButton
-                    size="xs"
-                    onClick={() => updatePrefs({ bootOptions: { ...bootOptions, factoryConfigDir: null } }, true)}
-                  >
-                    ×
-                  </PanelButton>
-                </>
-              )}
-            </div>
-          )}
           <PanelSwitch
             checked={bootOptions.skipBootAnim}
             onChange={(checked) => updatePrefs({ bootOptions: { ...bootOptions, skipBootAnim: checked } })}
@@ -349,23 +311,21 @@ export function FirmwareSettingsSection({
               <div className="text-[13px] font-medium text-neutral-900">{t.optSdCard}</div>
               <div className="muted-subtitle truncate" title={effectiveSdPath ?? undefined}>
                 {sdMounted
-                  ? `${sdFileName ?? 'virtual-sd.img'} · ${t.sdMountedPrefix}${sdRequiresReset ? ` · ${t.sdPendingReset}` : ''}`
-                  : (sdFileName ?? t.sdNotMounted)}
+                  ? `${sdFolderName ?? 'SD'} · ${t.sdMountedPrefix}${sdRequiresReset ? ` · ${t.sdPendingReset}` : ''}`
+                  : (sdFolderName ?? t.sdNotMounted)}
               </div>
             </div>
             <div className="lg-action-row shrink-0">
-              <PanelButton size="xs" variant={sdMounted ? 'destructive' : 'quiet'} onClick={onToggleSd}>
-                {sdMounted ? t.sdEjectBtn : t.sdInsertBtn}
-              </PanelButton>
-              <PanelButton size="xs" onClick={onPickSdImage}>
+              {(sdMounted || Boolean(bootOptions.sdDir)) && (
+                <PanelButton size="xs" variant={sdMounted ? 'destructive' : 'quiet'} onClick={onToggleSd}>
+                  {sdMounted ? t.sdEjectBtn : t.sdInsertBtn}
+                </PanelButton>
+              )}
+              <PanelButton size="xs" onClick={onPickSdDir}>
                 {t.pickSdBtn}
               </PanelButton>
-              {bootOptions.sdImg && (
-                <PanelButton
-                  size="xs"
-                  variant="ghost"
-                  onClick={() => updatePrefs({ bootOptions: { ...bootOptions, sdImg: null } })}
-                >
+              {bootOptions.sdDir && (
+                <PanelButton size="xs" variant="ghost" onClick={onClearSdDir}>
                   {t.clearSdBtn}
                 </PanelButton>
               )}

@@ -51,8 +51,7 @@ export const DEFAULT_APP_PREFS: PersistentAppPrefs = {
     skipBootAnim: false,
     virtualSim: true,
     enableNet: false,
-    sdImg: null,
-    factoryConfigDir: null,
+    sdDir: null,
   },
   powerEnv: {
     batteryPct: 85,
@@ -150,8 +149,7 @@ export function sanitizeAppPrefs(raw: Partial<AppSettings_Serialize>): Persisten
       skipBootAnim: Boolean(raw.bootOptions?.skipBootAnim),
       virtualSim: raw.bootOptions?.virtualSim ?? true,
       enableNet: Boolean(raw.bootOptions?.enableNet),
-      sdImg: raw.bootOptions?.sdImg ?? null,
-      factoryConfigDir: raw.bootOptions?.factoryConfigDir ?? null,
+      sdDir: raw.bootOptions?.sdDir ?? null,
     },
     powerEnv: {
       batteryPct:
@@ -194,8 +192,7 @@ export function prefsToSettingsDto(prefs: PersistentAppPrefs): AppSettings_Deser
       skipBootAnim: prefs.bootOptions.skipBootAnim,
       virtualSim: prefs.bootOptions.virtualSim,
       enableNet: prefs.bootOptions.enableNet,
-      sdImg: prefs.bootOptions.sdImg,
-      factoryConfigDir: prefs.bootOptions.factoryConfigDir,
+      sdDir: prefs.bootOptions.sdDir,
     },
     powerEnv: {
       batteryPct: prefs.powerEnv.batteryPct,

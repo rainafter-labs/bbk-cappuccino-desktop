@@ -40,19 +40,6 @@ pub async fn firmware_import_dir(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn firmware_import_zip(
-    state: State<'_, Arc<AppState>>,
-    zip_path: String,
-    label: Option<String>,
-) -> Result<FirmwareProfileDto, String> {
-    state
-        .vault
-        .import_zip(&PathBuf::from(zip_path), label)
-        .await
-}
-
-#[tauri::command]
-#[specta::specta]
 pub async fn firmware_remove(
     state: State<'_, Arc<AppState>>,
     id: String,

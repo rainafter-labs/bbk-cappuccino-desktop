@@ -1,7 +1,6 @@
-//! 固件校验、安全导入与档案保险库模块。
+//! 固件校验、目录导入与档案保险库模块。
 
 pub mod vault;
-pub mod zip_extract;
 
 use std::collections::HashMap;
 
@@ -42,28 +41,21 @@ pub struct FirmwareProbeResultDto {
     pub demand_paging_rom0: FirmwareImageDigestDto,
     pub symbols: FirmwareSymbolsDigestDto,
     pub factory_archive: Option<String>,
+    pub factory_config_dir: Option<String>,
     pub milestones: HashMap<String, Option<String>>,
 }
 
-/// 固件档案来源类型（目录原位引用 / ZIP 归档托管解压）
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, Type, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum FirmwareSourceKind {
-    Directory,
-    Zip,
-}
-
-/// 持久化在固件保险库中的已验证固件档案
+/// 持久化在固件保险库中的已验证固件档案（统一按目录原位引用）
 #[derive(Debug, Clone, Serialize, Deserialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct FirmwareProfileDto {
     pub id: String,
     pub label: String,
     pub firmware_dir: String,
-    pub source_kind: FirmwareSourceKind,
     pub fingerprint_sha256: String,
     pub symbols_count: u32,
     pub factory_archive: Option<String>,
+    pub factory_config_dir: Option<String>,
     pub imported_at_ms: u64,
     pub valid_on_disk: bool,
 }

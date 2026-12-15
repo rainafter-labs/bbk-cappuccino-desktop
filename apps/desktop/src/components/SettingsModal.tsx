@@ -25,7 +25,8 @@ export interface SettingsModalProps {
   onRefreshProfiles: () => Promise<FirmwareProfileDto_Serialize[]>;
   onBootFirmware: (firmwareDir: string | undefined, opts: BootPreferencesState) => Promise<void>;
   onToggleSd: () => void;
-  onPickSdImage: () => void;
+  onPickSdDir: () => void;
+  onClearSdDir: () => void;
   onRunBench: () => void;
   onConnectSidecar: () => Promise<void>;
   onPing: () => Promise<void>;
@@ -46,7 +47,8 @@ export function SettingsModal({
   onRefreshProfiles,
   onBootFirmware,
   onToggleSd,
-  onPickSdImage,
+  onPickSdDir,
+  onClearSdDir,
   onRunBench,
   onConnectSidecar,
   onPing,
@@ -112,7 +114,8 @@ export function SettingsModal({
               onRefreshProfiles={onRefreshProfiles}
               onBootFirmware={onBootFirmware}
               onToggleSd={onToggleSd}
-              onPickSdImage={onPickSdImage}
+              onPickSdDir={onPickSdDir}
+              onClearSdDir={onClearSdDir}
             />
           ) : section === 'diagnostics' ? (
             <DiagnosticsSettingsSection

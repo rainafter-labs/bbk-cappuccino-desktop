@@ -5,7 +5,10 @@ import { type I518ManifestV1, validateI518Manifest } from '@bbk-cappuccino/devic
 import { type EmuTransport, MockTransport, TauriTransport } from '@bbk-cappuccino/emu-client';
 import { commands } from '@/bindings';
 import { useAudioEngineLifecycle } from '@/hooks/useAudioEngineLifecycle';
+import { useCameraBridge } from '@/hooks/useCameraBridge';
 import { useEmuTransportEvents } from '@/hooks/useEmuTransportEvents';
+import { useSdCardActions } from '@/hooks/useSdCardActions';
+import { MESSAGES } from '@/i18n';
 import { prefsToSettingsDto } from '@/stores/prefsCodec';
 import { getAppStoreSnapshot, useAppStore } from '@/stores/useAppStore';
 import { useEmulatorStore } from '@/stores/useEmulatorStore';
@@ -20,7 +23,7 @@ function areBootOptionsEqual(a: BootPreferencesState | null, b: BootPreferencesS
     a.skipBootAnim === b.skipBootAnim &&
     a.virtualSim === b.virtualSim &&
     a.enableNet === b.enableNet &&
-    (a.sdImg ?? null) === (b.sdImg ?? null)
+    (a.sdDir ?? null) === (b.sdDir ?? null)
   );
 }
 
@@ -40,6 +43,22 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
   const lastBootedOptsRef = useRef<BootPreferencesState | null>(null);
   const lastBootedFirmwareRef = useRef<string | undefined>(undefined);
   const { audioEngineRef, getAudioEngine, unlockAudio, stopAllAudio } = useAudioEngineLifecycle();
+  const cameraBridge = useCameraBridge({
+    onLog: (msg) => useEmulatorStore.getState().appendLog(msg),
+    onError: (kind) => {
+      const app = useAppStore.getState();
+      const t = MESSAGES[app.locale];
+      if (kind === 'api_missing') {
+        app.showToast(t.cameraApiMissing, 'warn');
+      } else if (kind === 'denied') {
+        app.showToast(t.cameraPermissionDenied, 'warn');
+      } else if (kind === 'no_device') {
+        app.showToast(t.cameraNoDevice, 'info');
+      } else {
+        app.showToast(t.cameraCaptureFailed, 'warn');
+      }
+    },
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -67,6 +86,7 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
     isTauriEnv,
     getAudioEngine,
     audioEngineRef,
+    cameraBridge,
   });
 
   useEffect(() => {
@@ -107,6 +127,7 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
         if (useTauriTarget) {
           if (emu.sidecarBooted) {
             stopAllAudio();
+            cameraBridge.stop();
             await commands.sidecarRestart();
             emu.setSidecarConnected(true);
             emu.setSidecarBooted(false);
@@ -122,15 +143,13 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
           skipBootAnim: opts.skipBootAnim,
           virtualSim: effectiveVirtualSim,
           enableNet: opts.enableNet,
-          sdImg: opts.sdImg,
-          factoryConfigDir: opts.factoryConfigDir,
+          sdDir: opts.sdDir,
         };
         lastBootedOptsRef.current = normalizedOpts;
         lastBootedFirmwareRef.current = firmwareDir;
         await targetTransport.boot({
           ...(firmwareDir ? { firmware_dir: firmwareDir } : {}),
-          ...(normalizedOpts.sdImg ? { sd_img: normalizedOpts.sdImg } : {}),
-          ...(normalizedOpts.factoryConfigDir ? { factory_config_dir: normalizedOpts.factoryConfigDir } : {}),
+          ...(normalizedOpts.sdDir ? { sd_dir: normalizedOpts.sdDir, no_sd: false } : { no_sd: true }),
           no_config: true,
           skip_boot_anim: normalizedOpts.skipBootAnim,
           virtual_sim: normalizedOpts.virtualSim,
@@ -144,7 +163,7 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
         emu.appendLog(`Boot failed: ${String(err)}`);
       }
     },
-    [tauriTransport, mockTransport, unlockAudio, stopAllAudio],
+    [tauriTransport, mockTransport, unlockAudio, stopAllAudio, cameraBridge],
   );
 
   const refreshGpuStatus = useCallback(async () => {
@@ -202,8 +221,7 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
             skipBootAnim: settings.bootOptions.skipBootAnim,
             virtualSim: settings.bootOptions.virtualSim,
             enableNet: settings.bootOptions.enableNet,
-            sdImg: settings.bootOptions.sdImg,
-            factoryConfigDir: settings.bootOptions.factoryConfigDir,
+            sdDir: settings.bootOptions.sdDir,
           });
         } else {
           app.openSettings('firmware');
@@ -295,6 +313,7 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
     if (!isTauriEnv) return;
     try {
       stopAllAudio();
+      cameraBridge.stop();
       const ack = await commands.sidecarRestart();
       emu.setSidecarConnected(true);
       emu.setSidecarBooted(false);
@@ -309,11 +328,12 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
     } catch (err) {
       emu.appendLog(`Restart failed: ${String(err)}`);
     }
-  }, [isTauriEnv, mockTransport, bootFirmwareDir, stopAllAudio]);
+  }, [isTauriEnv, mockTransport, bootFirmwareDir, stopAllAudio, cameraBridge]);
 
   const handleStopSidecar = useCallback(async () => {
     try {
       stopAllAudio();
+      cameraBridge.stop();
       await transport.shutdown();
       const emu = useEmulatorStore.getState();
       emu.setSidecarConnected(false);
@@ -323,7 +343,7 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
     } catch (err) {
       useEmulatorStore.getState().appendLog(`Stop failed: ${String(err)}`);
     }
-  }, [transport, stopAllAudio]);
+  }, [transport, stopAllAudio, cameraBridge]);
 
   const handlePing = useCallback(async () => {
     const start = performance.now();
@@ -405,35 +425,10 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
     [transport],
   );
 
-  const handleToggleSd = useCallback(
-    (slotIndex?: number) => {
-      const emu = useEmulatorStore.getState();
-      const app = useAppStore.getState();
-      const shouldInsert = !emu.sdMounted || slotIndex !== undefined;
-      const fallbackImg = app.bootOptions.sdImg ?? `sd-slot-${slotIndex ?? 1}.img`;
-      void transport
-        .setSd(shouldInsert ? { op: 'insert', image: fallbackImg } : { op: 'eject' })
-        .catch((err) => emu.appendLog(`setSd failed: ${String(err)}`));
-    },
-    [transport],
-  );
-
-  const handlePickSdImage = useCallback(async () => {
-    if (!isTauriEnv) {
-      void transport.setSd({ op: 'insert', image: 'mock-sd-card.img' });
-      return;
-    }
-    const selected = await openDialog({
-      directory: false,
-      multiple: false,
-      filters: [{ name: 'SD Disk Image', extensions: ['img', 'bin'] }],
-    });
-    if (typeof selected === 'string' && selected) {
-      const app = useAppStore.getState();
-      app.updatePrefs({ bootOptions: { ...app.bootOptions, sdImg: selected } }, true);
-      void transport.setSd({ op: 'insert', image: selected });
-    }
-  }, [isTauriEnv, transport]);
+  const { handlePickSdDir, handleToggleSd, handleClearSdDir } = useSdCardActions({
+    isTauriEnv,
+    transport,
+  });
 
   const handleRequestScreenshot = useCallback(() => {
     const fmt = transport.kind === 'tauri' ? 'png' : 'rgb24';
@@ -468,7 +463,8 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
     handleSetSpeed,
     handleSetPowerEnv,
     handleToggleSd,
-    handlePickSdImage,
+    handlePickSdDir,
+    handleClearSdDir,
     handleRequestScreenshot,
     handleRestartApp,
   };

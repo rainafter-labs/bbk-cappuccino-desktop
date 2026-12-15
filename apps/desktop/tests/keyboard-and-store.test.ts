@@ -87,8 +87,7 @@ describe('@bbk-cappuccino/desktop keyboard, gamepad, and Zustand stores', () => 
         skipBootAnim: true,
         virtualSim: false,
         enableNet: true,
-        sdImg: null,
-        factoryConfigDir: null,
+        sdDir: '/tmp/my-sd',
       },
       powerEnv: {
         batteryPct: 120,
@@ -110,6 +109,7 @@ describe('@bbk-cappuccino/desktop keyboard, gamepad, and Zustand stores', () => 
     expect(afterHydrate.gpuPreference).toBe('pci:0000:01:00.0');
     expect(afterHydrate.keymapPreset).toBe('wasd');
     expect(afterHydrate.masterVolume).toBe(1);
+    expect(afterHydrate.bootOptions.sdDir).toBe('/tmp/my-sd');
     expect(afterHydrate.powerEnv).toEqual({ batteryPct: 100, charger: true, headset: true });
 
     afterHydrate.openSettings('display');
@@ -153,7 +153,7 @@ describe('@bbk-cappuccino/desktop keyboard, gamepad, and Zustand stores', () => 
 
     emu.setDeviceState(0.75, 0.5, true);
     emu.setPowerEnvState({ batteryPct: 60, charger: true, headset: true });
-    emu.setStorageState(true, 'card.img', false);
+    emu.setStorageState(true, '/tmp/my-sd', false);
     emu.setCameraActive(true);
 
     const s = useEmulatorStore.getState();
@@ -162,7 +162,7 @@ describe('@bbk-cappuccino/desktop keyboard, gamepad, and Zustand stores', () => 
     expect(s.chargerConnected).toBe(true);
     expect(s.headsetConnected).toBe(true);
     expect(s.sdMounted).toBe(true);
-    expect(s.sdImage).toBe('card.img');
+    expect(s.sdDir).toBe('/tmp/my-sd');
     expect(s.cameraActive).toBe(true);
 
     emu.setKeyPressed('OK', true);

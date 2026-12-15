@@ -1,6 +1,7 @@
 import { useCallback, type MutableRefObject } from 'react';
 import type { WebAudioEngine } from '@bbk-cappuccino/audio';
 import type { EmuEvent, EmuFrameEvent, EmuTransport } from '@bbk-cappuccino/emu-client';
+import type { WebCameraBridge } from '@/hooks/useCameraBridge';
 import { MESSAGES } from '@/i18n';
 import { publishEmuFrame } from '@/stores/frameChannel';
 import { useAppStore } from '@/stores/useAppStore';
@@ -11,12 +12,18 @@ export interface UseEmuTransportEventsOptions {
   isTauriEnv: boolean;
   getAudioEngine: () => WebAudioEngine;
   audioEngineRef: MutableRefObject<WebAudioEngine | null>;
+  cameraBridge: WebCameraBridge;
 }
 
 /**
  * 统一绑定单个 `EmuTransport`（Tauri / Mock）的帧、WebAudio 与控制事件监听，并同步外设、SD 存储及摄像头状态。
  */
-export function useEmuTransportEvents({ isTauriEnv, getAudioEngine, audioEngineRef }: UseEmuTransportEventsOptions) {
+export function useEmuTransportEvents({
+  isTauriEnv,
+  getAudioEngine,
+  audioEngineRef,
+  cameraBridge,
+}: UseEmuTransportEventsOptions) {
   return useCallback(
     (target: EmuTransport, expectedKind: 'tauri' | 'mock') => {
       const isCurrentKind = () => useEmulatorStore.getState().transportMode === expectedKind;
@@ -82,14 +89,16 @@ export function useEmuTransportEvents({ isTauriEnv, getAudioEngine, audioEngineR
         } else if (ev.type === 'device_state') {
           cur.setDeviceState(ev.data.backlight, ev.data.keypad_led, ev.data.vibrator);
         } else if (ev.type === 'storage') {
-          cur.setStorageState(ev.data.sd_mounted, ev.data.sd_image, ev.data.requires_reset);
-          cur.appendLog(`storage: mounted=${String(ev.data.sd_mounted)} image=${ev.data.sd_image ?? 'none'}`);
+          const reportedDir = ev.data.sd_dir ?? ev.data.pending_sd_dir ?? null;
+          cur.setStorageState(ev.data.sd_mounted, reportedDir, ev.data.requires_reset);
+          cur.appendLog(`storage: mounted=${String(ev.data.sd_mounted)} dir=${reportedDir ?? 'none'}`);
           if (ev.data.requires_reset) {
             app.showToast(t.sdResetToast, 'info');
           }
         } else if (ev.type === 'camera_request') {
           cur.setCameraActive(ev.data.active);
           cur.appendLog(`camera_request: active=${String(ev.data.active)} (${ev.data.w}x${ev.data.h})`);
+          cameraBridge.handleRequest(target, ev.data);
         } else if (ev.type === 'stats') {
           cur.setStatsText(
             `speed=${ev.data.speed.toFixed(2)}x fps=${ev.data.fps.toFixed(1)} frames=${ev.data.frame_count}`,
@@ -109,6 +118,7 @@ export function useEmuTransportEvents({ isTauriEnv, getAudioEngine, audioEngineR
           cur.setSidecarBooted(false);
           cur.setSidecarConnected(false);
           cur.setCameraActive(false);
+          cameraBridge.stop();
           cur.setPhase('crashed');
           cur.setCrashDetail([ev.data.message, ev.data.detail].filter(Boolean).join('\n'));
           cur.setLastError(ev.data.message);
@@ -118,6 +128,7 @@ export function useEmuTransportEvents({ isTauriEnv, getAudioEngine, audioEngineR
           cur.setSidecarBooted(false);
           cur.setSidecarConnected(false);
           cur.setCameraActive(false);
+          cameraBridge.stop();
           cur.setPhase('idle');
           cur.resetMilestones();
           cur.setDeviceState(1, 0, false);
@@ -137,8 +148,9 @@ export function useEmuTransportEvents({ isTauriEnv, getAudioEngine, audioEngineR
         unsubFrame();
         unsubAudio();
         unsubEvent();
+        cameraBridge.stop();
       };
     },
-    [getAudioEngine, audioEngineRef, isTauriEnv],
+    [getAudioEngine, audioEngineRef, isTauriEnv, cameraBridge],
   );
 }

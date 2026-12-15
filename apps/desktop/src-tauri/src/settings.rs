@@ -17,8 +17,7 @@ pub struct BootPreferences {
     pub skip_boot_anim: bool,
     pub virtual_sim: bool,
     pub enable_net: bool,
-    pub sd_img: Option<String>,
-    pub factory_config_dir: Option<String>,
+    pub sd_dir: Option<String>,
 }
 
 impl Default for BootPreferences {
@@ -27,8 +26,7 @@ impl Default for BootPreferences {
             skip_boot_anim: false,
             virtual_sim: true,
             enable_net: false,
-            sd_img: None,
-            factory_config_dir: None,
+            sd_dir: None,
         }
     }
 }
@@ -179,9 +177,9 @@ impl AppSettings {
             .active_firmware_id
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty());
-        self.boot_options.sd_img = self
+        self.boot_options.sd_dir = self
             .boot_options
-            .sd_img
+            .sd_dir
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty());
         self.power_env.battery_pct = self.power_env.battery_pct.clamp(5, 100);
@@ -274,8 +272,7 @@ mod tests {
                 skip_boot_anim: true,
                 virtual_sim: false,
                 enable_net: true,
-                sd_img: Some("  ".to_string()),
-                factory_config_dir: None,
+                sd_dir: Some("  ".to_string()),
             },
             power_env: PowerEnvPreferences {
                 battery_pct: 150,
@@ -292,7 +289,7 @@ mod tests {
         assert_eq!(saved.keymap_preset, "wasd");
         assert_eq!(saved.custom_keymap.len(), 1);
         assert_eq!(saved.master_volume, 1.0);
-        assert!(saved.boot_options.sd_img.is_none());
+        assert!(saved.boot_options.sd_dir.is_none());
         assert_eq!(saved.power_env.battery_pct, 100);
         assert!(saved.power_env.charger);
         assert!(saved.power_env.headset);

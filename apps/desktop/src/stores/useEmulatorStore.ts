@@ -17,7 +17,7 @@ export interface EmulatorStoreState {
   chargerConnected: boolean;
   headsetConnected: boolean;
   sdMounted: boolean;
-  sdImage: string | null;
+  sdDir: string | null;
   sdRequiresReset: boolean;
   cameraActive: boolean;
   gpuStatus: GpuStatusDto_Serialize | null;
@@ -43,7 +43,7 @@ export interface EmulatorStoreState {
   setSpeed: (speed: number) => void;
   setDeviceState: (backlight: number, keypadLed: number, vibrator: boolean) => void;
   setPowerEnvState: (patch: { batteryPct?: number; charger?: boolean; headset?: boolean }) => void;
-  setStorageState: (sdMounted: boolean, sdImage: string | null, sdRequiresReset: boolean) => void;
+  setStorageState: (sdMounted: boolean, sdDir: string | null, sdRequiresReset: boolean) => void;
   setCameraActive: (active: boolean) => void;
   setGpuStatus: (status: GpuStatusDto_Serialize | null) => void;
   setLatestFrame: (frame: EmuFrameEvent | null) => void;
@@ -77,7 +77,7 @@ export const useEmulatorStore = create<EmulatorStoreState>((set) => ({
   chargerConnected: false,
   headsetConnected: false,
   sdMounted: false,
-  sdImage: null,
+  sdDir: null,
   sdRequiresReset: false,
   cameraActive: false,
   gpuStatus: null,
@@ -108,7 +108,7 @@ export const useEmulatorStore = create<EmulatorStoreState>((set) => ({
       chargerConnected: patch.charger ?? s.chargerConnected,
       headsetConnected: patch.headset ?? s.headsetConnected,
     })),
-  setStorageState: (sdMounted, sdImage, sdRequiresReset) => set({ sdMounted, sdImage, sdRequiresReset }),
+  setStorageState: (sdMounted, sdDir, sdRequiresReset) => set({ sdMounted, sdDir, sdRequiresReset }),
   setCameraActive: (cameraActive) => set({ cameraActive }),
   setGpuStatus: (gpuStatus) => set({ gpuStatus }),
   setLatestFrame: (latestFrame) => set({ latestFrame }),

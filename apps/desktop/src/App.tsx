@@ -338,7 +338,8 @@ export function App() {
         onRefreshProfiles={session.refreshFirmwareProfiles}
         onBootFirmware={session.bootFirmwareDir}
         onToggleSd={() => session.handleToggleSd()}
-        onPickSdImage={() => void session.handlePickSdImage()}
+        onPickSdDir={() => void session.handlePickSdDir()}
+        onClearSdDir={() => session.handleClearSdDir()}
         onRunBench={() => void run5SecBenchmark()}
         onConnectSidecar={session.handleConnectSidecar}
         onPing={session.handlePing}

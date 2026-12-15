@@ -22,6 +22,7 @@ use crate::upstream::{LaunchSource, UpstreamConfig};
 
 /// 跨命令与运行时生命周期共享的全局应用状态
 pub struct AppState {
+    pub data_dir: PathBuf,
     pub supervisor: SidecarSupervisor,
     pub bridge: BridgeHub,
     pub settings: SettingsStore,
@@ -39,8 +40,9 @@ impl AppState {
         let bridge = BridgeHub::new();
         let supervisor = SidecarSupervisor::new(spec, bridge.clone());
         let settings = SettingsStore::new(data_dir.clone());
-        let vault = FirmwareVault::new(data_dir, tool_spec);
+        let vault = FirmwareVault::new(data_dir.clone(), tool_spec);
         Self {
+            data_dir,
             supervisor,
             bridge,
             settings,
@@ -103,7 +105,6 @@ pub fn specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             firmware::firmware_probe,
             firmware::firmware_list,
             firmware::firmware_import_dir,
-            firmware::firmware_import_zip,
             firmware::firmware_remove,
             firmware::firmware_detect_local_default,
             sidecar::sidecar_start,

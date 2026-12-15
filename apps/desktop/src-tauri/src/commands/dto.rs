@@ -41,11 +41,10 @@ impl From<HelloAckPayload> for HelloAckDto {
 #[derive(Debug, Clone, Deserialize, Type)]
 pub struct BootParamsDto {
     pub firmware_dir: Option<String>,
-    pub factory_config_dir: Option<String>,
     pub config_path: Option<String>,
     pub no_config: Option<bool>,
     pub nand_img: Option<String>,
-    pub sd_img: Option<String>,
+    pub sd_dir: Option<String>,
     pub no_sd: Option<bool>,
     pub virtual_sim: Option<bool>,
     pub enable_net: Option<bool>,
@@ -75,7 +74,7 @@ pub struct PowerEnvParamsDto {
 #[derive(Debug, Clone, Deserialize, Type)]
 pub struct SdParamsDto {
     pub op: String,
-    pub image: Option<String>,
+    pub dir: Option<String>,
 }
 
 /// 心跳探测延迟测量结果 DTO

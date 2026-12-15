@@ -1,21 +1,66 @@
 //! Sidecar 进程控制与 IPC 流订阅 Tauri 命令实现。
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use bbk_protocol::{
     AudioHasReplyPayload, BootPayload, CameraFramePayload, EmptyPayload, HostMessage, KeyPayload,
-    PowerEnvPayload, RunControlPayload, ScreenshotReqPayload, SdPayload,
+    PowerEnvPayload, RunControlPayload, ScreenshotReqPayload, SdPayload, MAX_CAMERA_PAYLOAD_BYTES,
     MAX_SCREENSHOT_PAYLOAD_BYTES, PIXEL_FMT_RGB24,
 };
 use bytes::Bytes;
-use tauri::ipc::{Channel, Response};
+use sha2::{Digest, Sha256};
+use tauri::ipc::{Channel, InvokeBody, Request, Response};
 use tauri::State;
 
 use crate::commands::dto::{
     BootParamsDto, HelloAckDto, PingResultDto, PowerEnvParamsDto, RunControlParamsDto, SdParamsDto,
 };
 use crate::commands::AppState;
+
+/// 为宿主机 SD 文件夹生成应用数据目录内的确定性托管镜像路径（绝不污染用户源文件夹）。
+fn managed_sd_image_path(data_dir: &Path, sd_dir: &str) -> String {
+    let normalized = std::fs::canonicalize(sd_dir).unwrap_or_else(|_| PathBuf::from(sd_dir));
+    let mut hasher = Sha256::new();
+    hasher.update(normalized.to_string_lossy().as_bytes());
+    let digest = hex::encode(hasher.finalize());
+    data_dir
+        .join("sd_cache")
+        .join(format!("sd_{}.img", &digest[..16]))
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// 校验并解析 Raw Binary IPC 摄像头帧：`[u16 BE width][u16 BE height][RGB24 原始像素]`。
+fn decode_raw_camera_packet(raw: Vec<u8>) -> Result<CameraFramePayload, String> {
+    if raw.len() < 4 {
+        return Err(format!("摄像头帧头长度不足: {} 字节", raw.len()));
+    }
+    let width = u16::from_be_bytes([raw[0], raw[1]]);
+    let height = u16::from_be_bytes([raw[2], raw[3]]);
+    if width == 0 || height == 0 {
+        return Err(format!("非法摄像头帧尺寸: {width}x{height}"));
+    }
+    let expected = usize::from(width) * usize::from(height) * 3;
+    let rgb24_len = raw.len() - 4;
+    if rgb24_len != expected {
+        return Err(format!(
+            "摄像头 RGB24 字节数不匹配: 实际 {rgb24_len}, 期望 {expected} ({width}x{height})"
+        ));
+    }
+    if 5 + rgb24_len > MAX_CAMERA_PAYLOAD_BYTES {
+        return Err(format!(
+            "摄像头帧载荷 ({}) 超出协议上限 ({MAX_CAMERA_PAYLOAD_BYTES})",
+            5 + rgb24_len
+        ));
+    }
+    Ok(CameraFramePayload {
+        width,
+        height,
+        fmt: PIXEL_FMT_RGB24,
+        rgb24: Bytes::from(raw).slice(4..),
+    })
+}
 
 /// 统一发送宿主控制/媒体消息并转换错误文本，消除多命令中的重复样板
 async fn dispatch_host_message(
@@ -46,6 +91,17 @@ pub async fn sidecar_boot(
     if !state.supervisor.is_running().await {
         state.supervisor.start().await.map_err(|e| e.to_string())?;
     }
+    let trimmed_sd_dir = params
+        .sd_dir
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let (sd_dir, sd_img, no_sd) = match trimmed_sd_dir {
+        Some(dir) => {
+            let managed_img = managed_sd_image_path(&state.data_dir, &dir);
+            (Some(dir), Some(managed_img), Some(false))
+        }
+        None => (None, None, Some(params.no_sd.unwrap_or(true))),
+    };
     dispatch_host_message(
         &state,
         HostMessage::Boot(BootPayload {
@@ -54,10 +110,11 @@ pub async fn sidecar_boot(
             no_config: params.no_config,
             nand_img: params.nand_img,
             factory_archive: None,
-            factory_config_dir: params.factory_config_dir,
-            sd_img: params.sd_img,
+            factory_config_dir: None,
+            sd_img,
+            sd_dir,
             sd_pack: None,
-            no_sd: params.no_sd,
+            no_sd,
             virtual_sim: params.virtual_sim,
             enable_net: params.enable_net,
             https_proxy: None,
@@ -147,14 +204,22 @@ pub async fn sidecar_sd(
     state: State<'_, Arc<AppState>>,
     params: SdParamsDto,
 ) -> Result<(), String> {
-    dispatch_host_message(
-        &state,
-        HostMessage::Sd(SdPayload {
-            op: params.op,
-            image: params.image,
-        }),
-    )
-    .await
+    let trimmed_dir = params
+        .dir
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let (dir, image) = if params.op == "insert" {
+        match trimmed_dir {
+            Some(d) => {
+                let managed = managed_sd_image_path(&state.data_dir, &d);
+                (Some(d), Some(managed))
+            }
+            None => (None, None),
+        }
+    } else {
+        (None, None)
+    };
+    dispatch_host_message(&state, HostMessage::Sd(SdPayload { op: params.op, dir, image })).await
 }
 
 #[tauri::command]
@@ -174,20 +239,16 @@ pub async fn sidecar_request_screenshot(
 #[specta::specta]
 pub async fn sidecar_send_camera_frame(
     state: State<'_, Arc<AppState>>,
-    width: u16,
-    height: u16,
-    rgb24: Vec<u8>,
+    request: Request<'_>,
 ) -> Result<(), String> {
-    dispatch_host_message(
-        &state,
-        HostMessage::CameraFrame(CameraFramePayload {
-            width,
-            height,
-            fmt: PIXEL_FMT_RGB24,
-            rgb24: Bytes::from(rgb24),
-        }),
-    )
-    .await
+    let raw = match request.body() {
+        InvokeBody::Raw(bytes) => bytes.clone(),
+        InvokeBody::Json(_) => {
+            return Err("sidecar_send_camera_frame 仅接受 Raw Binary 负载".to_string())
+        }
+    };
+    let payload = decode_raw_camera_packet(raw)?;
+    dispatch_host_message(&state, HostMessage::CameraFrame(payload)).await
 }
 
 #[tauri::command]
@@ -272,4 +333,38 @@ pub async fn save_screenshot_file(path: String, png_bytes: Vec<u8>) -> Result<()
         .await
         .map_err(|e| format!("保存截图文件失败: {e}"))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decode_raw_camera_packet_valid_and_bounds() {
+        let mut pkt = Vec::with_capacity(4 + 4 * 2 * 3);
+        pkt.extend_from_slice(&4u16.to_be_bytes());
+        pkt.extend_from_slice(&2u16.to_be_bytes());
+        pkt.extend_from_slice(&[0xAB; 4 * 2 * 3]);
+
+        let decoded = decode_raw_camera_packet(pkt).expect("valid raw camera packet");
+        assert_eq!(decoded.width, 4);
+        assert_eq!(decoded.height, 2);
+        assert_eq!(decoded.fmt, PIXEL_FMT_RGB24);
+        assert_eq!(decoded.rgb24.len(), 24);
+
+        assert!(decode_raw_camera_packet(vec![0, 1, 0]).is_err());
+        assert!(decode_raw_camera_packet(vec![0, 0, 0, 2]).is_err());
+        assert!(decode_raw_camera_packet(vec![0, 4, 0, 2, 1, 2, 3]).is_err());
+    }
+
+    #[test]
+    fn managed_sd_image_path_is_deterministic_inside_data_dir() {
+        let base = PathBuf::from("/tmp/bbk-data");
+        let p1 = managed_sd_image_path(&base, "/tmp/nonexistent-sd-a");
+        let p2 = managed_sd_image_path(&base, "/tmp/nonexistent-sd-a");
+        let p3 = managed_sd_image_path(&base, "/tmp/nonexistent-sd-b");
+        assert_eq!(p1, p2);
+        assert_ne!(p1, p3);
+        assert!(Path::new(&p1).starts_with(base.join("sd_cache")));
+    }
 }

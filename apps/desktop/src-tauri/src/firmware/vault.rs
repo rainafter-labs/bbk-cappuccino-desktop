@@ -1,4 +1,4 @@
-//! 固件保险库：负责调用上游离线 `firmware probe` 校验、原位引用或安全托管归档并维护档案清单。
+//! 固件保险库：负责调用上游离线 `firmware probe` 校验、原位引用固件目录并维护档案清单。
 
 use std::collections::HashMap;
 use std::fs;
@@ -10,10 +10,8 @@ use sha2::{Digest, Sha256};
 use tokio::process::Command;
 use tokio::sync::Mutex;
 
-use crate::firmware::zip_extract::{extract_zip_safely, find_firmware_root};
 use crate::firmware::{
-    FirmwareImageDigestDto, FirmwareProbeResultDto, FirmwareProfileDto, FirmwareSourceKind,
-    FirmwareSymbolsDigestDto,
+    FirmwareImageDigestDto, FirmwareProbeResultDto, FirmwareProfileDto, FirmwareSymbolsDigestDto,
 };
 use crate::storage::{now_unix_ms, read_json_or_default, write_json_atomic};
 use crate::upstream::{LaunchSource, ToolLaunchSpec};
@@ -32,10 +30,11 @@ struct StoredFirmwareProfile {
     id: String,
     label: String,
     firmware_dir: String,
-    source_kind: FirmwareSourceKind,
     fingerprint_sha256: String,
     symbols_count: u32,
     factory_archive: Option<String>,
+    #[serde(default)]
+    factory_config_dir: Option<String>,
     imported_at_ms: u64,
 }
 
@@ -46,29 +45,12 @@ impl StoredFirmwareProfile {
             id: self.id.clone(),
             label: self.label.clone(),
             firmware_dir: self.firmware_dir.clone(),
-            source_kind: self.source_kind,
             fingerprint_sha256: self.fingerprint_sha256.clone(),
             symbols_count: self.symbols_count,
             factory_archive: self.factory_archive.clone(),
+            factory_config_dir: self.factory_config_dir.clone(),
             imported_at_ms: self.imported_at_ms,
             valid_on_disk,
-        }
-    }
-}
-
-/// RAII 临时解压目录清理守卫，确保异常退出或校验失败时不遗留垃圾文件
-struct StagingDirGuard(Option<PathBuf>);
-
-impl StagingDirGuard {
-    fn disarm(&mut self) {
-        self.0 = None;
-    }
-}
-
-impl Drop for StagingDirGuard {
-    fn drop(&mut self) {
-        if let Some(dir) = self.0.take() {
-            let _ = fs::remove_dir_all(dir);
         }
     }
 }
@@ -77,7 +59,6 @@ impl Drop for StagingDirGuard {
 pub struct FirmwareVault {
     data_dir: PathBuf,
     manifest_path: PathBuf,
-    managed_root: PathBuf,
     tool_spec: LaunchSource<ToolLaunchSpec>,
     lock: Mutex<()>,
 }
@@ -85,11 +66,9 @@ pub struct FirmwareVault {
 impl FirmwareVault {
     pub fn new(data_dir: PathBuf, tool_spec: impl Into<LaunchSource<ToolLaunchSpec>>) -> Self {
         let manifest_path = data_dir.join("firmware_vault.json");
-        let managed_root = data_dir.join("firmware");
         Self {
             data_dir,
             manifest_path,
-            managed_root,
             tool_spec: tool_spec.into(),
             lock: Mutex::new(()),
         }
@@ -120,7 +99,6 @@ impl FirmwareVault {
         id: String,
         label: String,
         firmware_dir: PathBuf,
-        source_kind: FirmwareSourceKind,
         fingerprint_sha256: String,
         probe: &FirmwareProbeResultDto,
     ) -> StoredFirmwareProfile {
@@ -128,10 +106,10 @@ impl FirmwareVault {
             id,
             label,
             firmware_dir: firmware_dir.to_string_lossy().into_owned(),
-            source_kind,
             fingerprint_sha256,
             symbols_count: probe.symbols.count,
             factory_archive: probe.factory_archive.clone(),
+            factory_config_dir: probe.factory_config_dir.clone(),
             imported_at_ms: now_unix_ms(),
         }
     }
@@ -199,78 +177,14 @@ impl FirmwareVault {
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| Self::default_label_for_path(&canonical));
 
-        let profile = Self::build_profile(
-            id,
-            chosen_label,
-            canonical,
-            FirmwareSourceKind::Directory,
-            fingerprint,
-            &probe,
-        );
+        let profile = Self::build_profile(id, chosen_label, canonical, fingerprint, &probe);
         self.upsert_profile(profile).await
     }
 
-    /// 安全解压 `.zip` 固件归档、探测校验并托管至应用数据目录
-    pub async fn import_zip(
+    async fn upsert_profile(
         &self,
-        zip_path: &Path,
-        label: Option<String>,
+        profile: StoredFirmwareProfile,
     ) -> Result<FirmwareProfileDto, String> {
-        let staging_dir = self
-            .managed_root
-            .join(format!(".staging-{}-{}", now_unix_ms(), std::process::id()));
-        let mut guard = StagingDirGuard(Some(staging_dir.clone()));
-
-        let zip_clone = zip_path.to_path_buf();
-        let staging_clone = staging_dir.clone();
-        let fw_root = tokio::task::spawn_blocking(move || {
-            extract_zip_safely(&zip_clone, &staging_clone)?;
-            find_firmware_root(&staging_clone)
-        })
-        .await
-        .map_err(|e| format!("解压任务异常中断: {e}"))??;
-
-        let probe = self.probe_dir(&fw_root).await?;
-        let (id, fingerprint) = Self::compute_fingerprint(&probe);
-        let chosen_label = label
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| Self::default_label_for_path(zip_path));
-
-        let target_dir = self.managed_root.join(&id);
-        let fw_root_move = fw_root.clone();
-        let target_move = target_dir.clone();
-        let staging_cleanup = staging_dir.clone();
-        tokio::task::spawn_blocking(move || -> Result<(), String> {
-            fs::create_dir_all(target_move.parent().unwrap_or(&target_move))
-                .map_err(|e| format!("创建托管目录失败: {e}"))?;
-            if target_move.exists() {
-                fs::remove_dir_all(&target_move)
-                    .map_err(|e| format!("清理旧托管固件失败: {e}"))?;
-            }
-            fs::rename(&fw_root_move, &target_move)
-                .map_err(|e| format!("落盘托管固件目录失败: {e}"))?;
-            let _ = fs::remove_dir_all(staging_cleanup);
-            Ok(())
-        })
-        .await
-        .map_err(|e| format!("移动托管固件任务异常: {e}"))??;
-        guard.disarm();
-
-        // Why: 迁移至最终托管目录后再写入 `firmware_dir`，确保重新校准 `factory_archive` 路径。
-        let final_probe = self.probe_dir(&target_dir).await?;
-        let profile = Self::build_profile(
-            id,
-            chosen_label,
-            target_dir,
-            FirmwareSourceKind::Zip,
-            fingerprint,
-            &final_probe,
-        );
-        self.upsert_profile(profile).await
-    }
-
-    async fn upsert_profile(&self, profile: StoredFirmwareProfile) -> Result<FirmwareProfileDto, String> {
         let _guard = self.lock.lock().await;
         let _ = fs::create_dir_all(&self.data_dir);
         let mut manifest = read_json_or_default::<VaultManifestFile>(&self.manifest_path);
@@ -286,32 +200,15 @@ impl FirmwareVault {
         manifest.profiles.into_iter().map(|p| p.to_dto()).collect()
     }
 
-    pub async fn get_profile(&self, id: &str) -> Option<FirmwareProfileDto> {
-        let _guard = self.lock.lock().await;
-        let manifest = read_json_or_default::<VaultManifestFile>(&self.manifest_path);
-        manifest
-            .profiles
-            .into_iter()
-            .find(|p| p.id == id)
-            .map(|p| p.to_dto())
-    }
-
     pub async fn remove_profile(&self, id: &str) -> Result<bool, String> {
         let _guard = self.lock.lock().await;
         let mut manifest = read_json_or_default::<VaultManifestFile>(&self.manifest_path);
         let Some(pos) = manifest.profiles.iter().position(|p| p.id == id) else {
             return Ok(false);
         };
-        let removed = manifest.profiles.remove(pos);
+        // Why: 固件均按目录原位引用，移除档案仅删除索引，严禁删除用户的原始固件目录。
+        manifest.profiles.remove(pos);
         write_json_atomic(&self.manifest_path, &manifest)?;
-
-        // Why: 仅删除应用数据目录内由 ZIP 托管的固件副本；目录原位导入仅删除索引，严禁删除用户的原始固件目录。
-        if removed.source_kind == FirmwareSourceKind::Zip {
-            let p = PathBuf::from(&removed.firmware_dir);
-            if p.starts_with(&self.managed_root) && p.exists() {
-                let _ = fs::remove_dir_all(p);
-            }
-        }
         Ok(true)
     }
 }
@@ -386,6 +283,10 @@ fn parse_probe_json(val: &serde_json::Value) -> Result<FirmwareProbeResultDto, S
             .get("factory_archive")
             .and_then(|v| v.as_str())
             .map(ToString::to_string),
+        factory_config_dir: val
+            .get("factory_config_dir")
+            .and_then(|v| v.as_str())
+            .map(ToString::to_string),
         milestones,
     })
 }
@@ -394,24 +295,22 @@ fn parse_probe_json(val: &serde_json::Value) -> Result<FirmwareProbeResultDto, S
 mod tests {
     use super::*;
     use crate::upstream::UpstreamConfig;
-    use std::io::Write;
-    use zip::write::SimpleFileOptions;
-    use zip::ZipWriter;
 
     fn create_synthetic_fw(dir: &Path) {
-        fs::create_dir_all(dir).unwrap();
-        fs::write(dir.join("ROM"), b"SYNTHETIC_ROM_IMAGE_" .repeat(16)).unwrap();
-        fs::write(dir.join("SECONDARY_ROM"), b"SYNTHETIC_SEC_ROM_" .repeat(8)).unwrap();
-        fs::write(dir.join("DEMAND_PAGING_ROM0"), b"SYNTHETIC_DP0_" .repeat(16)).unwrap();
+        fs::create_dir_all(dir.join("config")).unwrap();
+        fs::write(dir.join("ROM"), b"SYNTHETIC_ROM_IMAGE_".repeat(16)).unwrap();
+        fs::write(dir.join("SECONDARY_ROM"), b"SYNTHETIC_SEC_ROM_".repeat(8)).unwrap();
+        fs::write(dir.join("DEMAND_PAGING_ROM0"), b"SYNTHETIC_DP0_".repeat(16)).unwrap();
         fs::write(
             dir.join("synthetic.sym"),
             "0x00000000 A INT_Initialize\n0x00100000 T MMI_task\n0x00200000 T IdleTask\n0x00300000 T EntryIdleScreen\n",
         )
         .unwrap();
+        fs::write(dir.join("config/Resource.irf"), b"IRF_OK").unwrap();
     }
 
     #[tokio::test]
-    async fn vault_probe_import_dir_import_zip_and_remove_safety() {
+    async fn vault_probe_import_dir_and_remove_safety() {
         let upstream = UpstreamConfig::load_default().expect("load upstream config");
         let tool_spec = upstream.tool_launch_spec().expect("tool launch spec");
 
@@ -421,54 +320,28 @@ mod tests {
         let user_fw_dir = root.join("user_fw");
         create_synthetic_fw(&user_fw_dir);
 
-        let vault = FirmwareVault::new(data_dir.clone(), tool_spec);
+        let vault = FirmwareVault::new(data_dir, tool_spec);
 
-        // 1. 原位导入目录并核验探测字段
         let dir_profile = vault
             .import_directory(&user_fw_dir, Some("合成测试固件".to_string()))
             .await
             .expect("import synthetic directory");
-        assert_eq!(dir_profile.source_kind, FirmwareSourceKind::Directory);
         assert_eq!(dir_profile.symbols_count, 4);
         assert!(dir_profile.valid_on_disk);
+        assert!(dir_profile.factory_config_dir.is_some());
         assert_eq!(
             PathBuf::from(&dir_profile.firmware_dir),
             fs::canonicalize(&user_fw_dir).unwrap()
         );
 
+        let list = vault.list_profiles().await;
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].id, dir_profile.id);
+
         // 移除原位引用档案不得删除用户的原始目录
         assert!(vault.remove_profile(&dir_profile.id).await.unwrap());
         assert!(user_fw_dir.is_dir());
-
-        // 2. ZIP 归档托管导入（先移除后再导入，且用不同内层命名确认移除时会清理托管目录）
-        let zip_path = root.join("synthetic_fw.zip");
-        {
-            let f = fs::File::create(&zip_path).unwrap();
-            let mut zw = ZipWriter::new(f);
-            let opt = SimpleFileOptions::default();
-            for name in ["ROM", "SECONDARY_ROM", "DEMAND_PAGING_ROM0", "synthetic.sym"] {
-                zw.start_file(format!("nested_fw/{name}"), opt).unwrap();
-                zw.write_all(&fs::read(user_fw_dir.join(name)).unwrap())
-                    .unwrap();
-            }
-            zw.finish().unwrap();
-        }
-
-        let zip_profile = vault
-            .import_zip(&zip_path, None)
-            .await
-            .expect("import synthetic zip");
-        assert_eq!(zip_profile.source_kind, FirmwareSourceKind::Zip);
-        assert!(PathBuf::from(&zip_profile.firmware_dir).starts_with(data_dir.join("firmware")));
-        assert!(PathBuf::from(&zip_profile.firmware_dir).join("ROM").is_file());
-
-        let list = vault.list_profiles().await;
-        assert_eq!(list.len(), 1);
-        assert_eq!(list[0].id, zip_profile.id);
-
-        // 移除 ZIP 托管档案时应同步清理托管副本目录
-        assert!(vault.remove_profile(&zip_profile.id).await.unwrap());
-        assert!(!PathBuf::from(&zip_profile.firmware_dir).exists());
+        assert!(vault.list_profiles().await.is_empty());
 
         let _ = fs::remove_dir_all(&root);
     }
