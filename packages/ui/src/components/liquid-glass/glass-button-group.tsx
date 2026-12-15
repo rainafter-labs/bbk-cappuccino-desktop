@@ -72,6 +72,8 @@ export type GlassButtonGroupProps = {
   loop?: boolean
   /** `quick`: a label or an icon that changes comes in over 250 ms instead of about 400 (Emil Kowalski's timings). Default: the page's tempo (`setGlassTempo`), else `default`. Set on the outermost group. */
   tempo?: GlassTempo
+  /** 显式声明为纯分组间距容器（不渲染外层玻璃），避免热更新或子组被菜单包裹时误绘底层。 */
+  container?: boolean
   className?: string
 } & Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'className'>
 
@@ -155,6 +157,18 @@ const fallback: Record<GlassMaterial, string> = {
   tinted: '',
 }
 
+const GLASS_BUTTON_GROUP_MARKER = Symbol.for('liquid-glass.GlassButtonGroup')
+
+function isGlassButtonGroupElement(child: ReactNode): boolean {
+  if (!isValidElement(child)) return false
+  if (child.type === GlassButtonGroup) return true
+  // Why: Vite Fast Refresh 或模块重载后 `child.type` 与当前函数引用可能不同，使用全局 Symbol 标识保证跨热更新判定稳定。
+  return (
+    (typeof child.type === 'function' || (typeof child.type === 'object' && child.type !== null)) &&
+    Reflect.get(child.type, GLASS_BUTTON_GROUP_MARKER) === true
+  )
+}
+
 export function GlassButtonGroup({
   children,
   orientation = 'horizontal',
@@ -164,6 +178,7 @@ export function GlassButtonGroup({
   disabled,
   loop,
   tempo,
+  container = false,
   className = '',
   ...rest
 }: GlassButtonGroupProps) {
@@ -172,7 +187,7 @@ export function GlassButtonGroup({
   const popup = useContext(GlassPopupContext)
   // A group of groups is only a row (or a stack) with space between them: each inner group
   // is its own body of glass, so some actions sit together and some apart.
-  if (Children.toArray(children).some((child) => isValidElement(child) && child.type === GlassButtonGroup)) {
+  if (container || Children.toArray(children).some(isGlassButtonGroupElement)) {
     return (
       <Frame orientation={orientation} disabled={disabled} loop={loop} data-glass-tempo={tempo} className={`inline-flex shrink-0 gap-2 ${vertical ? 'flex-col items-stretch' : 'items-center'} ${className}`} {...rest}>
         {children}
@@ -287,5 +302,7 @@ export function GlassButtonGroupText({ children, className = '', ...rest }: { ch
     </span>
   )
 }
+
+Object.defineProperty(GlassButtonGroup, GLASS_BUTTON_GROUP_MARKER, { value: true })
 
 export default GlassButtonGroup

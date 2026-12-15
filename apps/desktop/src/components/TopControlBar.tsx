@@ -60,7 +60,7 @@ export function TopControlBar({ onPowerOrBoot, onRunControl, onSetSpeed, onScree
   return (
     <header className="lg-toolbar">
       <div className="lg-toolbar-clusters">
-        <GlassButtonGroup aria-label={t.runtimeControls} tempo="quick">
+        <GlassButtonGroup container aria-label={t.runtimeControls} tempo="quick">
           <GlassButtonGroup material="clear">
             <GlassButtonGroupItem
               id="power-control"
@@ -134,7 +134,7 @@ export function TopControlBar({ onPowerOrBoot, onRunControl, onSetSpeed, onScree
           </GlassPopoverContent>
         </GlassPopover>
 
-        <GlassButtonGroup aria-label={t.viewTools} tempo="quick">
+        <GlassButtonGroup container aria-label={t.viewTools} tempo="quick">
           <GlassMenu opening="stretch" tempo="quick">
             <GlassButtonGroup material="clear">
               <GlassMenuTrigger asChild>
