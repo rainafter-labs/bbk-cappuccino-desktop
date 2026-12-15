@@ -105,6 +105,8 @@ export const EN_US_MESSAGES: AppMessages = {
   complianceBody: 'No stock firmware is included. For personal and educational use only.',
   complianceCheck: 'I confirm I legally own the selected firmware',
   complianceFooterAccepted: 'No stock firmware is included; for personal & educational use only. Ownership confirmed.',
+  settingsLoadFailed: 'Failed to load app settings. Retry to enable firmware selection and confirmation.',
+  retryBtn: 'Retry',
   cameraApiMissing: 'This WebView does not provide camera capture.',
   tryMockBtn: 'Preview 3D',
   probingTip: 'Checking firmware…',

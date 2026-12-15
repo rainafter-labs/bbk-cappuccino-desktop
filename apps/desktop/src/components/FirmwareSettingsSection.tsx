@@ -34,10 +34,14 @@ export function FirmwareSettingsSection({
   const open = useAppStore((s) => s.settingsOpen);
   const locale = useAppStore((s) => s.locale);
   const hydrated = useAppStore((s) => s.hydrated);
+  const hydrating = useAppStore((s) => s.hydrating);
+  const hydrateError = useAppStore((s) => s.hydrateError);
   const complianceAccepted = useAppStore((s) => s.complianceAccepted);
   const firmwareDir = useAppStore((s) => s.firmwareDir);
   const bootOptions = useAppStore((s) => s.bootOptions);
+  const ensureHydrated = useAppStore((s) => s.ensureHydrated);
   const updatePrefs = useAppStore((s) => s.updatePrefs);
+  const clearFirmwareDir = useAppStore((s) => s.clearFirmwareDir);
   const setSettingsOpen = useAppStore((s) => s.setSettingsOpen);
 
   const sdMounted = useEmulatorStore((s) => s.sdMounted);
@@ -58,6 +62,12 @@ export function FirmwareSettingsSection({
     errorRecord && (errorRecord.dir === firmwareDir || errorRecord.dir === null) ? errorRecord.message : null;
   const isProbing = Boolean(open && isTauriEnv && firmwareDir && !probeSummary && !errorMsg);
   const busy = picking || isProbing;
+
+  // Why: 打开固件页签时若发现设置尚未水合（如偶发初始化失败或热更新重置 store），主动触发补拉以解除按钮与复选框禁用态。
+  useEffect(() => {
+    if (!open || hydrated || hydrating || hydrateError) return;
+    void ensureHydrated(isTauriEnv);
+  }, [open, hydrated, hydrating, hydrateError, ensureHydrated, isTauriEnv]);
 
   useEffect(() => {
     if (!open || !isTauriEnv || !firmwareDir) {
@@ -110,7 +120,7 @@ export function FirmwareSettingsSection({
 
   const handleClearFirmwareDir = () => {
     if (busy) return;
-    updatePrefs({ firmwareDir: null }, true);
+    clearFirmwareDir();
     setProbeRecord(null);
     setErrorRecord(null);
     setShowProbeDetail(false);
@@ -158,6 +168,24 @@ export function FirmwareSettingsSection({
 
   return (
     <>
+      {!hydrated && hydrateError && (
+        <StatusNotice
+          tone="danger"
+          title={t.settingsLoadFailed}
+          actions={
+            <PanelButton
+              size="xs"
+              disabled={hydrating}
+              onClick={() => void ensureHydrated(isTauriEnv, { force: true })}
+            >
+              {t.retryBtn}
+            </PanelButton>
+          }
+        >
+          {hydrateError}
+        </StatusNotice>
+      )}
+
       {isTauriEnv && (
         <section className="lg-group">
           <div className="lg-group-header">

@@ -103,6 +103,8 @@ export const ZH_CN_MESSAGES = {
   complianceBody: '本软件不含任何原厂固件，仅用于学习与个人体验。',
   complianceCheck: '我确认所选固件为本人合法持有',
   complianceFooterAccepted: '本软件不含任何原厂固件，仅用于学习与个人体验；已确认所选固件为本人合法持有。',
+  settingsLoadFailed: '应用设置加载失败，请重试以启用固件选择与确认。',
+  retryBtn: '重试',
   cameraApiMissing: '当前 WebView 未提供摄像头采集接口。',
   tryMockBtn: '仅预览 3D',
   probingTip: '正在校验固件…',

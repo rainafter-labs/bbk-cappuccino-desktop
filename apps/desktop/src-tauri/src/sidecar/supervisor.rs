@@ -64,6 +64,8 @@ pub struct SidecarSupervisor {
     bridge: BridgeHub,
     seq: Arc<AtomicU32>,
     session: Arc<Mutex<Option<ActiveSession>>>,
+    // Why: 使用独立原子状态位供 `get_runtime_info` 无阻塞读取，避免 sidecar 握手持锁期间阻塞前端初始化查询。
+    running: Arc<AtomicBool>,
     lifecycle: Arc<Mutex<()>>,
     cancel_handshake: watch::Sender<()>,
     pong_waiter: Arc<Mutex<Option<oneshot::Sender<PongPayload>>>>,
@@ -77,6 +79,7 @@ impl SidecarSupervisor {
             bridge,
             seq: Arc::new(AtomicU32::new(1)),
             session: Arc::new(Mutex::new(None)),
+            running: Arc::new(AtomicBool::new(false)),
             lifecycle: Arc::new(Mutex::new(())),
             cancel_handshake: watch::channel(()).0,
             pong_waiter: Arc::new(Mutex::new(None)),
@@ -93,7 +96,7 @@ impl SidecarSupervisor {
     }
 
     pub async fn is_running(&self) -> bool {
-        self.session.lock().await.is_some()
+        self.running.load(Ordering::Acquire)
     }
 
     pub async fn start(&self) -> Result<HelloAckPayload, SidecarError> {
@@ -269,6 +272,7 @@ impl SidecarSupervisor {
         let pong_waiter = self.pong_waiter.clone();
         let shutdown_waiter = self.shutdown_waiter.clone();
         let session_ref = self.session.clone();
+        let running_reader = self.running.clone();
         let stopping_reader = stopping.clone();
         let stderr_tail_reader = stderr_tail.clone();
         let reader_task = tokio::spawn(async move {
@@ -329,6 +333,7 @@ impl SidecarSupervisor {
                 }
                 let mut exit_desc = "unexpected stdout EOF".to_string();
                 if let Some(mut active) = slot.take() {
+                    running_reader.store(false, Ordering::Release);
                     active.heartbeat_task.abort();
                     active.writer_task.abort();
                     match tokio::time::timeout(Duration::from_millis(500), active.child.wait()).await {
@@ -405,6 +410,7 @@ impl SidecarSupervisor {
             stopping,
             hello_ack: ack.clone(),
         });
+        self.running.store(true, Ordering::Release);
 
         Ok(ack)
     }
@@ -445,8 +451,14 @@ impl SidecarSupervisor {
         let mut active = {
             let mut guard = self.session.lock().await;
             match guard.take() {
-                Some(s) => s,
-                None => return Ok(ShutdownAckPayload { flushed: true }),
+                Some(s) => {
+                    self.running.store(false, Ordering::Release);
+                    s
+                }
+                None => {
+                    self.running.store(false, Ordering::Release);
+                    return Ok(ShutdownAckPayload { flushed: true });
+                }
             }
         };
 

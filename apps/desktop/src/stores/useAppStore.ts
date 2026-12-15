@@ -12,6 +12,7 @@ import {
 import { type AppSettings_Serialize, commands } from '@/bindings';
 import { DEFAULT_APP_PREFS, type PersistentAppPrefs, prefsToSettingsDto, sanitizeAppPrefs } from '@/stores/prefsCodec';
 import type { SettingsTab, ToastNotice } from '@/types';
+import { sleep } from '@/utils/timing';
 
 const LOCAL_STORAGE_KEY = 'bbk_cappuccino_settings_v1';
 
@@ -20,6 +21,8 @@ sceneActor.start();
 
 export interface AppStoreState extends PersistentAppPrefs {
   hydrated: boolean;
+  hydrating: boolean;
+  hydrateError: string | null;
   settingsOpen: boolean;
   settingsTab: SettingsTab;
   sceneMode: SceneMode;
@@ -32,7 +35,9 @@ export interface AppStoreState extends PersistentAppPrefs {
 
   hydrate: (raw: Partial<AppSettings_Serialize>) => void;
   hydrateFromBrowserStorage: () => void;
+  ensureHydrated: (isTauriEnv: boolean, options?: { force?: boolean }) => Promise<boolean>;
   updatePrefs: (patch: Partial<PersistentAppPrefs>, immediate?: boolean) => void;
+  clearFirmwareDir: () => void;
   dispatchScene: (event: SceneMachineEvent) => void;
   setCameraMode: (mode: CameraInteractionMode) => void;
   jumpCameraPreset: (preset: I518InspectPreset) => void;
@@ -49,6 +54,7 @@ export interface AppStoreState extends PersistentAppPrefs {
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
+let hydrateInFlight: Promise<boolean> | null = null;
 
 export function flushAppPrefsNow(prefs: PersistentAppPrefs): Promise<void> {
   const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -130,6 +136,8 @@ export const useAppStore = create<AppStoreState>((set, get) => {
   return {
     ...DEFAULT_APP_PREFS,
     hydrated: false,
+    hydrating: false,
+    hydrateError: null,
     settingsOpen: false,
     settingsTab: 'general',
     sceneMode: 'use',
@@ -147,6 +155,8 @@ export const useAppStore = create<AppStoreState>((set, get) => {
         ...clean,
         sceneMode: clean.cameraMode,
         hydrated: true,
+        hydrating: false,
+        hydrateError: null,
       });
     },
 
@@ -167,7 +177,45 @@ export const useAppStore = create<AppStoreState>((set, get) => {
         ...loaded,
         sceneMode: loaded.cameraMode,
         hydrated: true,
+        hydrating: false,
+        hydrateError: null,
       });
+    },
+
+    ensureHydrated: (isTauriEnv, options) => {
+      if (!options?.force && get().hydrated) {
+        return Promise.resolve(true);
+      }
+      if (!isTauriEnv) {
+        get().hydrateFromBrowserStorage();
+        return Promise.resolve(true);
+      }
+      if (hydrateInFlight) {
+        return hydrateInFlight;
+      }
+
+      // Why: 单飞去重并内置一次短退避重试，既避免多处触发重复 IPC，也防止偶发初始化失败导致 `hydrated` 永久锁死。
+      set({ hydrating: true, hydrateError: null });
+      hydrateInFlight = (async () => {
+        let lastErr: unknown = null;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            const settings = await commands.settingsGet();
+            get().hydrate(settings);
+            return true;
+          } catch (err) {
+            lastErr = err;
+            if (attempt === 0) {
+              await sleep(150);
+            }
+          }
+        }
+        set({ hydrating: false, hydrateError: String(lastErr) });
+        return false;
+      })().finally(() => {
+        hydrateInFlight = null;
+      });
+      return hydrateInFlight;
     },
 
     updatePrefs: (patch, immediate = false) => {
@@ -198,7 +246,15 @@ export const useAppStore = create<AppStoreState>((set, get) => {
         syncFromActor(false);
       }
 
-      persistPrefs(next, immediate);
+      // Why: 仅在完成水合后写盘，避免设置尚未载入时以默认值覆盖磁盘上已持久化的用户配置。
+      if (cur.hydrated) {
+        persistPrefs(next, immediate);
+      }
+    },
+
+    clearFirmwareDir: () => {
+      // Why: 清除固件目录后必须同步撤回合规确认，确保界面回到需要重新同意固件合法持有的状态。
+      get().updatePrefs({ firmwareDir: null, complianceAccepted: false }, true);
     },
 
     dispatchScene: (event) => {

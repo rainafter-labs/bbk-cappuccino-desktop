@@ -37,6 +37,8 @@ export interface UseEmuSessionOptions {
 export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
   const [manifest, setManifest] = useState<I518ManifestV1 | null>(null);
   const transportMode = useEmulatorStore((s) => s.transportMode);
+  const hydrated = useAppStore((s) => s.hydrated);
+  const hydrateError = useAppStore((s) => s.hydrateError);
 
   const pendingKeyTsRef = useRef<number | null>(null);
   const bootStartedRef = useRef(false);
@@ -173,6 +175,24 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
     return status;
   }, [isTauriEnv]);
 
+  // Why: `useAppStore` 为模块级单例，开发态热更新或 store 重建会使 `hydrated` 回到 false，而组件级 `bootStartedRef` 仍为 true；
+  // 独立监听未水合态自动补拉，确保无需重启即可恢复设置读写与固件确认交互。
+  useEffect(() => {
+    if (hydrated || hydrateError) return;
+    let cancelled = false;
+    void useAppStore
+      .getState()
+      .ensureHydrated(isTauriEnv)
+      .then((ok) => {
+        if (!cancelled && ok) {
+          useEmulatorStore.getState().setPowerEnvState(useAppStore.getState().powerEnv);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [hydrated, hydrateError, isTauriEnv]);
+
   useEffect(() => {
     if (bootStartedRef.current) return;
     bootStartedRef.current = true;
@@ -181,7 +201,7 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
       typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('p0bench') === '1';
 
     if (!isTauriEnv) {
-      useAppStore.getState().hydrateFromBrowserStorage();
+      void useAppStore.getState().ensureHydrated(false);
       const app = useAppStore.getState();
       useEmulatorStore.getState().setPowerEnvState(app.powerEnv);
       if (!isUrlBench && !app.complianceAccepted) {
@@ -191,39 +211,47 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
     }
 
     void (async () => {
-      try {
-        const [info, settings, gpuStatus] = await Promise.all([
-          invoke<RuntimeInfo>('get_runtime_info'),
-          commands.settingsGet(),
-          commands.gpuGetStatus().catch(() => null),
-        ]);
+      // Why: 设置水合与 `get_runtime_info` 解耦并行，避免运行时探测异常或握手锁阻塞连带锁死固件确认界面。
+      const [hydrateOk, info, gpuStatus] = await Promise.all([
+        useAppStore.getState().ensureHydrated(true),
+        invoke<RuntimeInfo>('get_runtime_info').catch((err) => {
+          useEmulatorStore.getState().appendLog(`get_runtime_info failed: ${String(err)}`);
+          return null;
+        }),
+        commands.gpuGetStatus().catch(() => null),
+      ]);
 
-        const emu = useEmulatorStore.getState();
+      const emu = useEmulatorStore.getState();
+      if (info) {
         emu.setRuntimeInfo(info);
         emu.setSidecarConnected(info.sidecarRunning);
-        if (gpuStatus) emu.setGpuStatus(gpuStatus);
+      }
+      if (gpuStatus) emu.setGpuStatus(gpuStatus);
 
-        const app = useAppStore.getState();
-        app.hydrate(settings);
-        emu.setPowerEnvState(useAppStore.getState().powerEnv);
-
-        if (info.autoBench || isUrlBench) {
-          return;
-        }
-
-        const savedDir = useAppStore.getState().firmwareDir;
-        if (info.launch && settings.complianceAccepted && savedDir) {
-          await bootFirmwareDir(savedDir, {
-            skipBootAnim: settings.bootOptions.skipBootAnim,
-            virtualSim: settings.bootOptions.virtualSim,
-            enableNet: settings.bootOptions.enableNet,
-            sdDir: settings.bootOptions.sdDir,
-          });
-        } else {
+      const app = useAppStore.getState();
+      if (!hydrateOk) {
+        emu.appendLog(`Startup settings hydration failed: ${app.hydrateError ?? 'unknown'}`);
+        if (!info?.autoBench && !isUrlBench) {
           app.openSettings('firmware');
         }
-      } catch (err) {
-        useEmulatorStore.getState().appendLog(`Startup init failed: ${String(err)}`);
+        return;
+      }
+
+      emu.setPowerEnvState(app.powerEnv);
+
+      if (info?.autoBench || isUrlBench) {
+        return;
+      }
+
+      if (info?.launch && app.complianceAccepted && app.firmwareDir) {
+        await bootFirmwareDir(app.firmwareDir, {
+          skipBootAnim: app.bootOptions.skipBootAnim,
+          virtualSim: app.bootOptions.virtualSim,
+          enableNet: app.bootOptions.enableNet,
+          sdDir: app.bootOptions.sdDir,
+        });
+      } else {
+        app.openSettings('firmware');
       }
     })();
   }, [isTauriEnv, bootFirmwareDir]);
