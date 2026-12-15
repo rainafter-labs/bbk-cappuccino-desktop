@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { EmuFrameEvent } from '@bbk-cappuccino/emu-client';
-import type { FirmwareProfileDto_Serialize, GpuStatusDto_Serialize } from '@/bindings';
+import type { GpuStatusDto_Serialize } from '@/bindings';
 import type { EmulatorPhase, RuntimeInfo, TransportMode } from '@/types';
 
 export interface EmulatorStoreState {
@@ -31,8 +31,6 @@ export interface EmulatorStoreState {
   lastError: string | null;
   loadError: string | null;
   runtimeInfo: RuntimeInfo | null;
-  firmwareProfiles: FirmwareProfileDto_Serialize[];
-  localDefaultFirmwareDir: string | null;
 
   setTransportMode: (mode: TransportMode) => void;
   setPhase: (phase: EmulatorPhase) => void;
@@ -57,8 +55,6 @@ export interface EmulatorStoreState {
   setLastError: (err: string | null) => void;
   setLoadError: (err: string | null) => void;
   setRuntimeInfo: (info: RuntimeInfo | null) => void;
-  setFirmwareProfiles: (profiles: FirmwareProfileDto_Serialize[]) => void;
-  setLocalDefaultFirmwareDir: (dir: string | null) => void;
 }
 
 const isTauriDefault = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -91,8 +87,6 @@ export const useEmulatorStore = create<EmulatorStoreState>((set) => ({
   lastError: null,
   loadError: null,
   runtimeInfo: null,
-  firmwareProfiles: [],
-  localDefaultFirmwareDir: null,
 
   setTransportMode: (transportMode) => set({ transportMode }),
   setPhase: (phase) => set({ phase }),
@@ -132,6 +126,4 @@ export const useEmulatorStore = create<EmulatorStoreState>((set) => ({
   setLastError: (lastError) => set({ lastError }),
   setLoadError: (loadError) => set({ loadError }),
   setRuntimeInfo: (runtimeInfo) => set({ runtimeInfo }),
-  setFirmwareProfiles: (firmwareProfiles) => set({ firmwareProfiles }),
-  setLocalDefaultFirmwareDir: (localDefaultFirmwareDir) => set({ localDefaultFirmwareDir }),
 }));

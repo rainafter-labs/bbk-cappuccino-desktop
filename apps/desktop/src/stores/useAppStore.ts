@@ -90,7 +90,7 @@ function persistPrefs(prefs: PersistentAppPrefs, immediate = false): void {
 function pickPersistentSnapshot(s: PersistentAppPrefs): PersistentAppPrefs {
   return {
     complianceAccepted: s.complianceAccepted,
-    activeFirmwareId: s.activeFirmwareId,
+    firmwareDir: s.firmwareDir,
     variant: s.variant,
     quality: s.quality,
     renderOptions: s.renderOptions,

@@ -14,7 +14,7 @@ use std::sync::Arc;
 use tauri::State;
 
 use crate::bridge::BridgeHub;
-use crate::firmware::FirmwareVault;
+use crate::firmware::FirmwareProber;
 use crate::gpu::AppliedGpuRuntime;
 use crate::settings::SettingsStore;
 use crate::sidecar::SidecarSupervisor;
@@ -26,7 +26,7 @@ pub struct AppState {
     pub supervisor: SidecarSupervisor,
     pub bridge: BridgeHub,
     pub settings: SettingsStore,
-    pub vault: FirmwareVault,
+    pub firmware_prober: FirmwareProber,
     pub applied_gpu: AppliedGpuRuntime,
     // Why: 通过 Notify 解耦自动基准测试退出与显卡切换重启信号，避免在泛型 `specta_builder<R>` 内定义泛型命令触发 Rust E0401。
     pub exit_notify: Arc<tokio::sync::Notify>,
@@ -40,13 +40,13 @@ impl AppState {
         let bridge = BridgeHub::new();
         let supervisor = SidecarSupervisor::new(spec, bridge.clone());
         let settings = SettingsStore::new(data_dir.clone());
-        let vault = FirmwareVault::new(data_dir.clone(), tool_spec);
+        let firmware_prober = FirmwareProber::new(tool_spec);
         Self {
             data_dir,
             supervisor,
             bridge,
             settings,
-            vault,
+            firmware_prober,
             applied_gpu,
             exit_notify: Arc::new(tokio::sync::Notify::new()),
             restart_notify: Arc::new(tokio::sync::Notify::new()),
@@ -103,10 +103,6 @@ pub fn specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             settings::settings_get,
             settings::settings_update,
             firmware::firmware_probe,
-            firmware::firmware_list,
-            firmware::firmware_import_dir,
-            firmware::firmware_remove,
-            firmware::firmware_detect_local_default,
             sidecar::sidecar_start,
             sidecar::sidecar_boot,
             sidecar::sidecar_stop,

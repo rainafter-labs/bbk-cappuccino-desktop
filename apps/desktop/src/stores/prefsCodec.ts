@@ -13,7 +13,7 @@ import type { BootPreferencesState, PowerEnvPreferencesState } from '@/types';
 
 export interface PersistentAppPrefs {
   complianceAccepted: boolean;
-  activeFirmwareId: string | null;
+  firmwareDir: string | null;
   variant: I518Variant;
   quality: QualityTier;
   renderOptions: RenderOptions;
@@ -33,7 +33,7 @@ export interface PersistentAppPrefs {
 
 export const DEFAULT_APP_PREFS: PersistentAppPrefs = {
   complianceAccepted: false,
-  activeFirmwareId: null,
+  firmwareDir: null,
   variant: 'White',
   quality: 'high',
   renderOptions: getDefaultRenderOptions('high'),
@@ -131,7 +131,7 @@ export function sanitizeAppPrefs(raw: Partial<AppSettings_Serialize>): Persisten
 
   return {
     complianceAccepted: Boolean(raw.complianceAccepted),
-    activeFirmwareId: raw.activeFirmwareId ?? null,
+    firmwareDir: typeof raw.firmwareDir === 'string' && raw.firmwareDir.trim() ? raw.firmwareDir.trim() : null,
     variant,
     quality,
     renderOptions,
@@ -166,7 +166,7 @@ export function sanitizeAppPrefs(raw: Partial<AppSettings_Serialize>): Persisten
 export function prefsToSettingsDto(prefs: PersistentAppPrefs): AppSettings_Deserialize {
   return {
     complianceAccepted: prefs.complianceAccepted,
-    activeFirmwareId: prefs.activeFirmwareId,
+    firmwareDir: prefs.firmwareDir,
     variant: prefs.variant,
     quality: prefs.quality,
     renderOptions: {

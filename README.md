@@ -31,7 +31,7 @@ flowchart LR
     ROOT["bbk-cappuccino<br/>(工作区编排 · 联合验证 · 五平台打包)"] -.->|"just sync / resolve<br/>release.lock.json"| CORE
     CORE -->|"RGB24 帧 / 按键状态 / 背光"| SCENE
     CORE -->|"8 通道 PCM/WAV 指令"| AUDIO["packages/audio<br/>(WebAudio 混音与缓存)"]
-    SCENE --> UI["apps/desktop/src<br/>(React 19 · 设置 / 键位 / 固件库)"]
+    SCENE --> UI["apps/desktop/src<br/>(React 19 · 设置 / 键位 / 固件)"]
     AUDIO --> UI
 ```
 
@@ -64,7 +64,7 @@ flowchart LR
 ### 3. 音频管线、固件保险库与外设控制（`packages/audio` · `apps/desktop`）
 
 - **8 通道 WebAudio 混音器**（[engine.ts](packages/audio/src/engine.ts)）：消费 sidecar 下发的 `AudioHas` / `AudioLoad` / `AudioPlay` / `AudioPause` / `AudioResume` / `AudioStop` / `AudioVolume` / `AudioRoute` 指令，通过 8 路独立增益通道汇入 `deviceBus -> masterGain -> destination`，配合 LRU `AudioBufferCache` 与流式 WAV 归一化解码（[wav.ts](packages/audio/src/wav.ts)）。（注：`deviceBus` 为后续空间化节点预留了图边界，当前版本仅在 [diagnostics.ts](apps/desktop/src/diagnostics.ts) 的硬件自检中探测 WebView 的 `PannerNode(HRTF)` 支持情况，尚未在音频图中挂载空间声像与混响节点。）
-- **固件校验与安全导入**（[FirmwareSettingsSection.tsx](apps/desktop/src/components/FirmwareSettingsSection.tsx) · [vault.rs](apps/desktop/src-tauri/src/firmware/vault.rs)）：首次启动需勾选合规确认；支持导入本地固件目录或 `.zip` 归档，调用上游工具计算 `ROM`、`SECONDARY_ROM`、`DEMAND_PAGING_ROM0` 与 `.sym` 的文件大小及 SHA-256，校验 4 个内核启动里程碑（`INT_Initialize`、`MMI_task`、`IdleTask`、`EntryIdleScreen`）并保存至本地档案库。
+- **固件目录选择与校验**（[FirmwareSettingsSection.tsx](apps/desktop/src/components/FirmwareSettingsSection.tsx) · [probe.rs](apps/desktop/src-tauri/src/firmware/probe.rs)）：与 SD 卡目录一致的单目录选择交互，内置合规声明与合法持有确认；调用上游工具校验 `ROM`、`SECONDARY_ROM`、`DEMAND_PAGING_ROM0` 与 `.sym` 的文件大小、SHA-256 及 4 个内核启动里程碑（`INT_Initialize`、`MMI_task`、`IdleTask`、`EntryIdleScreen`）。
 - **开机选项与外设状态**：可在设置中配置跳过开机动画、虚拟 SIM 卡、允许联网、挂载/弹出虚拟 SD 卡镜像（`.img`），以及实时同步有线耳机（音频路由切换）、USB 充电开关与 `5%–100%` 电池电量。
 
 ### 4. 双运行时 Rust 中枢与协议边界（`apps/desktop/src-tauri` · `packages/protocol`）

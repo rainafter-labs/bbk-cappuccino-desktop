@@ -8,7 +8,6 @@ import {
   GlassDialogTitle,
   GlassTabs,
 } from '@bbk-cappuccino/ui';
-import type { FirmwareProfileDto_Serialize } from '@/bindings';
 import { DiagnosticsSettingsSection } from '@/components/DiagnosticsSettingsSection';
 import { FirmwareSettingsSection } from '@/components/FirmwareSettingsSection';
 import { SettingsBodySections } from '@/components/SettingsBodySections';
@@ -22,7 +21,6 @@ export interface SettingsModalProps {
   onRefreshGpuStatus?: () => Promise<unknown>;
   onRestartApp?: () => Promise<void>;
   onSetPowerEnv: (patch: { batteryPct?: number; charger?: boolean; headset?: boolean }) => void;
-  onRefreshProfiles: () => Promise<FirmwareProfileDto_Serialize[]>;
   onBootFirmware: (firmwareDir: string | undefined, opts: BootPreferencesState) => Promise<void>;
   onToggleSd: () => void;
   onPickSdDir: () => void;
@@ -32,7 +30,7 @@ export interface SettingsModalProps {
   onPing: () => Promise<void>;
   onRestartSidecar: () => Promise<void>;
   onStopSidecar: () => Promise<void>;
-  onBootDefault: () => Promise<void>;
+  onBootCurrentFirmware: () => Promise<void>;
   onPickFirmwareAndBoot: () => Promise<void>;
   onRunControl: (op: 'pause' | 'resume' | 'reset') => void;
 }
@@ -44,7 +42,6 @@ export function SettingsModal({
   onRefreshGpuStatus,
   onRestartApp,
   onSetPowerEnv,
-  onRefreshProfiles,
   onBootFirmware,
   onToggleSd,
   onPickSdDir,
@@ -54,32 +51,21 @@ export function SettingsModal({
   onPing,
   onRestartSidecar,
   onStopSidecar,
-  onBootDefault,
+  onBootCurrentFirmware,
   onPickFirmwareAndBoot,
   onRunControl,
 }: SettingsModalProps) {
   const open = useAppStore((s) => s.settingsOpen);
   const section = useAppStore((s) => s.settingsTab);
   const locale = useAppStore((s) => s.locale);
-  const complianceAccepted = useAppStore((s) => s.complianceAccepted);
   const setSettingsOpen = useAppStore((s) => s.setSettingsOpen);
   const setSettingsTab = useAppStore((s) => s.setSettingsTab);
 
   const headingId = useId();
   const t = MESSAGES[locale];
-  // Why: 桌面端首次启动且尚未确认固件合规声明时，锁定「固件」页签不可直接忽略关闭（仍可点击「仅预览 3D」体验机模）。
-  const closable = complianceAccepted || !isTauriEnv;
 
   return (
-    <GlassDialog
-      open={open}
-      dismissible={closable}
-      onOpenChange={(next) => {
-        if (!next && closable) {
-          setSettingsOpen(false);
-        }
-      }}
-    >
+    <GlassDialog open={open} dismissible onOpenChange={setSettingsOpen}>
       <GlassDialogContent
         inline
         className="w-[min(42rem,calc(100%-2rem))]!"
@@ -111,7 +97,6 @@ export function SettingsModal({
           {section === 'firmware' ? (
             <FirmwareSettingsSection
               isTauriEnv={isTauriEnv}
-              onRefreshProfiles={onRefreshProfiles}
               onBootFirmware={onBootFirmware}
               onToggleSd={onToggleSd}
               onPickSdDir={onPickSdDir}
@@ -126,7 +111,7 @@ export function SettingsModal({
               onPing={onPing}
               onRestartSidecar={onRestartSidecar}
               onStopSidecar={onStopSidecar}
-              onBootDefault={onBootDefault}
+              onBootCurrentFirmware={onBootCurrentFirmware}
               onPickFirmwareAndBoot={onPickFirmwareAndBoot}
               onRunControl={onRunControl}
             />
@@ -140,11 +125,9 @@ export function SettingsModal({
           )}
         </div>
 
-        {closable && (
-          <GlassDialogFooter>
-            <GlassDialogClose variant="solid">{t.done}</GlassDialogClose>
-          </GlassDialogFooter>
-        )}
+        <GlassDialogFooter>
+          <GlassDialogClose variant="solid">{t.done}</GlassDialogClose>
+        </GlassDialogFooter>
       </GlassDialogContent>
     </GlassDialog>
   );

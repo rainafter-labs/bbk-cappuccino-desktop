@@ -71,7 +71,7 @@ describe('@bbk-cappuccino/desktop keyboard, gamepad, and Zustand stores', () => 
     const store = useAppStore.getState();
     store.hydrate({
       complianceAccepted: true,
-      activeFirmwareId: 'fw-01',
+      firmwareDir: '/tmp/my-fw',
       variant: 'Black',
       quality: 'classic2d',
       cameraMode: 'classic2d',
@@ -109,6 +109,7 @@ describe('@bbk-cappuccino/desktop keyboard, gamepad, and Zustand stores', () => 
     expect(afterHydrate.gpuPreference).toBe('pci:0000:01:00.0');
     expect(afterHydrate.keymapPreset).toBe('wasd');
     expect(afterHydrate.masterVolume).toBe(1);
+    expect(afterHydrate.firmwareDir).toBe('/tmp/my-fw');
     expect(afterHydrate.bootOptions.sdDir).toBe('/tmp/my-sd');
     expect(afterHydrate.powerEnv).toEqual({ batteryPct: 100, charger: true, headset: true });
 

@@ -1,13 +1,13 @@
-//! 固件校验、目录导入与档案保险库模块。
+//! 固件目录离线校验模块。
 
-pub mod vault;
+pub mod probe;
 
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-pub use vault::FirmwareVault;
+pub use probe::FirmwareProber;
 
 /// 单个固件镜像文件的校验摘要
 #[derive(Debug, Clone, Serialize, Deserialize, Type, PartialEq, Eq)]
@@ -43,19 +43,4 @@ pub struct FirmwareProbeResultDto {
     pub factory_archive: Option<String>,
     pub factory_config_dir: Option<String>,
     pub milestones: HashMap<String, Option<String>>,
-}
-
-/// 持久化在固件保险库中的已验证固件档案（统一按目录原位引用）
-#[derive(Debug, Clone, Serialize, Deserialize, Type, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct FirmwareProfileDto {
-    pub id: String,
-    pub label: String,
-    pub firmware_dir: String,
-    pub fingerprint_sha256: String,
-    pub symbols_count: u32,
-    pub factory_archive: Option<String>,
-    pub factory_config_dir: Option<String>,
-    pub imported_at_ms: u64,
-    pub valid_on_disk: bool,
 }

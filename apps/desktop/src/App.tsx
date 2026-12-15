@@ -335,7 +335,6 @@ export function App() {
         onRefreshGpuStatus={session.refreshGpuStatus}
         onRestartApp={session.handleRestartApp}
         onSetPowerEnv={session.handleSetPowerEnv}
-        onRefreshProfiles={session.refreshFirmwareProfiles}
         onBootFirmware={session.bootFirmwareDir}
         onToggleSd={() => session.handleToggleSd()}
         onPickSdDir={() => void session.handlePickSdDir()}
@@ -345,7 +344,7 @@ export function App() {
         onPing={session.handlePing}
         onRestartSidecar={session.handleRestartSidecar}
         onStopSidecar={session.handleStopSidecar}
-        onBootDefault={session.handleBootActiveFirmware}
+        onBootCurrentFirmware={session.handleBootActiveFirmware}
         onPickFirmwareAndBoot={session.handlePickFirmwareAndBoot}
         onRunControl={session.handleRunControl}
       />

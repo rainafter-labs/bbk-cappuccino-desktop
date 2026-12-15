@@ -15,7 +15,7 @@ export interface DiagnosticsSettingsSectionProps {
   onPing: () => Promise<void>;
   onRestartSidecar: () => Promise<void>;
   onStopSidecar: () => Promise<void>;
-  onBootDefault: () => Promise<void>;
+  onBootCurrentFirmware: () => Promise<void>;
   onPickFirmwareAndBoot: () => Promise<void>;
   onRunControl: (op: 'pause' | 'resume' | 'reset') => void;
 }
@@ -29,11 +29,12 @@ export function DiagnosticsSettingsSection({
   onPing,
   onRestartSidecar,
   onStopSidecar,
-  onBootDefault,
+  onBootCurrentFirmware,
   onPickFirmwareAndBoot,
   onRunControl,
 }: DiagnosticsSettingsSectionProps) {
   const locale = useAppStore((s) => s.locale);
+  const firmwareDir = useAppStore((s) => s.firmwareDir);
   const loadError = useEmulatorStore((s) => s.loadError);
   const runtimeInfo = useEmulatorStore((s) => s.runtimeInfo);
   const keyLatencyMs = useEmulatorStore((s) => s.keyLatencyMs);
@@ -67,9 +68,10 @@ export function DiagnosticsSettingsSection({
         onTransportModeChange={setTransportMode}
         onConnectSidecar={onConnectSidecar}
         onPing={onPing}
+        hasFirmwareDir={Boolean(firmwareDir)}
         onRestartSidecar={onRestartSidecar}
         onStopSidecar={onStopSidecar}
-        onBootDefault={onBootDefault}
+        onBootCurrentFirmware={onBootCurrentFirmware}
         onPickFirmwareAndBoot={onPickFirmwareAndBoot}
         onRunControl={onRunControl}
       />

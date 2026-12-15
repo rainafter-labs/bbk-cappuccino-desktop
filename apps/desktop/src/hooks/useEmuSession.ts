@@ -192,19 +192,15 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
 
     void (async () => {
       try {
-        const [info, settings, profiles, localDefault, gpuStatus] = await Promise.all([
+        const [info, settings, gpuStatus] = await Promise.all([
           invoke<RuntimeInfo>('get_runtime_info'),
           commands.settingsGet(),
-          commands.firmwareList(),
-          commands.firmwareDetectLocalDefault(),
           commands.gpuGetStatus().catch(() => null),
         ]);
 
         const emu = useEmulatorStore.getState();
         emu.setRuntimeInfo(info);
         emu.setSidecarConnected(info.sidecarRunning);
-        emu.setFirmwareProfiles(profiles);
-        emu.setLocalDefaultFirmwareDir(localDefault);
         if (gpuStatus) emu.setGpuStatus(gpuStatus);
 
         const app = useAppStore.getState();
@@ -215,9 +211,9 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
           return;
         }
 
-        const active = profiles.find((p) => p.id === settings.activeFirmwareId && p.validOnDisk);
-        if (info.launch && settings.complianceAccepted && active) {
-          await bootFirmwareDir(active.firmwareDir, {
+        const savedDir = useAppStore.getState().firmwareDir;
+        if (info.launch && settings.complianceAccepted && savedDir) {
+          await bootFirmwareDir(savedDir, {
             skipBootAnim: settings.bootOptions.skipBootAnim,
             virtualSim: settings.bootOptions.virtualSim,
             enableNet: settings.bootOptions.enableNet,
@@ -231,13 +227,6 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
       }
     })();
   }, [isTauriEnv, bootFirmwareDir]);
-
-  const refreshFirmwareProfiles = useCallback(async () => {
-    if (!isTauriEnv) return [];
-    const list = await commands.firmwareList();
-    useEmulatorStore.getState().setFirmwareProfiles(list);
-    return list;
-  }, [isTauriEnv]);
 
   const handleKeyInteraction = useCallback(
     (semanticKey: string, down: boolean) => {
@@ -287,19 +276,20 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
       await bootFirmwareDir(undefined, app.bootOptions);
       return;
     }
-    const active = emu.firmwareProfiles.find((p) => p.id === app.activeFirmwareId && p.validOnDisk);
-    if (!active) {
+    if (!app.complianceAccepted || !app.firmwareDir) {
       app.openSettings('firmware');
       return;
     }
-    await bootFirmwareDir(active.firmwareDir, app.bootOptions);
+    await bootFirmwareDir(app.firmwareDir, app.bootOptions);
   }, [bootFirmwareDir]);
 
   const handlePickFirmwareAndBoot = useCallback(async () => {
     if (!isTauriEnv || !tauriTransport) return;
     const selected = await openDialog({ directory: true, multiple: false });
     if (typeof selected === 'string' && selected.length > 0) {
-      await bootFirmwareDir(selected, useAppStore.getState().bootOptions);
+      const app = useAppStore.getState();
+      app.updatePrefs({ firmwareDir: selected }, true);
+      await bootFirmwareDir(selected, app.bootOptions);
     }
   }, [isTauriEnv, tauriTransport, bootFirmwareDir]);
 
@@ -321,9 +311,8 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
       emu.resetMilestones();
       emu.setCrashDetail(null);
       emu.appendLog(`Restarted sidecar: v${ack.protocol_version}`);
-      const active = emu.firmwareProfiles.find((p) => p.id === app.activeFirmwareId && p.validOnDisk);
-      if (active) {
-        await bootFirmwareDir(active.firmwareDir, app.bootOptions);
+      if (app.firmwareDir) {
+        await bootFirmwareDir(app.firmwareDir, app.bootOptions);
       }
     } catch (err) {
       emu.appendLog(`Restart failed: ${String(err)}`);
@@ -375,8 +364,7 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
         // Why: sidecar 的 run_control(reset) 会复用首次开机缓存的旧 _boot_params；
         // 若用户修改过虚拟 SIM 卡、允许联网、跳过开机动画或 SD 镜像，必须走冷重启重新下发最新 boot 参数才能生效。
         if (transport.kind === 'tauri' && !areBootOptionsEqual(lastBootedOptsRef.current, curBootOpts)) {
-          const active = emu.firmwareProfiles.find((p) => p.id === app.activeFirmwareId && p.validOnDisk);
-          const targetDir = active?.firmwareDir ?? lastBootedFirmwareRef.current;
+          const targetDir = app.firmwareDir ?? lastBootedFirmwareRef.current;
           void bootFirmwareDir(targetDir, curBootOpts);
           return;
         }
@@ -447,7 +435,6 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
   return {
     manifest,
     unlockAudio,
-    refreshFirmwareProfiles,
     refreshGpuStatus,
     bootFirmwareDir,
     handleBootActiveFirmware,

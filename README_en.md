@@ -31,7 +31,7 @@ flowchart LR
     ROOT["bbk-cappuccino<br/>(Workspace Hub · Integration CI · 5-OS Packaging)"] -.->|"just sync / resolve<br/>release.lock.json"| CORE
     CORE -->|"RGB24 frames / key state / LED"| SCENE
     CORE -->|"8-ch PCM/WAV commands"| AUDIO["packages/audio<br/>(WebAudio Mixer & Cache)"]
-    SCENE --> UI["apps/desktop/src<br/>(React 19 · Settings / Keymap / Vault)"]
+    SCENE --> UI["apps/desktop/src<br/>(React 19 · Settings / Keymap / Firmware)"]
     AUDIO --> UI
 ```
 
@@ -64,7 +64,7 @@ flowchart LR
 ### 3. Audio Pipeline, Firmware Vault & Peripherals (`packages/audio`, `apps/desktop`)
 
 - **8-Channel WebAudio Mixer** ([engine.ts](packages/audio/src/engine.ts)): handles `AudioHas` / `AudioLoad` / `AudioPlay` / `AudioPause` / `AudioResume` / `AudioStop` / `AudioVolume` / `AudioRoute` commands over 8 channel gain nodes summed into `deviceBus -> masterGain -> destination`, backed by an LRU `AudioBufferCache` and streaming WAV normalizer ([wav.ts](packages/audio/src/wav.ts)). _(Note: `deviceBus` reserves the graph boundary for future spatialization; currently only [diagnostics.ts](apps/desktop/src/diagnostics.ts) probes WebView `PannerNode(HRTF)` support, and no spatial panner or convolution reverb node is mounted in the live audio graph yet.)_
-- **Firmware Verification & Vault** ([FirmwareSettingsSection.tsx](apps/desktop/src/components/FirmwareSettingsSection.tsx), [vault.rs](apps/desktop/src-tauri/src/firmware/vault.rs)): requires compliance confirmation before importing a local firmware directory or `.zip` archive; probes `ROM`, `SECONDARY_ROM`, `DEMAND_PAGING_ROM0`, `.sym` count, SHA-256 digests, and 4 boot milestones (`INT_Initialize`, `MMI_task`, `IdleTask`, `EntryIdleScreen`) via the upstream tool binary.
+- **Firmware Folder Selection & Verification** ([FirmwareSettingsSection.tsx](apps/desktop/src/components/FirmwareSettingsSection.tsx), [probe.rs](apps/desktop/src-tauri/src/firmware/probe.rs)): single-folder picker matching the SD card folder workflow with an inline legal ownership acknowledgement; probes `ROM`, `SECONDARY_ROM`, `DEMAND_PAGING_ROM0`, `.sym` count, SHA-256 digests, and 4 boot milestones (`INT_Initialize`, `MMI_task`, `IdleTask`, `EntryIdleScreen`) via the upstream tool binary.
 - **Boot Flags & Peripherals**: toggles boot animation skip, virtual SIM, network access, virtual SD `.img` mount/eject, wired headset routing, USB charger state, and `5%–100%` battery level.
 
 ### 4. Dual-Runtime Rust Hub & Protocol Boundary (`apps/desktop/src-tauri`, `packages/protocol`)

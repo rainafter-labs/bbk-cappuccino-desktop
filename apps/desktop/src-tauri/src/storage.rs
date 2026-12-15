@@ -73,11 +73,3 @@ pub fn read_json_or_default<T: DeserializeOwned + Default>(path: &Path) -> T {
         }
     }
 }
-
-/// 返回当前 Unix 毫秒时间戳。
-pub fn now_unix_ms() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0)
-}

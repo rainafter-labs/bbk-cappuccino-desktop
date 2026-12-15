@@ -1,5 +1,5 @@
 use bbk_cappuccino_desktop::bridge::BridgeHub;
-use bbk_cappuccino_desktop::firmware::FirmwareVault;
+use bbk_cappuccino_desktop::firmware::FirmwareProber;
 use bbk_cappuccino_desktop::sidecar::{SidecarError, SidecarSupervisor};
 use bbk_cappuccino_desktop::upstream::UpstreamConfig;
 use bbk_protocol::{
@@ -208,8 +208,8 @@ async fn real_firmware_e2e_probe_boot_key_audio_screenshot_shutdown() {
     std::fs::create_dir_all(&tmp_data).unwrap();
 
     let tool_spec = upstream.tool_launch_spec().expect("tool spec");
-    let vault = FirmwareVault::new(tmp_data.clone(), tool_spec);
-    let probe = vault
+    let prober = FirmwareProber::new(tool_spec);
+    let probe = prober
         .probe_dir(&fw_dir)
         .await
         .expect("probe local default firmware");

@@ -11,12 +11,13 @@ export interface TransportControlsCardProps {
   sidecarBooted: boolean;
   pingRttMs: number | null;
   statsText: string;
+  hasFirmwareDir: boolean;
   onTransportModeChange: (mode: TransportMode) => void;
   onConnectSidecar: () => Promise<void>;
   onPing: () => Promise<void>;
   onRestartSidecar: () => Promise<void>;
   onStopSidecar: () => Promise<void>;
-  onBootDefault: () => Promise<void>;
+  onBootCurrentFirmware: () => Promise<void>;
   onPickFirmwareAndBoot: () => Promise<void>;
   onRunControl: (op: 'pause' | 'resume' | 'reset') => void;
 }
@@ -31,12 +32,13 @@ export function TransportControlsCard({
   sidecarBooted,
   pingRttMs,
   statsText,
+  hasFirmwareDir,
   onTransportModeChange,
   onConnectSidecar,
   onPing,
   onRestartSidecar,
   onStopSidecar,
-  onBootDefault,
+  onBootCurrentFirmware,
   onPickFirmwareAndBoot,
   onRunControl,
 }: TransportControlsCardProps) {
@@ -81,18 +83,16 @@ export function TransportControlsCard({
               </PanelButton>
             </div>
             <div className="lg-action-row">
-              {runtimeInfo?.launch?.defaultFirmwareAvailable && (
-                <PanelButton size="xs" onClick={() => void onBootDefault()}>
-                  {t.bootDefault}
+              {hasFirmwareDir && (
+                <PanelButton size="xs" onClick={() => void onBootCurrentFirmware()}>
+                  {t.bootCurrentFirmware}
                 </PanelButton>
               )}
               <PanelButton size="xs" onClick={() => void onPickFirmwareAndBoot()}>
                 {t.pickFirmwareDir}
               </PanelButton>
             </div>
-            {!runtimeInfo?.launch?.defaultFirmwareAvailable && (
-              <small className="muted-subtitle">{t.noFirmwareNote}</small>
-            )}
+            {!hasFirmwareDir && <small className="muted-subtitle">{t.noFirmwareNote}</small>}
           </div>
         )}
 

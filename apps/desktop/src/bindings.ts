@@ -13,10 +13,6 @@ export const commands = {
 	settingsGet: (options?: InvokeOptions) => __TAURI_INVOKE<AppSettings_Serialize>("settings_get", undefined, options),
 	settingsUpdate: (settings: AppSettings_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<AppSettings_Serialize>("settings_update", { settings }, options),
 	firmwareProbe: (dir: string, options?: InvokeOptions) => __TAURI_INVOKE<FirmwareProbeResultDto_Serialize>("firmware_probe", { dir }, options),
-	firmwareList: (options?: InvokeOptions) => __TAURI_INVOKE<FirmwareProfileDto_Serialize[]>("firmware_list", undefined, options),
-	firmwareImportDir: (dir: string, label: string | null, options?: InvokeOptions) => __TAURI_INVOKE<FirmwareProfileDto_Serialize>("firmware_import_dir", { dir, label }, options),
-	firmwareRemove: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("firmware_remove", { id }, options),
-	firmwareDetectLocalDefault: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("firmware_detect_local_default", undefined, options),
 	sidecarStart: (options?: InvokeOptions) => __TAURI_INVOKE<HelloAckDto>("sidecar_start", undefined, options),
 	sidecarBoot: (params: BootParamsDto_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("sidecar_boot", { params }, options),
 	sidecarStop: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("sidecar_stop", undefined, options),
@@ -45,7 +41,7 @@ export type AppSettings = AppSettings_Serialize | AppSettings_Deserialize;
 /**  持久化桌面壳应用设置 DTO（与前端 `useAppStore` 双向同步） */
 export type AppSettings_Deserialize = {
 	complianceAccepted?: boolean,
-	activeFirmwareId?: string | null,
+	firmwareDir?: string | null,
 	variant?: string,
 	quality?: string,
 	renderOptions?: RenderPreferences_Deserialize,
@@ -66,7 +62,7 @@ export type AppSettings_Deserialize = {
 /**  持久化桌面壳应用设置 DTO（与前端 `useAppStore` 双向同步） */
 export type AppSettings_Serialize = {
 	complianceAccepted: boolean,
-	activeFirmwareId: string | null,
+	firmwareDir: string | null,
 	variant: string,
 	quality: string,
 	renderOptions: RenderPreferences_Serialize,
@@ -176,35 +172,6 @@ export type FirmwareProbeResultDto_Serialize = {
 	factoryArchive: string | null,
 	factoryConfigDir: string | null,
 	milestones: { [key in string]: string | null },
-};
-
-/**  持久化在固件保险库中的已验证固件档案（统一按目录原位引用） */
-export type FirmwareProfileDto = FirmwareProfileDto_Serialize | FirmwareProfileDto_Deserialize;
-
-/**  持久化在固件保险库中的已验证固件档案（统一按目录原位引用） */
-export type FirmwareProfileDto_Deserialize = {
-	id: string,
-	label: string,
-	firmwareDir: string,
-	fingerprintSha256: string,
-	symbolsCount: number,
-	factoryArchive?: string | null,
-	factoryConfigDir?: string | null,
-	importedAtMs: number,
-	validOnDisk: boolean,
-};
-
-/**  持久化在固件保险库中的已验证固件档案（统一按目录原位引用） */
-export type FirmwareProfileDto_Serialize = {
-	id: string,
-	label: string,
-	firmwareDir: string,
-	fingerprintSha256: string,
-	symbolsCount: number,
-	factoryArchive: string | null,
-	factoryConfigDir: string | null,
-	importedAtMs: number,
-	validOnDisk: boolean,
 };
 
 /**  固件 `.sym` 符号表文件的校验摘要 */

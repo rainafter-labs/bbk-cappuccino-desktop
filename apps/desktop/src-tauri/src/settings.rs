@@ -82,7 +82,7 @@ impl Default for PowerEnvPreferences {
 #[serde(rename_all = "camelCase", default)]
 pub struct AppSettings {
     pub compliance_accepted: bool,
-    pub active_firmware_id: Option<String>,
+    pub firmware_dir: Option<String>,
     pub variant: String,
     pub quality: String,
     pub render_options: RenderPreferences,
@@ -104,7 +104,7 @@ impl Default for AppSettings {
     fn default() -> Self {
         Self {
             compliance_accepted: false,
-            active_firmware_id: None,
+            firmware_dir: None,
             variant: "White".to_string(),
             quality: "high".to_string(),
             render_options: RenderPreferences::default(),
@@ -173,8 +173,8 @@ impl AppSettings {
         } else {
             self.master_volume = self.master_volume.clamp(0.0, 1.0);
         }
-        self.active_firmware_id = self
-            .active_firmware_id
+        self.firmware_dir = self
+            .firmware_dir
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty());
         self.boot_options.sd_dir = self
@@ -187,6 +187,37 @@ impl AppSettings {
     }
 }
 
+/// 从旧版 `settings.json`（`activeFirmwareId`）与 `firmware_vault.json` 一次性迁移已选固件目录，
+/// 避免移除固件列表后老用户需要重新选择文件夹。
+fn migrate_legacy_firmware_dir(data_dir: &std::path::Path, settings_path: &std::path::Path) -> Option<String> {
+    let vault_path = data_dir.join("firmware_vault.json");
+    let vault_raw = std::fs::read_to_string(&vault_path).ok()?;
+    let vault_json: serde_json::Value = serde_json::from_str(&vault_raw).ok()?;
+    let profiles = vault_json.get("profiles")?.as_array()?;
+    if profiles.is_empty() {
+        return None;
+    }
+    let legacy_id = std::fs::read_to_string(settings_path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+        .and_then(|v| v.get("activeFirmwareId").and_then(|id| id.as_str()).map(ToString::to_string));
+
+    let chosen = legacy_id
+        .as_deref()
+        .and_then(|id| {
+            profiles
+                .iter()
+                .find(|p| p.get("id").and_then(|v| v.as_str()) == Some(id))
+        })
+        .or_else(|| profiles.first())?;
+
+    chosen
+        .get("firmwareDir")
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
 /// 管理 `settings.json` 的内存缓存与磁盘原子持久化
 pub struct SettingsStore {
     path: PathBuf,
@@ -196,7 +227,13 @@ pub struct SettingsStore {
 impl SettingsStore {
     pub fn new(data_dir: PathBuf) -> Self {
         let path = data_dir.join("settings.json");
-        let loaded = read_json_or_default::<AppSettings>(&path).sanitized();
+        let mut loaded = read_json_or_default::<AppSettings>(&path).sanitized();
+        if loaded.firmware_dir.is_none() {
+            if let Some(migrated_dir) = migrate_legacy_firmware_dir(&data_dir, &path) {
+                loaded.firmware_dir = Some(migrated_dir);
+                let _ = write_json_atomic(&path, &loaded);
+            }
+        }
         Self {
             path,
             current: Mutex::new(loaded),
@@ -246,7 +283,7 @@ mod tests {
 
         let updated = AppSettings {
             compliance_accepted: true,
-            active_firmware_id: Some("abc123".to_string()),
+            firmware_dir: Some("  /tmp/bbk-fw  ".to_string()),
             variant: "Black".to_string(),
             quality: "low".to_string(),
             render_options: RenderPreferences {
@@ -281,6 +318,7 @@ mod tests {
             },
         };
         let saved = store.update(updated).expect("save settings");
+        assert_eq!(saved.firmware_dir.as_deref(), Some("/tmp/bbk-fw"));
         assert_eq!(saved.quality, "low");
         assert_eq!(saved.render_options.supersample, "auto");
         assert!(!saved.studio_backdrop);
@@ -299,10 +337,14 @@ mod tests {
 
         // 旧版包含 desk、classic2d 与书桌时段字段的 settings.json 应平滑回退至 3D 默认值
         let legacy_json =
-            r#"{"complianceAccepted":true,"variant":"Black","quality":"classic2d","cameraMode":"classic2d","sceneTimeHours":18.5,"lampEnabled":true}"#;
+            r#"{"complianceAccepted":true,"activeFirmwareId":"fw-old","variant":"Black","quality":"classic2d","cameraMode":"classic2d","sceneTimeHours":18.5,"lampEnabled":true}"#;
+        let legacy_vault =
+            r#"{"profiles":[{"id":"fw-old","firmwareDir":"/tmp/migrated-fw"}]}"#;
         std::fs::write(tmp.join("settings.json"), legacy_json).unwrap();
+        std::fs::write(tmp.join("firmware_vault.json"), legacy_vault).unwrap();
         let migrated = SettingsStore::new(tmp.clone()).get();
         assert!(migrated.compliance_accepted);
+        assert_eq!(migrated.firmware_dir.as_deref(), Some("/tmp/migrated-fw"));
         assert_eq!(migrated.quality, "high");
         assert_eq!(migrated.camera_mode, "use");
         assert_eq!(migrated.gpu_preference, "auto");
@@ -310,6 +352,7 @@ mod tests {
         assert!(migrated.show_hud_hint);
         assert_eq!(migrated.render_options, RenderPreferences::default());
 
+        let _ = std::fs::remove_file(tmp.join("firmware_vault.json"));
         std::fs::write(tmp.join("settings.json"), b"{bad json").unwrap();
         let recovered = SettingsStore::new(tmp.clone()).get();
         assert_eq!(recovered, AppSettings::default());
