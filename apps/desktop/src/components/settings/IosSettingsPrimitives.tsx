@@ -46,13 +46,14 @@ export interface SettingsNavRowProps {
   label: string;
   description?: string;
   value?: ReactNode;
+  mono?: boolean;
   disabled?: boolean;
   title?: string;
   onClick: () => void;
 }
 
 /** iOS 设置导航行：左标题（可选副标题）+ 右当前值与 `>` 箭头，点击推入二级子页 */
-export function SettingsNavRow({ label, description, value, disabled, title, onClick }: SettingsNavRowProps) {
+export function SettingsNavRow({ label, description, value, mono, disabled, title, onClick }: SettingsNavRowProps) {
   return (
     <button type="button" className="ios-row ios-row-interactive" disabled={disabled} title={title} onClick={onClick}>
       <span className="ios-row-leading">
@@ -60,7 +61,9 @@ export function SettingsNavRow({ label, description, value, disabled, title, onC
         {description && <span className="ios-row-desc">{description}</span>}
       </span>
       <span className="ios-row-trailing">
-        {value !== undefined && value !== null && <span className="ios-row-value">{value}</span>}
+        {value !== undefined && value !== null && (
+          <span className={mono ? 'ios-row-value ios-row-mono' : 'ios-row-value'}>{value}</span>
+        )}
         <ChevronRight size={16} strokeWidth={2} className="ios-row-chevron" aria-hidden="true" />
       </span>
     </button>

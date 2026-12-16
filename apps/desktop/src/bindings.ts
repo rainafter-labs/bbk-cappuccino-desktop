@@ -6,6 +6,7 @@ import type { InvokeArgs, InvokeOptions } from "@tauri-apps/api/core";
 /** Commands */
 export const commands = {
 	getRuntimeInfo: (options?: InvokeOptions) => __TAURI_INVOKE<RuntimeInfoDto_Serialize>("get_runtime_info", undefined, options),
+	openExternalUrl: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_external_url", { url }, options),
 	/**  查询宿主机检测到的显卡列表以及当前 WebView 实际绑定的显卡状态 */
 	gpuGetStatus: (options?: InvokeOptions) => __TAURI_INVOKE<GpuStatusDto_Serialize>("gpu_get_status", undefined, options),
 	/**  通知桌面主循环停机 sidecar 后以干净 GPU 环境变量重启进程 */

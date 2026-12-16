@@ -9,6 +9,7 @@ pub mod sidecar;
 pub use dto::*;
 
 use std::path::PathBuf;
+use std::process::Command;
 use std::sync::Arc;
 
 use tauri::State;
@@ -16,9 +17,26 @@ use tauri::State;
 use crate::bridge::BridgeHub;
 use crate::firmware::FirmwareProber;
 use crate::gpu::AppliedGpuRuntime;
+use crate::process::hide_console_window_std;
 use crate::settings::SettingsStore;
 use crate::sidecar::SidecarSupervisor;
 use crate::upstream::{LaunchSource, UpstreamConfig};
+
+const ALLOWED_EXTERNAL_URL_PREFIXES: &[&str] = &["https://github.com/rainafter-labs/"];
+
+fn validate_external_url(raw: &str) -> Result<&str, String> {
+    let url = raw.trim();
+    if url.is_empty() || url.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return Err("外部链接格式无效".to_string());
+    }
+    if !ALLOWED_EXTERNAL_URL_PREFIXES
+        .iter()
+        .any(|prefix| url.starts_with(prefix))
+    {
+        return Err(format!("拒绝打开未授权的外部链接: {url}"));
+    }
+    Ok(url)
+}
 
 /// 跨命令与运行时生命周期共享的全局应用状态
 pub struct AppState {
@@ -99,12 +117,44 @@ pub async fn report_p0_benchmark(
     Ok(())
 }
 
+#[tauri::command]
+#[specta::specta]
+pub async fn open_external_url(url: String) -> Result<(), String> {
+    let valid_url = validate_external_url(&url)?.to_string();
+    // Why: 通过白名单限制与系统原生 URL 打开器跳转开源仓库，避免引入额外第三方 opener 依赖并兼容三平台。
+    #[cfg(target_os = "macos")]
+    let mut cmd = {
+        let mut c = Command::new("open");
+        c.arg(&valid_url);
+        c
+    };
+    #[cfg(target_os = "windows")]
+    let mut cmd = {
+        let mut c = Command::new("rundll32");
+        c.args(["url.dll,FileProtocolHandler", &valid_url]);
+        hide_console_window_std(&mut c);
+        c
+    };
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let mut cmd = {
+        let mut c = Command::new("xdg-open");
+        c.arg(&valid_url);
+        let _ = hide_console_window_std(&mut c);
+        c
+    };
+
+    cmd.spawn()
+        .map_err(|err| format!("无法调用系统浏览器打开链接: {err}"))?;
+    Ok(())
+}
+
 /// 组装支持任意 `R: tauri::Runtime` 的 `tauri-specta` 命令构建器
 pub fn specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
     tauri_specta::Builder::<R>::new()
         .dangerously_cast_bigints_to_number()
         .commands(tauri_specta::collect_commands![
             get_runtime_info,
+            open_external_url,
             gpu::gpu_get_status,
             gpu::app_restart,
             settings::settings_get,
@@ -144,5 +194,17 @@ mod tests {
         specta_builder::<tauri::Wry>()
             .export(ts, &out_path)
             .expect("export TypeScript bindings via tauri-specta");
+    }
+
+    #[test]
+    fn validate_external_url_enforces_whitelist() {
+        assert_eq!(
+            validate_external_url("https://github.com/rainafter-labs/bbk-cappuccino-desktop"),
+            Ok("https://github.com/rainafter-labs/bbk-cappuccino-desktop")
+        );
+        assert!(validate_external_url("http://github.com/rainafter-labs/bbk-cappuccino-desktop").is_err());
+        assert!(validate_external_url("https://example.com/repo").is_err());
+        assert!(validate_external_url("file:///etc/passwd").is_err());
+        assert!(validate_external_url("https://github.com/rainafter-labs/a\nrm").is_err());
     }
 }

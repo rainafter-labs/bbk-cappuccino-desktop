@@ -7,6 +7,7 @@ import {
   type SupersampleOption,
 } from '@bbk-cappuccino/scene';
 import { Switch } from '@bbk-cappuccino/ui';
+import { commands } from '@/bindings';
 import { GpuSelectorSection } from '@/components/GpuSelectorSection';
 import { KeymapEditorForm } from '@/components/KeymapEditorForm';
 import {
@@ -22,6 +23,35 @@ import { useAppStore } from '@/stores/useAppStore';
 import { useEmulatorStore } from '@/stores/useEmulatorStore';
 
 type BooleanRenderKey = 'hdrOffscreen' | 'msaa' | 'gtao' | 'smaa' | 'agxOutput' | 'bloom';
+
+const OPEN_SOURCE_REPOS = [
+  {
+    id: 'desktop',
+    license: 'GPL-3.0-or-later',
+    url: 'https://github.com/rainafter-labs/bbk-cappuccino-desktop',
+  },
+  {
+    id: 'emulator',
+    license: 'GPL-2.0-only',
+    url: 'https://github.com/rainafter-labs/bbk-cappuccino-emulator',
+  },
+  {
+    id: 'blender',
+    license: 'GPL-2.0-or-later / CC-BY-SA-4.0 / OFL-1.1',
+    url: 'https://github.com/rainafter-labs/bbk-cappuccino-blender',
+  },
+] as const;
+
+function openRepositoryUrl(url: string): void {
+  const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+  if (isTauri) {
+    void commands.openExternalUrl(url).catch(() => {});
+    return;
+  }
+  if (typeof window !== 'undefined') {
+    window.open(url, '_blank', 'noopener,noreferrer');
+  }
+}
 
 export interface SettingsBodySectionsProps {
   highlightAnchor?: string | null;
@@ -114,11 +144,23 @@ export function SettingsBodySections({
     }
 
     if (subpage === 'about') {
+      const repoLabels = {
+        desktop: t.aboutDesktopAppLabel,
+        emulator: t.aboutEmulatorCoreLabel,
+        blender: t.aboutModelAssetsLabel,
+      } as const;
       return (
         <SettingsGroup title={t.aboutLicensesGroupTitle} footer={t.aboutBody}>
-          <SettingsInfoRow label={t.aboutDesktopAppLabel} value="GPL-3.0-or-later" mono />
-          <SettingsInfoRow label={t.aboutEmulatorCoreLabel} value="GPL-2.0-only" mono />
-          <SettingsInfoRow label={t.aboutModelAssetsLabel} value="GPL-2.0-or-later / CC-BY-SA-4.0 / OFL-1.1" mono />
+          {OPEN_SOURCE_REPOS.map((repo) => (
+            <SettingsNavRow
+              key={repo.id}
+              label={repoLabels[repo.id]}
+              value={repo.license}
+              mono
+              title={repo.url}
+              onClick={() => openRepositoryUrl(repo.url)}
+            />
+          ))}
         </SettingsGroup>
       );
     }

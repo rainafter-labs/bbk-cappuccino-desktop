@@ -193,6 +193,10 @@ describe('iOS Settings split layout, Liquid Glass sidebar, subpages, and periphe
     );
     expect(aboutSubpageHtml).toContain('GPL-3.0-or-later');
     expect(aboutSubpageHtml).toContain('GPL-2.0-only');
+    expect(aboutSubpageHtml).toContain('https://github.com/rainafter-labs/bbk-cappuccino-desktop');
+    expect(aboutSubpageHtml).toContain('https://github.com/rainafter-labs/bbk-cappuccino-emulator');
+    expect(aboutSubpageHtml).toContain('https://github.com/rainafter-labs/bbk-cappuccino-blender');
+    expect(aboutSubpageHtml.match(/ios-row-chevron/g)?.length).toBe(3);
 
     const logsRootHtml = renderToStaticMarkup(
       createElement(DiagnosticsSettingsSection, {
