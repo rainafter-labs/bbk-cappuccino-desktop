@@ -1,9 +1,12 @@
 export { refreshGlassBackdrops } from '@/components/liquid-glass/engine';
+export * from '@/components/liquid-glass/glass-accordion';
 export * from '@/components/liquid-glass/glass-button';
 export * from '@/components/liquid-glass/glass-button-group';
 export * from '@/components/liquid-glass/glass-card';
 export * from '@/components/liquid-glass/glass-dialog';
 export * from '@/components/liquid-glass/glass-dropdown-menu';
+export * from '@/components/liquid-glass/glass-input';
+export * from '@/components/liquid-glass/glass-lens';
 export * from '@/components/liquid-glass/glass-menu';
 export * from '@/components/liquid-glass/glass-popover';
 export * from '@/components/liquid-glass/glass-select';
@@ -12,5 +15,4 @@ export * from '@/components/liquid-glass/glass-toast';
 export * from '@/components/liquid-glass/controls/Checkbox';
 export * from '@/components/liquid-glass/controls/Switch';
 export * from '@/components/liquid-glass/controls/RangeSlider';
-export * from '@/components/PanelControls';
 export * from '@/components/Status';

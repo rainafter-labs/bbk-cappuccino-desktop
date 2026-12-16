@@ -1,0 +1,446 @@
+/* ==========================================================================
+ * iOS 设置右侧主体 Inset-Grouped 卡片、单行绿色电池滑块与二级页样式（位于 @layer app-components）
+ * ========================================================================== */
+
+@layer app-components {
+  .ios-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .ios-group-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 14px;
+    min-height: 20px;
+  }
+
+  .ios-group-title {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    color: var(--settings-muted);
+  }
+
+  .ios-group-card {
+    display: flex;
+    flex-direction: column;
+    border-radius: 18px;
+    border: 1px solid var(--settings-card-border);
+    background: var(--settings-card-bg);
+    box-shadow: var(--settings-card-shadow);
+  }
+
+  /* iOS 左缩进 1px 分隔线（不开启 overflow:hidden 以免裁切 Switch 液态玻璃溢光，同时保留首尾圆角） */
+  .ios-group-card > * {
+    position: relative;
+  }
+
+  .ios-group-card > * + *::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 16px;
+    right: 0;
+    height: 1px;
+    background: var(--settings-divider);
+    pointer-events: none;
+  }
+
+  .ios-group-card > :first-child {
+    border-top-left-radius: 17px;
+    border-top-right-radius: 17px;
+  }
+
+  .ios-group-card > :last-child {
+    border-bottom-left-radius: 17px;
+    border-bottom-right-radius: 17px;
+  }
+
+  /* 对齐卡片内 Liquid Glass Switch 行的内边距与左文右开关布局 */
+  .ios-group-card > div:has(> button[role='switch']) {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 46px;
+    padding: 10px 16px;
+  }
+
+  .ios-group-card > div:has(> button[role='switch']) > label {
+    flex: 1 1 auto;
+    min-width: 0;
+    text-align: left;
+  }
+
+  .ios-group-footer {
+    margin: 0;
+    padding: 2px 14px 0;
+    font-size: 12px;
+    line-height: 1.48;
+    color: var(--settings-muted);
+  }
+
+  .ios-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 46px;
+    padding: 10px 16px;
+    gap: 14px;
+    border: 0;
+    background: transparent;
+    color: var(--settings-fg);
+    text-align: left;
+  }
+
+  .ios-row-interactive {
+    cursor: pointer;
+    outline: none;
+    transition: background-color 120ms ease;
+  }
+
+  .ios-row-interactive:hover:not(:disabled) {
+    background: var(--settings-row-hover);
+  }
+
+  .ios-row-interactive:active:not(:disabled) {
+    background: var(--settings-row-active);
+  }
+
+  .ios-row-interactive:focus-visible {
+    box-shadow: inset 0 0 0 2px #3291ff;
+  }
+
+  .ios-row-interactive:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
+
+  .ios-row-leading {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1 1 auto;
+    gap: 2px;
+  }
+
+  .ios-row-label-wrap {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .ios-row-label {
+    font-size: 13.5px;
+    font-weight: 500;
+    line-height: 1.35;
+    color: var(--settings-fg);
+  }
+
+  .ios-row-desc {
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--settings-muted);
+    overflow-wrap: anywhere;
+  }
+
+  .ios-row-trailing {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    flex-shrink: 0;
+    max-width: 52%;
+  }
+
+  .ios-row-value {
+    font-size: 13.5px;
+    font-weight: 400;
+    color: var(--settings-muted);
+    text-align: right;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ios-row-mono {
+    font-family: var(--font-mono), var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
+    white-space: normal;
+    word-break: break-all;
+  }
+
+  .ios-row-chevron {
+    flex-shrink: 0;
+    color: rgba(60, 60, 67, 0.34);
+  }
+
+  .dark .ios-row-chevron {
+    color: rgba(235, 235, 245, 0.34);
+  }
+
+  .ios-check-slot {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+  }
+
+  .ios-check-icon {
+    color: var(--settings-accent);
+  }
+
+  .ios-action-row[data-align='center'] {
+    justify-content: center;
+    text-align: center;
+  }
+
+  .ios-action-row[data-align='center'] .ios-row-leading {
+    align-items: center;
+  }
+
+  .ios-action-label {
+    font-size: 13.5px;
+    font-weight: 500;
+    line-height: 1.35;
+  }
+
+  .ios-action-row[data-tone='accent'] .ios-action-label {
+    color: var(--settings-accent);
+  }
+
+  .ios-action-row[data-tone='danger'] .ios-action-label {
+    color: var(--settings-danger);
+  }
+
+  .ios-action-row[data-tone='neutral'] .ios-action-label {
+    color: var(--settings-fg);
+  }
+
+  /* 电池卡片内部单行绿色滑动条 */
+  .ios-battery-card-body {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 16px 16px 18px;
+  }
+
+  .ios-green-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 24px;
+    margin: 0;
+    background: transparent;
+    cursor: pointer;
+    outline: none;
+  }
+
+  .ios-green-slider:focus-visible {
+    outline: 2px solid #3291ff;
+    outline-offset: 4px;
+    border-radius: 9999px;
+  }
+
+  .ios-green-slider::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 9999px;
+    background: linear-gradient(
+      to right,
+      var(--settings-green) 0%,
+      var(--settings-green) var(--slider-pct, 0%),
+      var(--settings-track-bg) var(--slider-pct, 0%),
+      var(--settings-track-bg) 100%
+    );
+  }
+
+  .ios-green-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 22px;
+    height: 22px;
+    margin-top: -8px;
+    border-radius: 9999px;
+    background: #ffffff;
+    border: 0.5px solid rgba(0, 0, 0, 0.08);
+    box-shadow:
+      0 2px 6px rgba(0, 0, 0, 0.16),
+      0 0.5px 1.5px rgba(0, 0, 0, 0.1);
+    transition: transform 120ms ease;
+  }
+
+  .ios-green-slider:active::-webkit-slider-thumb {
+    transform: scale(1.08);
+  }
+
+  .ios-green-slider::-moz-range-track {
+    height: 6px;
+    border-radius: 9999px;
+    background: var(--settings-track-bg);
+  }
+
+  .ios-green-slider::-moz-range-progress {
+    height: 6px;
+    border-radius: 9999px;
+    background: var(--settings-green);
+  }
+
+  .ios-green-slider::-moz-range-thumb {
+    width: 22px;
+    height: 22px;
+    border-radius: 9999px;
+    background: #ffffff;
+    border: 0.5px solid rgba(0, 0, 0, 0.08);
+    box-shadow:
+      0 2px 6px rgba(0, 0, 0, 0.16),
+      0 0.5px 1.5px rgba(0, 0, 0, 0.1);
+  }
+
+  /* 键位映射纯原生网格卡片 */
+  .ios-keymap-grid-wrap {
+    padding: 12px;
+  }
+
+  .ios-keymap-cell {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    height: 40px;
+    width: 100%;
+    padding: 0 11px;
+    border: 1px solid var(--settings-divider);
+    border-radius: 12px;
+    background: var(--settings-main-bg);
+    color: var(--settings-fg);
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    outline: none;
+    transition:
+      background-color 120ms ease,
+      border-color 120ms ease;
+  }
+
+  .ios-keymap-cell:hover {
+    background: var(--settings-row-active);
+  }
+
+  .ios-keymap-cell:focus-visible {
+    box-shadow: 0 0 0 2px #3291ff;
+  }
+
+  .ios-keymap-cell.is-recording {
+    background: var(--settings-accent);
+    border-color: var(--settings-accent);
+    color: #ffffff;
+  }
+
+  .ios-keymap-cell.is-recording .keymap-cell-kbd {
+    background: rgba(255, 255, 255, 0.22);
+    border-color: rgba(255, 255, 255, 0.35);
+    color: #ffffff;
+  }
+
+  .ios-keymap-cell.is-conflict {
+    background: #fff3dc;
+    border-color: rgba(217, 119, 6, 0.32);
+    color: #8a5200;
+  }
+
+  /* 诊断页运行控制三等分操作栏（无玻璃折射） */
+  .ios-run-controls-row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .ios-run-control-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    background: transparent;
+    padding: 10px 8px;
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--settings-accent);
+    cursor: pointer;
+    outline: none;
+    transition: background-color 120ms ease;
+  }
+
+  .ios-run-control-btn + .ios-run-control-btn::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 10px;
+    bottom: 10px;
+    width: 1px;
+    background: var(--settings-divider);
+  }
+
+  .ios-run-control-btn[data-tone='danger'] {
+    color: var(--settings-danger);
+  }
+
+  .ios-run-control-btn:hover {
+    background: var(--settings-row-hover);
+  }
+
+  .ios-run-control-btn:active {
+    background: var(--settings-row-active);
+  }
+
+  .ios-run-control-btn:focus-visible {
+    box-shadow: inset 0 0 0 2px #3291ff;
+  }
+
+  .ios-inline-alert {
+    padding: 10px 16px;
+    font-size: 12.5px;
+    color: var(--settings-danger);
+  }
+
+  /* 二级运行日志全高视图 */
+  .ios-logs-subpage {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 280px;
+    padding: 14px 16px;
+    border-radius: 18px;
+    border: 1px solid var(--settings-card-border);
+    background: var(--settings-card-bg);
+    box-shadow: var(--settings-card-shadow);
+    font-family: var(--font-mono), var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    font-size: 11.5px;
+    line-height: 1.55;
+    color: var(--settings-fg-secondary);
+    overflow-y: auto;
+  }
+
+  .ios-logs-line {
+    word-break: break-all;
+  }
+
+  .ios-logs-empty {
+    margin: auto;
+    font-family: var(--font-sans);
+    font-size: 13px;
+    color: var(--settings-muted);
+  }
+}

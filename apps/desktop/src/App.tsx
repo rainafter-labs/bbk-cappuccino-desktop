@@ -1,4 +1,4 @@
-import { useEffect, useCallback, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { I518_KEY_LABELS, type I518SemanticKey, resolveKeymap } from '@bbk-cappuccino/device-i518';
 import { type GpuPowerPreference, PhoneBenchScene, type SceneBenchmarkMetrics } from '@bbk-cappuccino/scene';
 import {
@@ -11,7 +11,11 @@ import {
   refreshGlassBackdrops,
   toast as showGlassToast,
 } from '@bbk-cappuccino/ui';
-import { SettingsModal } from '@/components/SettingsModal';
+
+// Why: 设置窗口及其专属图标按需加载，避免首屏 3D 场景初始化阶段提前拉取设置模块与设置图标分包。
+const LazySettingsModal = lazy(() =>
+  import('@/components/SettingsModal').then((mod) => ({ default: mod.SettingsModal })),
+);
 import { TopControlBar } from '@/components/TopControlBar';
 import { useEmuSession } from '@/hooks/useEmuSession';
 import { useGamepadMapping } from '@/hooks/useGamepadMapping';
@@ -76,6 +80,10 @@ export function App() {
   const setLastError = useEmulatorStore((s) => s.setLastError);
 
   const [benchmarkSpin, setBenchmarkSpin] = useState(false);
+  const [settingsMounted, setSettingsMounted] = useState(settingsOpen);
+  if (settingsOpen && !settingsMounted) {
+    setSettingsMounted(true);
+  }
   const metricsRef = useRef<SceneBenchmarkMetrics | null>(null);
   const glassBackdropTimerRef = useRef<number | null>(null);
 
@@ -329,25 +337,29 @@ export function App() {
         }}
       </GlassToaster>
 
-      <SettingsModal
-        isTauriEnv={isTauriEnv}
-        benchmarkSpin={benchmarkSpin}
-        onRefreshGpuStatus={session.refreshGpuStatus}
-        onRestartApp={session.handleRestartApp}
-        onSetPowerEnv={session.handleSetPowerEnv}
-        onBootFirmware={session.bootFirmwareDir}
-        onToggleSd={() => session.handleToggleSd()}
-        onPickSdDir={() => void session.handlePickSdDir()}
-        onClearSdDir={() => session.handleClearSdDir()}
-        onRunBench={() => void run5SecBenchmark()}
-        onConnectSidecar={session.handleConnectSidecar}
-        onPing={session.handlePing}
-        onRestartSidecar={session.handleRestartSidecar}
-        onStopSidecar={session.handleStopSidecar}
-        onBootCurrentFirmware={session.handleBootActiveFirmware}
-        onPickFirmwareAndBoot={session.handlePickFirmwareAndBoot}
-        onRunControl={session.handleRunControl}
-      />
+      {settingsMounted && (
+        <Suspense fallback={null}>
+          <LazySettingsModal
+            isTauriEnv={isTauriEnv}
+            benchmarkSpin={benchmarkSpin}
+            onRefreshGpuStatus={session.refreshGpuStatus}
+            onRestartApp={session.handleRestartApp}
+            onSetPowerEnv={session.handleSetPowerEnv}
+            onBootFirmware={session.bootFirmwareDir}
+            onToggleSd={() => session.handleToggleSd()}
+            onPickSdDir={() => void session.handlePickSdDir()}
+            onClearSdDir={() => session.handleClearSdDir()}
+            onRunBench={() => void run5SecBenchmark()}
+            onConnectSidecar={session.handleConnectSidecar}
+            onPing={session.handlePing}
+            onRestartSidecar={session.handleRestartSidecar}
+            onStopSidecar={session.handleStopSidecar}
+            onBootCurrentFirmware={session.handleBootActiveFirmware}
+            onPickFirmwareAndBoot={session.handlePickFirmwareAndBoot}
+            onRunControl={session.handleRunControl}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

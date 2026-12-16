@@ -1,0 +1,332 @@
+/* ==========================================================================
+ * Apple / iOS 设置左右分栏外壳、主题变量与左侧液态玻璃侧栏样式（位于 @layer app-components）
+ * 右侧 Inset-Grouped 与二级页原语拆分至 settings-ios.css，保持单文件精简。
+ * ========================================================================== */
+
+:root {
+  --settings-fg: #1c1c1e;
+  --settings-fg-secondary: rgba(28, 28, 30, 0.82);
+  --settings-muted: rgba(28, 28, 30, 0.54);
+  --settings-sidebar-bg: rgba(242, 244, 248, 0.34);
+  --settings-sidebar-border: rgba(28, 28, 30, 0.08);
+  --settings-main-bg: #f2f2f7;
+  --settings-card-bg: #ffffff;
+  --settings-card-border: rgba(28, 28, 30, 0.055);
+  --settings-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.025);
+  --settings-divider: rgba(60, 60, 67, 0.12);
+  --settings-row-hover: rgba(28, 28, 30, 0.035);
+  --settings-row-active: rgba(28, 28, 30, 0.07);
+  --settings-nav-hover: rgba(28, 28, 30, 0.045);
+  --settings-nav-active-bg: rgba(255, 255, 255, 0.88);
+  --settings-header-btn-bg: rgba(255, 255, 255, 0.92);
+  --settings-header-btn-border: rgba(28, 28, 30, 0.08);
+  --settings-accent: #007aff;
+  --settings-danger: #ff3b30;
+  --settings-green: #34c759;
+  --settings-track-bg: rgba(120, 120, 128, 0.2);
+}
+
+.dark {
+  --settings-fg: #f5f5f7;
+  --settings-fg-secondary: rgba(245, 245, 247, 0.86);
+  --settings-muted: rgba(235, 235, 245, 0.56);
+  --settings-sidebar-bg: rgba(28, 30, 34, 0.44);
+  --settings-sidebar-border: rgba(255, 255, 255, 0.1);
+  --settings-main-bg: #1c1c1e;
+  --settings-card-bg: #2c2c2e;
+  --settings-card-border: rgba(255, 255, 255, 0.08);
+  --settings-card-shadow: 0 1px 3px rgba(0, 0, 0, 0.24);
+  --settings-divider: rgba(255, 255, 255, 0.1);
+  --settings-row-hover: rgba(255, 255, 255, 0.05);
+  --settings-row-active: rgba(255, 255, 255, 0.1);
+  --settings-nav-hover: rgba(255, 255, 255, 0.07);
+  --settings-nav-active-bg: rgba(255, 255, 255, 0.16);
+  --settings-header-btn-bg: rgba(255, 255, 255, 0.14);
+  --settings-header-btn-border: rgba(255, 255, 255, 0.16);
+  --settings-accent: #0a84ff;
+  --settings-danger: #ff453a;
+  --settings-green: #30d158;
+  --settings-track-bg: rgba(120, 120, 128, 0.36);
+}
+
+@layer app-components {
+  /* Apple 设置左右分栏窗口外壳（位于 GlassDialogContent 内层，保持外层 overflow-visible 不裁切折射边） */
+  .settings-shell {
+    position: relative;
+    z-index: 10;
+    display: flex;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    border-radius: inherit;
+    color: var(--settings-fg);
+  }
+
+  .settings-sidebar {
+    display: flex;
+    flex-direction: column;
+    width: 248px;
+    flex-shrink: 0;
+    min-height: 0;
+    padding: 16px 12px 14px;
+    gap: 12px;
+    background: var(--settings-sidebar-bg);
+    border-right: 1px solid var(--settings-sidebar-border);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  }
+
+  .settings-sidebar-top {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 0 2px;
+  }
+
+  .settings-sidebar-brand {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 2px 6px 0;
+  }
+
+  .settings-sidebar-title {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--settings-fg);
+  }
+
+  .settings-sidebar-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 2px 0;
+  }
+
+  .settings-nav-item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-height: 40px;
+    padding: 6px 10px;
+    gap: 10px;
+    border: 0;
+    border-radius: 9999px;
+    background: transparent;
+    color: var(--settings-fg);
+    font-size: 13.5px;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    outline: none;
+    user-select: none;
+    transition:
+      background-color 150ms ease,
+      color 150ms ease;
+  }
+
+  /* 左侧选项组之间仅靠留白间距分割，不使用横线 */
+  .settings-nav-item[data-group-start='true'] {
+    margin-top: 16px;
+  }
+
+  .settings-nav-item:hover:not([aria-selected='true']) {
+    background: var(--settings-nav-hover);
+  }
+
+  .settings-nav-item:focus-visible {
+    box-shadow: 0 0 0 2px #3291ff;
+  }
+
+  .settings-nav-item[aria-selected='true'] {
+    font-weight: 600;
+  }
+
+  .settings-nav-pill {
+    position: absolute;
+    inset: 0;
+    border-radius: 9999px;
+    background: var(--settings-nav-active-bg);
+    box-shadow:
+      0 2px 8px rgba(0, 0, 0, 0.06),
+      inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  }
+
+  .settings-nav-summary {
+    position: relative;
+    z-index: 20;
+    margin-left: auto;
+    max-width: 76px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11.5px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    color: var(--settings-muted);
+  }
+
+  .settings-search-result {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    padding: 8px 10px;
+    gap: 10px;
+    border: 0;
+    border-radius: 14px;
+    background: transparent;
+    color: var(--settings-fg);
+    text-align: left;
+    cursor: pointer;
+    outline: none;
+    transition: background-color 140ms ease;
+  }
+
+  .settings-search-result:hover {
+    background: var(--settings-nav-hover);
+  }
+
+  .settings-search-result[data-active='true'] {
+    background: var(--settings-nav-active-bg);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
+  }
+
+  .settings-main {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    background: var(--settings-main-bg);
+  }
+
+  /* 右侧大标题顶栏：三列对齐、无底部分割线，与正文融为一体 */
+  .settings-main-header {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    align-items: center;
+    height: 60px;
+    flex-shrink: 0;
+    padding: 0 16px;
+    background: var(--settings-main-bg);
+  }
+
+  .settings-header-slot {
+    display: flex;
+    align-items: center;
+  }
+
+  .settings-header-left {
+    justify-content: flex-start;
+  }
+
+  .settings-header-right {
+    justify-content: flex-end;
+  }
+
+  .settings-main-title {
+    margin: 0;
+    text-align: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 15.5px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--settings-fg);
+    outline: none;
+  }
+
+  /* Why: 弹窗顶栏返回与关闭按钮采用 tinted GlassButton，此处提供非 WebGL 兜底与 WebGL 采样所需的填充/边框色。 */
+  .settings-header-glass-btn {
+    background-color: var(--settings-header-btn-bg);
+    border: 1px solid var(--settings-header-btn-border);
+    color: var(--settings-fg);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+  }
+
+  .settings-main-body {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    padding: 6px 26px 28px;
+  }
+
+  @keyframes ios-subpage-slide {
+    from {
+      opacity: 0;
+      transform: translateX(12px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
+  .settings-subpage-enter {
+    animation: ios-subpage-slide 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .settings-subpage-enter {
+      animation: none;
+    }
+  }
+
+  /* 搜索跳转后短暂高亮定位分组 */
+  [data-settings-highlight='true'] {
+    border-radius: 20px;
+    box-shadow: 0 0 0 2px rgba(0, 122, 255, 0.45);
+    transition: box-shadow 260ms ease;
+  }
+
+  @media (max-width: 720px) {
+    .settings-shell {
+      flex-direction: column;
+    }
+
+    .settings-sidebar {
+      width: 100%;
+      flex-shrink: 0;
+      padding: 12px 12px 10px;
+      gap: 8px;
+      border-right: 0;
+      border-bottom: 1px solid var(--settings-sidebar-border);
+    }
+
+    .settings-sidebar-brand {
+      display: none;
+    }
+
+    .settings-sidebar-nav {
+      flex-direction: row;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      gap: 4px;
+    }
+
+    .settings-nav-item {
+      width: auto;
+      flex-shrink: 0;
+      min-height: 34px;
+      padding: 4px 10px;
+      font-size: 12.5px;
+    }
+
+    .settings-nav-item[data-group-start='true'] {
+      margin-top: 0;
+      margin-left: 10px;
+    }
+
+    .settings-nav-summary {
+      display: none;
+    }
+
+    .settings-main-body {
+      padding: 6px 16px 22px;
+    }
+  }
+}

@@ -64,99 +64,14 @@ body,
     pointer-events: none;
   }
 
-  .kv-grid,
-  .probe-grid {
-    display: grid;
-    grid-template-columns: 124px 1fr;
-    gap: 6px 12px;
-    font-size: 12px;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .kv-label {
-    color: rgba(28, 28, 30, 0.56);
-    font-weight: 500;
-    font-family: var(--font-mono), var(--font-sans);
-  }
-
-  .kv-val,
-  .mono-small {
-    color: rgba(28, 28, 30, 0.78);
-    word-break: break-all;
-    font-family: var(--font-mono), var(--font-sans);
-    font-variant-numeric: tabular-nums;
-    font-size: 11.5px;
-  }
-
-  .muted-subtitle {
-    display: block;
-    font-size: 12px;
-    line-height: 1.45;
-    color: rgba(28, 28, 30, 0.56);
-  }
-
-  .log-box {
-    max-height: 148px;
-    overflow-y: auto;
-    background: rgba(28, 28, 30, 0.045);
-    border: 1px solid rgba(0, 0, 0, 0.07);
-    border-radius: 14px;
-    padding: 10px 12px;
-    font-family: var(--font-mono), var(--font-sans);
-    font-variant-numeric: tabular-nums;
-    font-size: 11px;
-    line-height: 1.5;
-    color: rgba(28, 28, 30, 0.76);
-  }
-
   .keymap-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
   }
 
-  .keymap-cell {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 8px 10px;
-    border-radius: 12px;
-    border: 1px solid rgba(28, 28, 30, 0.08);
-    background: rgba(255, 255, 255, 0.54);
-    color: #1c1c1e;
-    font-size: 12.5px;
-    cursor: pointer;
-    transition:
-      background-color 150ms ease,
-      border-color 150ms ease,
-      transform 120ms ease;
-  }
-
-  .keymap-cell:hover {
-    background: rgba(255, 255, 255, 0.82);
-  }
-
-  .keymap-cell:active {
-    transform: scale(0.98);
-  }
-
-  .keymap-cell:focus-visible {
-    outline: 2px solid #007aff;
-    outline-offset: 2px;
-  }
-
-  .keymap-cell.is-recording {
-    border-color: #007aff;
-    background: rgba(0, 122, 255, 0.12);
-  }
-
-  .keymap-cell.is-conflict {
-    border-color: #ff9500;
-    background: rgba(255, 149, 0, 0.12);
-  }
-
   .keymap-cell-name {
+    min-width: 0;
     font-weight: 500;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -165,7 +80,7 @@ body,
 
   .keymap-cell-kbd {
     flex-shrink: 0;
-    max-width: 96px;
+    max-width: 112px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -178,11 +93,5 @@ body,
     font-size: 11px;
     font-weight: 600;
     color: rgba(28, 28, 30, 0.78);
-  }
-
-  .keymap-cell.is-recording .keymap-cell-kbd {
-    background: #007aff;
-    border-color: #007aff;
-    color: #ffffff;
   }
 }

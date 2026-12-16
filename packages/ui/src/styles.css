@@ -55,7 +55,7 @@
   .lg-group {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 6px;
   }
 
   .lg-group-header {
@@ -63,7 +63,8 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 0 2px;
+    padding: 0 12px;
+    min-height: 22px;
   }
 
   .lg-group-title {
@@ -71,24 +72,43 @@
     font-size: 12px;
     font-weight: 600;
     letter-spacing: 0.01em;
-    color: rgba(28, 28, 30, 0.56);
+    color: var(--settings-muted, rgba(28, 28, 30, 0.54));
   }
 
+  /* Apple 设置 Inset-Grouped 卡片：柔和实色底 + 内部行间 1px 细分隔线，不开启 overflow:hidden 避免裁切液态玻璃控件透镜 */
   .lg-group-list {
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    padding: 14px 16px;
-    border-radius: 18px;
-    border: 1px solid rgba(28, 28, 30, 0.07);
-    background: rgba(28, 28, 30, 0.035);
+    padding: 2px 16px;
+    border-radius: 20px;
+    border: 1px solid var(--settings-card-border, rgba(28, 28, 30, 0.07));
+    background: var(--settings-card-bg, rgba(255, 255, 255, 0.78));
+    box-shadow: var(--settings-card-shadow, 0 1px 2px rgba(0, 0, 0, 0.03));
+  }
+
+  .lg-group-list > * {
+    padding-block: 11px;
+  }
+
+  .lg-group-list > * + * {
+    border-top: 1px solid var(--settings-divider, rgba(28, 28, 30, 0.07));
+  }
+
+  .lg-group-footer {
+    padding: 2px 12px 0;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--settings-muted, rgba(28, 28, 30, 0.54));
   }
 
   .lg-switch-field {
     width: 100%;
   }
 
-  .lg-switch-field > div {
+  /* Why: 上游 Switch 的 labelSide="left" 为 inline-flex 且无 justify-between；
+     在分组列表与弹出层字段内统一拉满整行，固定左文右开关对齐而无需额外组件封装。 */
+  .lg-switch-field > div,
+  .lg-group-list > div:has(> button[role='switch']) {
     display: flex;
     width: 100%;
     align-items: center;
@@ -96,7 +116,8 @@
     gap: 16px;
   }
 
-  .lg-switch-field label {
+  .lg-switch-field label,
+  .lg-group-list > div:has(> button[role='switch']) > label {
     flex: 1 1 auto;
     min-width: 0;
     text-align: left;
@@ -164,12 +185,12 @@
     flex-direction: column;
     gap: 8px;
     padding: 14px 16px;
-    border-radius: 16px;
+    border-radius: 20px;
     font-size: 12.5px;
     line-height: 1.5;
-    color: rgba(28, 28, 30, 0.84);
-    background: rgba(28, 28, 30, 0.04);
-    border: 1px solid rgba(28, 28, 30, 0.08);
+    color: var(--settings-fg-secondary, rgba(28, 28, 30, 0.84));
+    background: var(--settings-card-bg, rgba(255, 255, 255, 0.72));
+    border: 1px solid var(--settings-card-border, rgba(28, 28, 30, 0.07));
   }
 
   .lg-notice[data-tone='warn'] {

@@ -1,7 +1,14 @@
 import { useEffect, useState } from 'react';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
-import { Checkbox, PanelButton, PanelSwitch, StatusNotice, StatusText } from '@bbk-cappuccino/ui';
+import { StatusNotice, StatusText, Switch } from '@bbk-cappuccino/ui';
 import { type FirmwareProbeResultDto_Serialize, commands } from '@/bindings';
+import {
+  SettingsActionRow,
+  SettingsGroup,
+  SettingsInfoRow,
+  SettingsNavRow,
+  type SettingsSubpageId,
+} from '@/components/settings/IosSettingsPrimitives';
 import { MESSAGES } from '@/i18n';
 import { useAppStore } from '@/stores/useAppStore';
 import { useEmulatorStore } from '@/stores/useEmulatorStore';
@@ -17,15 +24,23 @@ function extractFolderName(path: string | null): string | null {
 
 export interface FirmwareSettingsSectionProps {
   isTauriEnv: boolean;
+  subpage?: SettingsSubpageId | null;
+  highlightAnchor?: string | null;
+  onNavigateSubpage?: (subpage: SettingsSubpageId) => void;
+  onBack?: () => void;
   onBootFirmware: (firmwareDir: string | undefined, opts: BootPreferencesState) => Promise<void>;
   onToggleSd: () => void;
   onPickSdDir: () => void;
   onClearSdDir: () => void;
 }
 
-/** 统一设置页「固件」页签：单目录固件选择（对齐 SD 卡目录交互）、启动选项与轻量合规确认 */
+/** 统一设置页「固件与存储」页签：纯 iOS 分组行 + 固件详情/SD 卡二级页 + 开关式合规确认 */
 export function FirmwareSettingsSection({
   isTauriEnv,
+  subpage = null,
+  highlightAnchor,
+  onNavigateSubpage,
+  onBack,
   onBootFirmware,
   onToggleSd,
   onPickSdDir,
@@ -51,7 +66,6 @@ export function FirmwareSettingsSection({
 
   const [picking, setPicking] = useState(false);
   const [errorRecord, setErrorRecord] = useState<{ dir: string | null; message: string } | null>(null);
-  const [showProbeDetail, setShowProbeDetail] = useState(false);
   const [probeRecord, setProbeRecord] = useState<{ dir: string; result: FirmwareProbeResultDto_Serialize } | null>(
     null,
   );
@@ -63,7 +77,7 @@ export function FirmwareSettingsSection({
   const isProbing = Boolean(open && isTauriEnv && firmwareDir && !probeSummary && !errorMsg);
   const busy = picking || isProbing;
 
-  // Why: 打开固件页签时若发现设置尚未水合（如偶发初始化失败或热更新重置 store），主动触发补拉以解除按钮与复选框禁用态。
+  // Why: 打开固件页签时若发现设置尚未水合（如偶发初始化失败或热更新重置 store），主动触发补拉以解除操作禁用态。
   useEffect(() => {
     if (!open || hydrated || hydrating || hydrateError) return;
     void ensureHydrated(isTauriEnv);
@@ -123,7 +137,6 @@ export function FirmwareSettingsSection({
     clearFirmwareDir();
     setProbeRecord(null);
     setErrorRecord(null);
-    setShowProbeDetail(false);
   };
 
   const handleSaveAndBoot = async () => {
@@ -166,196 +179,258 @@ export function FirmwareSettingsSection({
         ? `${firmwareFolderName} · ${totalMiB} MiB`
         : `${firmwareFolderName} · ${t.probeFailedShort}`;
 
-  return (
-    <>
-      {!hydrated && hydrateError && (
-        <StatusNotice
-          tone="danger"
-          title={t.settingsLoadFailed}
-          actions={
-            <PanelButton
-              size="xs"
-              disabled={hydrating}
-              onClick={() => void ensureHydrated(isTauriEnv, { force: true })}
-            >
-              {t.retryBtn}
-            </PanelButton>
-          }
-        >
-          {hydrateError}
-        </StatusNotice>
-      )}
+  const sdSubtitle = sdMounted
+    ? `${sdFolderName ?? 'SD'}${sdRequiresReset ? ` · ${t.sdPendingReset}` : ''}`
+    : (sdFolderName ?? t.sdNotMounted);
 
-      {isTauriEnv && (
-        <section className="lg-group">
-          <div className="lg-group-header">
-            <h3 className="lg-group-title">{t.firmwareDirTitle}</h3>
-          </div>
-          <div className="lg-group-list">
-            <div className="lg-row">
-              <div className="min-w-0 flex-1">
-                <div className="text-[13px] font-medium text-neutral-900">{t.firmwareDirLabel}</div>
-                <div className="muted-subtitle truncate" title={firmwareDir ?? undefined}>
-                  {firmwareSubtitle}
-                </div>
-              </div>
-              <div className="lg-action-row shrink-0">
-                <PanelButton size="xs" disabled={!hydrated || busy} onClick={() => void handlePickFirmwareDir()}>
-                  {t.pickSdBtn}
-                </PanelButton>
-                {firmwareDir && (
-                  <PanelButton size="xs" variant="ghost" disabled={busy} onClick={handleClearFirmwareDir}>
-                    {t.clearSdBtn}
-                  </PanelButton>
-                )}
-              </div>
-            </div>
-
-            {probeSummary && (
-              <div className="flex flex-col gap-2 border-t border-black/[0.06] pt-2.5">
-                <div className="flex items-center justify-between gap-2">
+  if (subpage === 'firmware-detail') {
+    return (
+      <>
+        <SettingsGroup title={t.firmwareDirTitle}>
+          <SettingsInfoRow
+            label={t.firmwareDirLabel}
+            value={firmwareFolderName ?? t.notSelected}
+            description={firmwareDir ?? undefined}
+            title={firmwareDir ?? undefined}
+          />
+          {probeSummary && (
+            <>
+              <SettingsInfoRow
+                label={t.sdStatusLabel}
+                value={
                   <StatusText tone="ok" dot>
                     {t.probeVerified} · {totalMiB} MiB
                   </StatusText>
-                  <PanelButton size="xs" variant="ghost" onClick={() => setShowProbeDetail((v) => !v)}>
-                    {showProbeDetail ? t.hideDetails : t.showDetails}
-                  </PanelButton>
-                </div>
-                {showProbeDetail && (
-                  <div className="probe-grid pt-1">
-                    <span className="kv-label">ROM</span>
-                    <span className="mono-small">
-                      {(probeSummary.rom.bytes / 1024 / 1024).toFixed(2)} MiB · {probeSummary.rom.sha256.slice(0, 12)}
-                    </span>
-                    <span className="kv-label">SECONDARY</span>
-                    <span className="mono-small">
-                      {(probeSummary.secondaryRom.bytes / 1024 / 1024).toFixed(2)} MiB ·{' '}
-                      {probeSummary.secondaryRom.sha256.slice(0, 12)}
-                    </span>
-                    <span className="kv-label">PAGING</span>
-                    <span className="mono-small">
-                      {(probeSummary.demandPagingRom0.bytes / 1024 / 1024).toFixed(2)} MiB ·{' '}
-                      {probeSummary.demandPagingRom0.sha256.slice(0, 12)}
-                    </span>
-                    <span className="kv-label">{t.symbolsLabel}</span>
-                    <span className="mono-small">
-                      {probeSummary.symbols.name} ({probeSummary.symbols.count}) ·{' '}
-                      {hasFactoryData ? t.factoryFound : t.factoryMissing}
-                    </span>
-                    <span className="kv-label">{t.milestonesLabel}</span>
-                    <span className="mono-small">
-                      {MILESTONE_KEYS.filter((mk) => Boolean(probeSummary.milestones[mk])).length} /{' '}
-                      {MILESTONE_KEYS.length}
-                    </span>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-          {errorMsg && <StatusNotice tone="danger">{errorMsg}</StatusNotice>}
-        </section>
+                }
+              />
+              <SettingsInfoRow
+                label="ROM"
+                mono
+                value={`${(probeSummary.rom.bytes / 1024 / 1024).toFixed(2)} MiB · ${probeSummary.rom.sha256.slice(0, 12)}`}
+              />
+              <SettingsInfoRow
+                label="SECONDARY"
+                mono
+                value={`${(probeSummary.secondaryRom.bytes / 1024 / 1024).toFixed(2)} MiB · ${probeSummary.secondaryRom.sha256.slice(0, 12)}`}
+              />
+              <SettingsInfoRow
+                label="PAGING"
+                mono
+                value={`${(probeSummary.demandPagingRom0.bytes / 1024 / 1024).toFixed(2)} MiB · ${probeSummary.demandPagingRom0.sha256.slice(0, 12)}`}
+              />
+              <SettingsInfoRow
+                label={t.symbolsLabel}
+                mono
+                value={`${probeSummary.symbols.name} (${probeSummary.symbols.count}) · ${
+                  hasFactoryData ? t.factoryFound : t.factoryMissing
+                }`}
+              />
+              <SettingsInfoRow
+                label={t.milestonesLabel}
+                mono
+                value={`${MILESTONE_KEYS.filter((mk) => Boolean(probeSummary.milestones[mk])).length} / ${MILESTONE_KEYS.length}`}
+              />
+            </>
+          )}
+        </SettingsGroup>
+
+        {errorMsg && <StatusNotice tone="danger">{errorMsg}</StatusNotice>}
+
+        <SettingsGroup>
+          <SettingsActionRow
+            label={t.changeFolderBtn}
+            tone="accent"
+            disabled={!hydrated || busy}
+            onClick={() => void handlePickFirmwareDir()}
+          />
+          {firmwareDir && (
+            <SettingsActionRow
+              label={t.clearFirmwareBtn}
+              tone="danger"
+              disabled={busy}
+              onClick={() => {
+                handleClearFirmwareDir();
+                onBack?.();
+              }}
+            />
+          )}
+        </SettingsGroup>
+      </>
+    );
+  }
+
+  if (subpage === 'sd-card') {
+    return (
+      <>
+        <SettingsGroup title={t.sdCardTitle} footer={sdRequiresReset ? t.sdResetToast : undefined}>
+          <SettingsInfoRow
+            label={t.sdStatusLabel}
+            value={
+              <StatusText tone={sdMounted ? 'ok' : 'neutral'} dot>
+                {sdMounted ? t.sdMountedPrefix : t.sdNotMounted}
+              </StatusText>
+            }
+          />
+          <SettingsInfoRow
+            label={t.optSdCard}
+            description={effectiveSdPath ?? undefined}
+            value={sdFolderName ?? t.notSelected}
+            title={effectiveSdPath ?? undefined}
+          />
+        </SettingsGroup>
+
+        <SettingsGroup>
+          {(sdMounted || Boolean(bootOptions.sdDir)) && (
+            <SettingsActionRow
+              label={sdMounted ? t.sdEjectBtn : t.sdInsertBtn}
+              tone={sdMounted ? 'danger' : 'accent'}
+              onClick={onToggleSd}
+            />
+          )}
+          <SettingsActionRow label={t.pickSdBtn} tone="accent" onClick={onPickSdDir} />
+          {bootOptions.sdDir && <SettingsActionRow label={t.clearSdBtn} tone="danger" onClick={onClearSdDir} />}
+        </SettingsGroup>
+      </>
+    );
+  }
+
+  return (
+    <>
+      {!hydrated && hydrateError && (
+        <SettingsGroup footer={hydrateError}>
+          <SettingsActionRow
+            label={t.retryBtn}
+            description={t.settingsLoadFailed}
+            tone="accent"
+            disabled={hydrating}
+            onClick={() => void ensureHydrated(isTauriEnv, { force: true })}
+          />
+        </SettingsGroup>
       )}
 
-      <section className="lg-group">
-        <div className="lg-group-header">
-          <h3 className="lg-group-title">{t.bootOptionsTitle}</h3>
-        </div>
-        <div className="lg-group-list">
-          <PanelSwitch
-            checked={bootOptions.skipBootAnim}
-            onChange={(checked) => updatePrefs({ bootOptions: { ...bootOptions, skipBootAnim: checked } })}
-            label={t.optSkipBootAnim}
-          />
-          <PanelSwitch
-            checked={bootOptions.virtualSim}
-            onChange={(checked) =>
-              // Why: MT6235B 联网依赖虚拟 SIM 卡，关闭虚拟 SIM 卡时联动关闭允许联网以保持开关与内核行为一致。
-              updatePrefs({
-                bootOptions: {
-                  ...bootOptions,
-                  virtualSim: checked,
-                  enableNet: checked ? bootOptions.enableNet : false,
-                },
-              })
-            }
-            label={t.optVirtualSim}
-          />
-          <PanelSwitch
-            checked={bootOptions.enableNet}
-            onChange={(checked) =>
-              // Why: 开启允许联网时自动启用虚拟 SIM 卡，避免出现表面未插卡却底层强制注入虚拟 SIM 的认知冲突。
-              updatePrefs({
-                bootOptions: {
-                  ...bootOptions,
-                  enableNet: checked,
-                  virtualSim: checked ? true : bootOptions.virtualSim,
-                },
-              })
-            }
-            label={t.optEnableNet}
-          />
-          <div className="lg-row">
-            <div className="min-w-0 flex-1">
-              <div className="text-[13px] font-medium text-neutral-900">{t.optSdCard}</div>
-              <div className="muted-subtitle truncate" title={effectiveSdPath ?? undefined}>
-                {sdMounted
-                  ? `${sdFolderName ?? 'SD'} · ${t.sdMountedPrefix}${sdRequiresReset ? ` · ${t.sdPendingReset}` : ''}`
-                  : (sdFolderName ?? t.sdNotMounted)}
-              </div>
-            </div>
-            <div className="lg-action-row shrink-0">
-              {(sdMounted || Boolean(bootOptions.sdDir)) && (
-                <PanelButton size="xs" variant={sdMounted ? 'destructive' : 'quiet'} onClick={onToggleSd}>
-                  {sdMounted ? t.sdEjectBtn : t.sdInsertBtn}
-                </PanelButton>
-              )}
-              <PanelButton size="xs" onClick={onPickSdDir}>
-                {t.pickSdBtn}
-              </PanelButton>
-              {bootOptions.sdDir && (
-                <PanelButton size="xs" variant="ghost" onClick={onClearSdDir}>
-                  {t.clearSdBtn}
-                </PanelButton>
-              )}
-            </div>
-          </div>
-        </div>
-        <small className="muted-subtitle">{t.bootFlagsHint}</small>
-      </section>
-
-      {/* Why: 保留合规声明与合法持有确认，但不再以顶部独立卡片或弹窗锁死打断体验；未确认时在操作栏前轻量勾选，确认后收敛为单行底部脚注。 */}
-      <div className="flex flex-col gap-2.5 pt-1">
-        {!complianceAccepted ? (
-          <div className="flex flex-col gap-1.5 rounded-xl bg-black/[0.03] px-3 py-2.5">
-            <small className="muted-subtitle">{t.complianceBody}</small>
-            <Checkbox
-              size="sm"
-              disabled={!hydrated || busy}
-              checked={complianceAccepted}
-              onChange={(checked) => updatePrefs({ complianceAccepted: checked }, true)}
-              label={t.complianceCheck}
+      {isTauriEnv && (
+        <SettingsGroup
+          title={t.firmwareDirTitle}
+          anchor="firmware-directory"
+          highlighted={highlightAnchor === 'firmware-directory'}
+        >
+          {firmwareDir ? (
+            <SettingsNavRow
+              label={t.firmwareDirLabel}
+              description={firmwareSubtitle}
+              title={firmwareDir}
+              value={
+                probeSummary ? (
+                  <StatusText tone="ok" dot>
+                    {t.probeVerified}
+                  </StatusText>
+                ) : busy ? (
+                  t.probingTip
+                ) : (
+                  <StatusText tone="danger" dot>
+                    {t.probeFailedShort}
+                  </StatusText>
+                )
+              }
+              onClick={() => onNavigateSubpage?.('firmware-detail')}
             />
-          </div>
-        ) : (
-          <small className="muted-subtitle">{t.complianceFooterAccepted}</small>
-        )}
-
-        <div className="lg-action-row justify-end">
-          <PanelButton size="sm" variant="quiet" disabled={busy} onClick={handleTryMock}>
-            {t.tryMockBtn}
-          </PanelButton>
-          {isTauriEnv && (
-            <PanelButton
-              size="sm"
-              variant="solid"
-              disabled={!complianceAccepted || !firmwareDir || !probeSummary || busy}
-              onClick={() => void handleSaveAndBoot()}
-            >
-              {t.saveAndBootBtn}
-            </PanelButton>
+          ) : (
+            <SettingsActionRow
+              label={t.pickFirmwareFolderBtn}
+              description={t.notSelected}
+              tone="accent"
+              disabled={!hydrated || busy}
+              onClick={() => void handlePickFirmwareDir()}
+            />
           )}
-        </div>
-      </div>
+        </SettingsGroup>
+      )}
+      {errorMsg && <StatusNotice tone="danger">{errorMsg}</StatusNotice>}
+
+      <SettingsGroup
+        title={t.bootOptionsTitle}
+        anchor="firmware-boot"
+        highlighted={highlightAnchor === 'firmware-boot'}
+        footer={t.bootFlagsHint}
+      >
+        <Switch
+          size="sm"
+          labelSide="left"
+          color="#34c759"
+          checked={bootOptions.skipBootAnim}
+          onChange={(checked) => updatePrefs({ bootOptions: { ...bootOptions, skipBootAnim: checked } })}
+          label={t.optSkipBootAnim}
+        />
+        <Switch
+          size="sm"
+          labelSide="left"
+          color="#34c759"
+          checked={bootOptions.virtualSim}
+          onChange={(checked) =>
+            // Why: MT6235B 联网依赖虚拟 SIM 卡，关闭虚拟 SIM 卡时联动关闭允许联网以保持开关与内核行为一致。
+            updatePrefs({
+              bootOptions: {
+                ...bootOptions,
+                virtualSim: checked,
+                enableNet: checked ? bootOptions.enableNet : false,
+              },
+            })
+          }
+          label={t.optVirtualSim}
+        />
+        <Switch
+          size="sm"
+          labelSide="left"
+          color="#34c759"
+          checked={bootOptions.enableNet}
+          onChange={(checked) =>
+            // Why: 开启允许联网时自动启用虚拟 SIM 卡，避免出现表面未插卡却底层强制注入虚拟 SIM 的认知冲突。
+            updatePrefs({
+              bootOptions: {
+                ...bootOptions,
+                enableNet: checked,
+                virtualSim: checked ? true : bootOptions.virtualSim,
+              },
+            })
+          }
+          label={t.optEnableNet}
+        />
+        <SettingsNavRow
+          label={t.optSdCard}
+          description={sdSubtitle}
+          title={effectiveSdPath ?? undefined}
+          value={sdMounted ? t.sdMountedPrefix : t.sdNotMounted}
+          onClick={() => onNavigateSubpage?.('sd-card')}
+        />
+      </SettingsGroup>
+
+      {/* Why: 合规确认融入 iOS Switch 行与脚注，取消割裂的独立复选框小卡片；确认后收敛为底部单行脚注。 */}
+      {!complianceAccepted && (
+        <SettingsGroup footer={t.complianceBody}>
+          <Switch
+            size="sm"
+            labelSide="left"
+            color="#34c759"
+            disabled={!hydrated || busy}
+            checked={complianceAccepted}
+            onChange={(checked) => updatePrefs({ complianceAccepted: checked }, true)}
+            label={t.complianceCheck}
+          />
+        </SettingsGroup>
+      )}
+
+      <SettingsGroup footer={complianceAccepted ? t.complianceFooterAccepted : undefined}>
+        {isTauriEnv && (
+          <SettingsActionRow
+            label={t.saveAndBootBtn}
+            tone="accent"
+            align="center"
+            disabled={!complianceAccepted || !firmwareDir || !probeSummary || busy}
+            onClick={() => void handleSaveAndBoot()}
+          />
+        )}
+        <SettingsActionRow label={t.tryMockBtn} tone="neutral" align="center" disabled={busy} onClick={handleTryMock} />
+      </SettingsGroup>
     </>
   );
 }

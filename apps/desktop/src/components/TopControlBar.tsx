@@ -15,8 +15,8 @@ import {
   GlassPopoverContent,
   GlassPopoverTitle,
   GlassPopoverTrigger,
-  PanelSwitch,
   RangeSlider,
+  Switch,
 } from '@bbk-cappuccino/ui';
 import { ToolbarIcon } from '@/components/ToolbarIcon';
 import { MESSAGES } from '@/i18n';
@@ -130,7 +130,15 @@ export function TopControlBar({ onPowerOrBoot, onRunControl, onSetSpeed, onScree
               value={muted ? 0 : Math.round(masterVolume * 100)}
               onChange={(value) => updatePrefs({ masterVolume: value / 100, muted: false })}
             />
-            <PanelSwitch label={t.mute} checked={muted} onChange={(value) => updatePrefs({ muted: value })} />
+            <div className="lg-switch-field">
+              <Switch
+                size="sm"
+                labelSide="left"
+                label={t.mute}
+                checked={muted}
+                onChange={(value) => updatePrefs({ muted: value })}
+              />
+            </div>
           </GlassPopoverContent>
         </GlassPopover>
 

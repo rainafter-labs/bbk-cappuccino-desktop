@@ -10,15 +10,28 @@ import {
   type KeymapPresetId,
   resolveKeymap,
 } from '@bbk-cappuccino/device-i518';
-import { PanelButton, PanelSelect, StatusNotice } from '@bbk-cappuccino/ui';
+import { StatusNotice } from '@bbk-cappuccino/ui';
+import {
+  SettingsActionRow,
+  SettingsCheckList,
+  SettingsGroup,
+  SettingsNavRow,
+  type SettingsSubpageId,
+} from '@/components/settings/IosSettingsPrimitives';
 import { MESSAGES } from '@/i18n';
 import { useAppStore } from '@/stores/useAppStore';
 
+export interface KeymapEditorFormProps {
+  subpage: SettingsSubpageId | null;
+  highlightAnchor?: string | null;
+  onNavigateSubpage: (subpage: SettingsSubpageId) => void;
+}
+
 /**
- * 交互式键位编辑器：支持预设切换、点击录制、冲突检测与恢复默认。
+ * 交互式键位编辑器：iOS 二级预设选择 + 纯原生按键录制卡片 + 冲突检测与恢复默认。
  * // Why: 录制态临时拦截下一次物理按键（Esc 取消）写入 customKeymap，避免转发给模拟器。
  */
-export function KeymapEditorForm() {
+export function KeymapEditorForm({ subpage, highlightAnchor, onNavigateSubpage }: KeymapEditorFormProps) {
   const locale = useAppStore((s) => s.locale);
   const keymapPreset = useAppStore((s) => s.keymapPreset);
   const customKeymap = useAppStore((s) => s.customKeymap);
@@ -54,36 +67,42 @@ export function KeymapEditorForm() {
     };
   }, [recordingKey, customKeymap, updatePrefs]);
 
-  const hasCustomOverrides = Object.keys(customKeymap).length > 0;
+  const activePresetId: Exclude<KeymapPresetId, 'custom'> =
+    keymapPreset === 'numpad' || keymapPreset === 'wasd' ? keymapPreset : 'default';
+  const activePresetInfo = I518_KEYMAP_PRESETS.find((p) => p.id === activePresetId);
+  const activePresetLabel = activePresetInfo
+    ? locale === 'zh-CN'
+      ? activePresetInfo.labelZh
+      : activePresetInfo.labelEn
+    : activePresetId;
 
-  return (
-    <section className="lg-group">
-      <div className="lg-group-header">
-        <h3 className="lg-group-title">{t.keymapTitle}</h3>
-        <PanelButton
-          size="xs"
-          disabled={!hasCustomOverrides && keymapPreset === 'default'}
-          onClick={() => updatePrefs({ keymapPreset: 'default', customKeymap: {} }, true)}
-        >
-          {t.keymapResetCustom}
-        </PanelButton>
-      </div>
-
-      <div className="lg-group-list">
-        <PanelSelect
-          label={t.keymapPresetLabel}
-          value={keymapPreset === 'numpad' || keymapPreset === 'wasd' ? keymapPreset : 'default'}
-          onValueChange={(next) => {
-            if (next === 'default' || next === 'numpad' || next === 'wasd') {
-              updatePrefs({ keymapPreset: next as Exclude<KeymapPresetId, 'custom'> }, true);
-            }
-          }}
+  if (subpage === 'keymap-preset') {
+    return (
+      <section className="ios-group">
+        <SettingsCheckList<Exclude<KeymapPresetId, 'custom'>>
+          ariaLabel={t.keymapPresetLabel}
+          value={activePresetId}
+          onChange={(next) => updatePrefs({ keymapPreset: next }, true)}
           options={I518_KEYMAP_PRESETS.map((p) => ({
             value: p.id,
             label: locale === 'zh-CN' ? p.labelZh : p.labelEn,
           }))}
         />
-      </div>
+      </section>
+    );
+  }
+
+  const hasCustomOverrides = Object.keys(customKeymap).length > 0;
+
+  return (
+    <>
+      <SettingsGroup title={t.keymapPresetLabel} anchor="input-keymap" highlighted={highlightAnchor === 'input-keymap'}>
+        <SettingsNavRow
+          label={t.keymapPresetLabel}
+          value={activePresetLabel}
+          onClick={() => onNavigateSubpage('keymap-preset')}
+        />
+      </SettingsGroup>
 
       {conflictReport.duplicateCodes.length > 0 && (
         <StatusNotice tone="warn">
@@ -101,33 +120,42 @@ export function KeymapEditorForm() {
         </StatusNotice>
       )}
 
-      <div className="keymap-grid">
-        {I518_SEMANTIC_KEYS.map((semantic) => {
-          const info = I518_KEY_LABELS[semantic];
-          const codes = bindingsBySemantic[semantic] ?? [];
-          const hasConflict = codes.some((c) => conflictCodes.has(c));
-          const isRecording = recordingKey === semantic;
-          return (
-            <button
-              key={semantic}
-              type="button"
-              className={`keymap-cell ${isRecording ? 'is-recording' : ''} ${hasConflict ? 'is-conflict' : ''}`}
-              onClick={() => setRecordingKey(isRecording ? null : semantic)}
-            >
-              <span className="keymap-cell-name">{locale === 'zh-CN' ? info.zh : info.en}</span>
-              <kbd className="keymap-cell-kbd">
-                {isRecording
-                  ? '…'
-                  : codes.length > 0
-                    ? codes.slice(0, 2).map(formatPhysicalKeyLabel).join(' / ')
-                    : t.keymapClickToBind}
-              </kbd>
-            </button>
-          );
-        })}
-      </div>
-
-      <small className="muted-subtitle">{t.keymapGamepadHint}</small>
-    </section>
+      <SettingsGroup title={t.keymapTitle} footer={t.keymapGamepadHint}>
+        <div className="ios-keymap-grid-wrap">
+          <div className="keymap-grid">
+            {I518_SEMANTIC_KEYS.map((semantic) => {
+              const info = I518_KEY_LABELS[semantic];
+              const codes = bindingsBySemantic[semantic] ?? [];
+              const hasConflict = codes.some((c) => conflictCodes.has(c));
+              const isRecording = recordingKey === semantic;
+              return (
+                <button
+                  key={semantic}
+                  type="button"
+                  className={`ios-keymap-cell ${isRecording ? 'is-recording' : ''} ${hasConflict ? 'is-conflict' : ''}`}
+                  onClick={() => setRecordingKey(isRecording ? null : semantic)}
+                >
+                  <span className="keymap-cell-name">{locale === 'zh-CN' ? info.zh : info.en}</span>
+                  <kbd className="keymap-cell-kbd">
+                    {isRecording
+                      ? '…'
+                      : codes.length > 0
+                        ? codes.slice(0, 2).map(formatPhysicalKeyLabel).join(' / ')
+                        : t.keymapClickToBind}
+                  </kbd>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <SettingsActionRow
+          label={t.keymapResetCustom}
+          tone="danger"
+          align="center"
+          disabled={!hasCustomOverrides && keymapPreset === 'default'}
+          onClick={() => updatePrefs({ keymapPreset: 'default', customKeymap: {} }, true)}
+        />
+      </SettingsGroup>
+    </>
   );
 }

@@ -3,6 +3,8 @@
 @import 'tailwindcss/preflight.css' layer(base);
 @import '@bbk-cappuccino/ui/styles.css';
 @import './styles.css';
+@import './settings.css';
+@import './settings-ios.css';
 @import 'tailwindcss/utilities.css' layer(utilities) source(none);
 @source '../../../packages/ui/src';
 @source './';

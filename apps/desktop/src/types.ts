@@ -10,7 +10,7 @@ export type TransportMode = 'mock' | 'tauri';
 export type EmulatorPhase = 'idle' | 'connecting' | 'booting' | 'running' | 'paused' | 'crashed' | 'error';
 
 /** 统一设置弹窗页签标识 */
-export type SettingsTab = 'general' | 'display' | 'input' | 'firmware' | 'diagnostics';
+export type SettingsTab = 'peripherals' | 'firmware' | 'general' | 'display' | 'input' | 'diagnostics';
 
 /** 持久化启动偏好 */
 export type BootPreferencesState = BootPreferences_Serialize;

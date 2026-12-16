@@ -6,6 +6,20 @@ import { defineConfig, type Plugin } from 'vite';
 
 const ASSETS_I518_DIST = path.resolve(import.meta.dirname, '../../packages/assets-i518/dist');
 
+const SETTINGS_ONLY_ICONS: Record<string, true> = {
+  'battery-charging': true,
+  check: true,
+  'chevron-left': true,
+  'chevron-right': true,
+  cpu: true,
+  gauge: true,
+  keyboard: true,
+  search: true,
+  settings: true,
+  sun: true,
+  zap: true,
+};
+
 interface AssetRouteEntry {
   route: string;
   filePath: string;
@@ -99,5 +113,28 @@ export default defineConfig({
     target: 'es2022',
     outDir: 'dist',
     emptyOutDir: true,
+    rolldownOptions: {
+      output: {
+        // Why: 将 lucide-react 按首屏工具栏与按需设置页拆分为独立图标 chunk，避免图标与业务主包耦合，并保证设置页专属图标随 SettingsModal 懒加载。
+        codeSplitting: {
+          groups: [
+            {
+              debugName: 'lucide-icons',
+              name(moduleId) {
+                const normalized = moduleId.replace(/\\/g, '/');
+                if (!normalized.includes('/node_modules/lucide-react/')) {
+                  return null;
+                }
+                const iconMatch = normalized.match(/\/icons\/([^/.]+)\./);
+                if (!iconMatch) {
+                  return 'icons-core';
+                }
+                return SETTINGS_ONLY_ICONS[iconMatch[1]] ? 'icons-settings' : 'icons-toolbar';
+              },
+            },
+          ],
+        },
+      },
+    },
   },
 });
