@@ -311,7 +311,7 @@ export function calibrateI518Materials(
   };
 
   const applyQuality = (tier: QualityTier) => {
-    // Why: Ultra 档默认在静止稳态启用真透射，旋转动态期间由 SceneRenderPipeline 临时切至 thinMaterial 避免二次全场景透射。
+    // Why: Ultra 档在静止与镜头旋转全程均保持真透射材质，避免旋转起停时切换材质造成全按键集体“按压”假象。
     applyCrystalTransmission(tier === 'ultra');
     for (const sh of screenHandles) {
       sh.setQuality(tier);

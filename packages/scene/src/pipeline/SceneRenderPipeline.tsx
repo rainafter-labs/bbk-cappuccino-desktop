@@ -59,7 +59,7 @@ function makeSolid1x1(r: number, g: number, b: number): THREE.DataTexture {
  * 2. **静态舞台缓存 + LCD 局部增量快路径**：机身与相机静止后缓存线性底图与深度缓冲，
  *    模拟器 30~60Hz LCD 刷新仅重绘 `ScreenLCD + FrontGlass`（2 Draw Calls）+ 1 次 Uber Output，跳过 98% 场景算力；
  * 3. **动态帧极速后处理**：半分辨率 Scissor 裁剪 GTAO + 1/4 屏起跳 Dual Kawase Bloom + 单 Pass 合并输出；
- * 4. **Ultra 动态/静止自适应透射**：连续旋转时无缝切至高锐度薄层水晶键帽避免二次全场景透射，停稳后自动补画真透射并缓存。
+ * 4. **Ultra 一致性真透射**：极致画质在拖拽旋转与静止全程保持同一套水晶键帽真透射材质，避免切换材质折射偏移引发全按键集体“按压/回弹”假象。
  */
 export function SceneRenderPipeline({
   quality,
@@ -257,21 +257,17 @@ export function SceneRenderPipeline({
     // 在绘制前把本帧待提交的 LCD ROI 脏矩形通过 `texSubImage2D` 刷入显存
     coordinator.flushLcdTexture?.(gl);
 
-    // Ultra 自适应透射策略：仅在相机连续拖拽/旋转/震动等连续运动期间临时切至薄层水晶键帽，
-    // 静态交互（如按动单个实体按键、背光变化）不触发全键盘材质切换，避免其余 15 个按键产生集体“下沉/回弹”假象。
+    // Why: Ultra 真透射与 thinMaterial 近似在折射偏移与暗槽明暗上存在明显差异；
+    // 若在旋转镜头时动态切换两套键帽材质，会在起拖与停稳瞬间造成 16 颗按键集体“按压/回弹”的视觉假象。
+    // 因此 Ultra 档全程保持真透射材质一致，仅在画质档位变更时切换。
     if (continuousMotion) {
       coordinator.motionStableFrames = 0;
     }
-    if (quality === 'ultra') {
-      const wantUltraTransmission = !continuousMotion && coordinator.motionStableFrames >= 1;
-      if (coordinator.ultraTransmissionActive !== wantUltraTransmission) {
-        coordinator.setUltraTransmissionMode?.(wantUltraTransmission);
-        coordinator.ultraTransmissionActive = wantUltraTransmission;
-        coordinator.markStageDirty(false);
-      }
-    } else if (coordinator.ultraTransmissionActive) {
-      coordinator.setUltraTransmissionMode?.(false);
-      coordinator.ultraTransmissionActive = false;
+    const wantUltraTransmission = quality === 'ultra';
+    if (coordinator.ultraTransmissionActive !== wantUltraTransmission) {
+      coordinator.setUltraTransmissionMode?.(wantUltraTransmission);
+      coordinator.ultraTransmissionActive = wantUltraTransmission;
+      coordinator.markStageDirty(false);
     }
 
     const desiredToneMapping = agxOutput ? THREE.CustomToneMapping : THREE.NoToneMapping;
@@ -409,9 +405,7 @@ export function SceneRenderPipeline({
     } else {
       coordinator.stableFrames += 1;
       coordinator.motionStableFrames += 1;
-      if (quality === 'ultra' && !coordinator.ultraTransmissionActive && coordinator.motionStableFrames >= 1) {
-        state.invalidate();
-      } else if (coordinator.stableFrames >= 1 && !coordinator.stageCacheValid) {
+      if (coordinator.stableFrames >= 1 && !coordinator.stageCacheValid) {
         justSettled = true;
       }
     }
