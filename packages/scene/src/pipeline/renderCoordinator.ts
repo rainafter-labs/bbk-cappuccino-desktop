@@ -103,6 +103,10 @@ export class SceneRenderCoordinator {
   /** 仅由连续运动（相机移动/旋转、基准旋转、马达震动）清零的稳定计数，与按键微动等普通脏标解耦 */
   motionStableFrames = 1;
   lastFrameUsedFastPath = false;
+  /** 本帧是否处于机身连续动画（如基准测试旋转/回正、马达震动） */
+  isBodyAnimating = false;
+  /** 本帧是否处于连续完整 3D 渲染负载（排除静止态 LCD 局部刷新快路径与单帧 UI 切换） */
+  lastFrameContinuousRender = false;
   lastFrameDrawCalls = 0;
   lastFrameTriangles = 0;
   isInteractingMotion = false;

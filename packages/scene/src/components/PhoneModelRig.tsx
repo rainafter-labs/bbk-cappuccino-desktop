@@ -308,6 +308,7 @@ export function PhoneModelRig({
     }
 
     // Why: 机身整体旋转/震动需刷新 ShadowMap；单个按键仅 0.21mm 微动且 CrystalCap 不投射阴影，仅刷新舞台即可。
+    coordinator.isBodyAnimating = bodyMoved;
     if (bodyMoved) {
       coordinator.markStageDirty(true);
     } else if (anyAnimating) {

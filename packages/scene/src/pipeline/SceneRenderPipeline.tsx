@@ -252,7 +252,7 @@ export function SceneRenderPipeline({
 
     const coordinator = getSceneCoordinator(scene);
     const cameraMoved = coordinator.syncCameraMotion(camera);
-    const continuousMotion = benchmarkSpin || vibrator || cameraMoved;
+    const continuousMotion = benchmarkSpin || vibrator || cameraMoved || coordinator.isBodyAnimating;
 
     // 在绘制前把本帧待提交的 LCD ROI 脏矩形通过 `texSubImage2D` 刷入显存
     coordinator.flushLcdTexture?.(gl);
@@ -279,6 +279,7 @@ export function SceneRenderPipeline({
       !coordinator.stageDirty &&
       coordinator.stageCacheValid &&
       Boolean(screenMesh && frontGlassMesh && screenMesh.visible);
+    coordinator.lastFrameContinuousRender = !canUseLcdFastPath && continuousMotion;
 
     const runFinalOutput = (sceneTexture: THREE.Texture) => {
       const aoTex = res.gtao ? res.gtao.aoTexture : res.white1x1;

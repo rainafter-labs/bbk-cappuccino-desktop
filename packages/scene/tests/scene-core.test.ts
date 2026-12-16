@@ -25,6 +25,7 @@ import {
   sceneModeToPersistedCameraMode,
   sceneStateMachine,
   stepKeyAnimations,
+  SustainedLowFpsDetector,
   type KeyTarget,
 } from '@/index';
 import { FpsMetricsTracker } from '@/metrics/fpsTracker';
@@ -270,6 +271,73 @@ describe('渲染脏状态协调器与视锥包围盒 Scissor 裁剪', () => {
     expect(latest.minFps).toBeGreaterThan(55);
     expect(latest.drawCalls).toBe(36);
     expect(latest.triangles).toBe(32000);
+  });
+
+  it('only emits performance warning when sustained active rendering stays below 30 FPS for 5 consecutive seconds', () => {
+    const detector = new SustainedLowFpsDetector();
+
+    // 1. 稳定 60 FPS 运行 7 秒：不触发预警
+    let ts = 1000;
+    for (let i = 0; i < 420; i++) {
+      ts += 16.67;
+      const res = detector.recordFrame(ts, true);
+      expect(res?.degradedFps).toBeUndefined();
+    }
+
+    // 2. 静止态模拟器 LCD 局部快路径以 27 FPS 刷帧 10 秒（isContinuous3dRender=false）：绝不误报
+    for (let i = 0; i < 270; i++) {
+      ts += 37;
+      const res = detector.recordFrame(ts, false);
+      expect(res?.degradedFps).toBeUndefined();
+    }
+
+    // 3. 按需停顿间隙（每 900ms 来一帧）：绝不误报
+    for (let i = 0; i < 15; i++) {
+      ts += 900;
+      const res = detector.recordFrame(ts, true);
+      expect(res?.degradedFps).toBeUndefined();
+    }
+
+    // 4. 短时卡顿 3 秒（20 FPS = 50ms/帧）后切回静止快路径或恢复 45 FPS：不触发预警
+    for (let i = 0; i < 62; i++) {
+      ts += 50;
+      const res = detector.recordFrame(ts, true);
+      expect(res?.degradedFps).toBeUndefined();
+    }
+    expect(detector.recordFrame((ts += 37), false)).toBeNull();
+    for (let i = 0; i < 50; i++) {
+      ts += 22;
+      const res = detector.recordFrame(ts, true);
+      expect(res?.degradedFps).toBeUndefined();
+    }
+
+    // 5. 连续 5.5 秒维持 ~20 FPS（50ms/帧）持续完整 3D 渲染：精准触发一次预警
+    let warnedFps: number | undefined;
+    for (let i = 0; i < 115; i++) {
+      ts += 50;
+      const res = detector.recordFrame(ts, true);
+      if (res?.degradedFps !== undefined) {
+        warnedFps = res.degradedFps;
+        break;
+      }
+    }
+    expect(warnedFps).toBeDefined();
+    expect(warnedFps!).toBeLessThan(30);
+    expect(warnedFps!).toBeGreaterThanOrEqual(18);
+
+    // 6. 极低帧率（~3 FPS = 330ms/帧）连续完整 3D 渲染 > 5 秒：同样可稳定检出
+    let veryLowWarnedFps: number | undefined;
+    for (let i = 0; i < 25; i++) {
+      ts += 330;
+      const res = detector.recordFrame(ts, true);
+      if (res?.degradedFps !== undefined) {
+        veryLowWarnedFps = res.degradedFps;
+        break;
+      }
+    }
+    expect(veryLowWarnedFps).toBeDefined();
+    expect(veryLowWarnedFps!).toBeGreaterThanOrEqual(2);
+    expect(veryLowWarnedFps!).toBeLessThanOrEqual(5);
   });
 
   it('masks FrontGlass to visible ScreenLCD pixels via Stencil two-pass and restores renderer/material states', () => {
