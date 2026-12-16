@@ -34,6 +34,7 @@ export function PhoneBenchScene(props: PhoneBenchSceneProps) {
     screenPowered = true,
     lightingPreset = 'studio',
     studioBackdrop = true,
+    theme = 'light',
     cameraMode = 'use',
     sceneMode,
     gpuPowerPreference = 'default',
@@ -129,9 +130,14 @@ export function PhoneBenchScene(props: PhoneBenchSceneProps) {
           }}
           onCreated={handleGlCreated}
         >
-          <StudioLightingRig quality={quality} lightingPreset={lightingPreset} agxOutput={renderOptions.agxOutput} />
+          <StudioLightingRig
+            quality={quality}
+            lightingPreset={lightingPreset}
+            agxOutput={renderOptions.agxOutput}
+            theme={theme}
+          />
 
-          <StudioBackdrop visible={studioBackdrop} lightingPreset={lightingPreset} />
+          <StudioBackdrop visible={studioBackdrop} lightingPreset={lightingPreset} theme={theme} />
 
           <LoadedPhoneContainer
             glbUrl={glbUrl}

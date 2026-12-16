@@ -2,11 +2,87 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useStore } from '@react-three/fiber';
 import { getSceneCoordinator } from '@/pipeline/renderCoordinator';
-import type { LightingPreset } from '@/types';
+import type { LightingPreset, StudioTheme } from '@/types';
 
 export interface StudioBackdropProps {
   visible: boolean;
   lightingPreset: LightingPreset;
+  theme?: StudioTheme;
+}
+
+export interface StudioBackdropPalette {
+  surroundCenter: [number, number, number];
+  surroundMid: [number, number, number];
+  surroundEdge: [number, number, number];
+  floorPool: [number, number, number];
+  floorMid: [number, number, number];
+  floorOuter: [number, number, number];
+  shadowColorHex: number;
+  shadowOpacity: number;
+  contactShadowOpacity: number;
+}
+
+/**
+ * 计算浅色/深色模式下适配 AgX-MHC 色调映射的棚拍穹顶与台面线性 RGB 色板。
+ * // Why: 深色模式需在保持四周向中心径向暗角层次的同时，让中心炭灰光晕维持适度明度，
+ * // 避免黑机轮廓完全淹没在纯黑背景里，同时突出白机瓷釉质感与落地投影。
+ */
+export function getStudioBackdropPalette(
+  lightingPreset: LightingPreset,
+  theme: StudioTheme = 'light',
+): StudioBackdropPalette {
+  const isWarm = lightingPreset === 'warm';
+  if (theme === 'dark') {
+    if (isWarm) {
+      return {
+        surroundCenter: [0.088, 0.079, 0.068],
+        surroundMid: [0.036, 0.032, 0.028],
+        surroundEdge: [0.014, 0.012, 0.011],
+        floorPool: [0.132, 0.118, 0.102],
+        floorMid: [0.052, 0.046, 0.04],
+        floorOuter: [0.017, 0.015, 0.013],
+        shadowColorHex: 0x070504,
+        shadowOpacity: 0.42,
+        contactShadowOpacity: 0.82,
+      };
+    }
+    return {
+      surroundCenter: [0.076, 0.084, 0.102],
+      surroundMid: [0.031, 0.035, 0.044],
+      surroundEdge: [0.011, 0.013, 0.018],
+      floorPool: [0.118, 0.128, 0.148],
+      floorMid: [0.045, 0.05, 0.061],
+      floorOuter: [0.014, 0.016, 0.022],
+      shadowColorHex: 0x04060a,
+      shadowOpacity: 0.42,
+      contactShadowOpacity: 0.82,
+    };
+  }
+
+  if (isWarm) {
+    return {
+      surroundCenter: [1.66, 1.54, 1.38],
+      surroundMid: [0.92, 0.84, 0.74],
+      surroundEdge: [0.36, 0.31, 0.26],
+      floorPool: [2.34, 2.18, 1.98],
+      floorMid: [1.22, 1.11, 0.98],
+      floorOuter: [0.42, 0.37, 0.31],
+      shadowColorHex: 0x241d15,
+      shadowOpacity: 0.21,
+      contactShadowOpacity: 0.68,
+    };
+  }
+  return {
+    surroundCenter: [1.52, 1.57, 1.64],
+    surroundMid: [0.84, 0.88, 0.94],
+    surroundEdge: [0.3, 0.33, 0.38],
+    floorPool: [2.22, 2.26, 2.32],
+    floorMid: [1.12, 1.16, 1.22],
+    floorOuter: [0.36, 0.39, 0.44],
+    shadowColorHex: 0x161c26,
+    shadowOpacity: 0.21,
+    contactShadowOpacity: 0.68,
+  };
 }
 
 function createContactShadowTexture(): THREE.CanvasTexture | null {
@@ -137,29 +213,18 @@ const FLOOR_FRAGMENT_SHADER = /* glsl */ `
  * - 独立 `ShadowMaterial` 接收手机实时 PCF 柔和投影，紧致接触软影贴合落地机身底部
  * - 相机仰视底部（`camera.y < -0.002`）时自动隐藏台面与阴影，避免遮挡底部接口检视，渐变背景仍保持连续
  */
-export function StudioBackdrop({ visible, lightingPreset }: StudioBackdropProps) {
+export function StudioBackdrop({ visible, lightingPreset, theme = 'light' }: StudioBackdropProps) {
   const floorGroupRef = useRef<THREE.Group>(null);
   const surroundMeshRef = useRef<THREE.Mesh>(null);
   const floorMeshRef = useRef<THREE.Mesh>(null);
   const shadowMatRef = useRef<THREE.MeshBasicMaterial>(null);
   const store = useStore();
-  const isWarm = lightingPreset === 'warm';
+  const palette = useMemo(() => getStudioBackdropPalette(lightingPreset, theme), [lightingPreset, theme]);
 
   const surroundMaterial = useMemo(() => {
-    const centerColor = new THREE.Color();
-    const midColor = new THREE.Color();
-    const edgeColor = new THREE.Color();
-    // Why: 在 AgX-MHC 曲线下，中心 1.55..1.65（约 sRGB #e0e3e7）与四周 0.30..0.38（约 sRGB #959ba5）拉开约 70 阶通透亮度差，
-    // 兼顾明亮高级自然光白棚质感与鲜明流畅的四周向中心渐变层次。
-    if (isWarm) {
-      centerColor.setRGB(1.66, 1.54, 1.38, THREE.LinearSRGBColorSpace);
-      midColor.setRGB(0.92, 0.84, 0.74, THREE.LinearSRGBColorSpace);
-      edgeColor.setRGB(0.36, 0.31, 0.26, THREE.LinearSRGBColorSpace);
-    } else {
-      centerColor.setRGB(1.52, 1.57, 1.64, THREE.LinearSRGBColorSpace);
-      midColor.setRGB(0.84, 0.88, 0.94, THREE.LinearSRGBColorSpace);
-      edgeColor.setRGB(0.3, 0.33, 0.38, THREE.LinearSRGBColorSpace);
-    }
+    const centerColor = new THREE.Color().setRGB(...palette.surroundCenter, THREE.LinearSRGBColorSpace);
+    const midColor = new THREE.Color().setRGB(...palette.surroundMid, THREE.LinearSRGBColorSpace);
+    const edgeColor = new THREE.Color().setRGB(...palette.surroundEdge, THREE.LinearSRGBColorSpace);
 
     return new THREE.ShaderMaterial({
       uniforms: {
@@ -176,23 +241,12 @@ export function StudioBackdrop({ visible, lightingPreset }: StudioBackdropProps)
       toneMapped: true,
       side: THREE.FrontSide,
     });
-  }, [isWarm]);
+  }, [palette]);
 
   const floorMaterial = useMemo(() => {
-    const poolColor = new THREE.Color();
-    const midFloorColor = new THREE.Color();
-    const outerFloorColor = new THREE.Color();
-    // Why: 台面中心光池线性 2.25..2.35（AgX 约 sRGB #e9ebee）高于后方背景墙，
-    // 向外衰减至 1.12（#d4d7dd）与 0.36（#a2a8b2），令中心台面与四周边角、后方渐变背景墙清晰分层。
-    if (isWarm) {
-      poolColor.setRGB(2.34, 2.18, 1.98, THREE.LinearSRGBColorSpace);
-      midFloorColor.setRGB(1.22, 1.11, 0.98, THREE.LinearSRGBColorSpace);
-      outerFloorColor.setRGB(0.42, 0.37, 0.31, THREE.LinearSRGBColorSpace);
-    } else {
-      poolColor.setRGB(2.22, 2.26, 2.32, THREE.LinearSRGBColorSpace);
-      midFloorColor.setRGB(1.12, 1.16, 1.22, THREE.LinearSRGBColorSpace);
-      outerFloorColor.setRGB(0.36, 0.39, 0.44, THREE.LinearSRGBColorSpace);
-    }
+    const poolColor = new THREE.Color().setRGB(...palette.floorPool, THREE.LinearSRGBColorSpace);
+    const midFloorColor = new THREE.Color().setRGB(...palette.floorMid, THREE.LinearSRGBColorSpace);
+    const outerFloorColor = new THREE.Color().setRGB(...palette.floorOuter, THREE.LinearSRGBColorSpace);
 
     return new THREE.ShaderMaterial({
       uniforms: {
@@ -210,27 +264,30 @@ export function StudioBackdrop({ visible, lightingPreset }: StudioBackdropProps)
       toneMapped: true,
       side: THREE.FrontSide,
     });
-  }, [isWarm]);
+  }, [palette]);
 
   const castShadowReceiverMat = useMemo(
     () =>
       new THREE.ShadowMaterial({
-        color: new THREE.Color(isWarm ? 0x241d15 : 0x161c26),
-        opacity: 0.21,
+        color: new THREE.Color(palette.shadowColorHex),
+        opacity: palette.shadowOpacity,
         transparent: true,
         depthWrite: false,
         fog: false,
       }),
-    [isWarm],
+    [palette],
   );
 
   useEffect(() => {
+    const { scene, invalidate } = store.getState();
+    getSceneCoordinator(scene).markStageDirty(false);
+    invalidate();
     return () => {
       surroundMaterial.dispose();
       floorMaterial.dispose();
       castShadowReceiverMat.dispose();
     };
-  }, [surroundMaterial, floorMaterial, castShadowReceiverMat]);
+  }, [surroundMaterial, floorMaterial, castShadowReceiverMat, store]);
 
   useEffect(() => {
     const mat = shadowMatRef.current;
@@ -323,7 +380,13 @@ export function StudioBackdrop({ visible, lightingPreset }: StudioBackdropProps)
           userData={{ bbkExcludeFromGtao: true }}
         >
           <planeGeometry args={[0.105, 0.105]} />
-          <meshBasicMaterial ref={shadowMatRef} transparent depthWrite={false} opacity={0.68} side={THREE.FrontSide} />
+          <meshBasicMaterial
+            ref={shadowMatRef}
+            transparent
+            depthWrite={false}
+            opacity={palette.contactShadowOpacity}
+            side={THREE.FrontSide}
+          />
         </mesh>
       </group>
     </>

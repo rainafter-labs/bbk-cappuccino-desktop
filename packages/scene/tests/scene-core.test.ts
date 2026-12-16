@@ -9,6 +9,7 @@ import {
   DPAD_HINT_RING_RADIUS_METERS,
   getDefaultRenderOptions,
   getSceneCoordinator,
+  getStudioBackdropPalette,
   hasOffscreenPostPipeline,
   installSmoothPcfShadowPatch,
   KEY_PRESS_DEPTH_METERS,
@@ -407,6 +408,18 @@ describe('高级棚拍场景状态机与 PMREM 导出', () => {
     actor.send({ type: 'TOGGLE_CAMERA' });
     expect(actor.getSnapshot().value).toBe('use');
     actor.stop();
+  });
+  it('exposes calibrated light and dark studio backdrop palettes with radial center-to-edge falloff', () => {
+    const lightStudio = getStudioBackdropPalette('studio', 'light');
+    const darkStudio = getStudioBackdropPalette('studio', 'dark');
+    const darkWarm = getStudioBackdropPalette('warm', 'dark');
+
+    expect(lightStudio.surroundCenter[0]).toBeGreaterThan(1.0);
+    expect(darkStudio.surroundCenter[0]).toBeLessThan(0.15);
+    expect(darkStudio.surroundCenter[0]).toBeGreaterThan(darkStudio.surroundEdge[0]);
+    expect(darkStudio.floorPool[0]).toBeGreaterThan(darkStudio.floorOuter[0]);
+    expect(darkWarm.surroundCenter[0]).toBeGreaterThan(darkWarm.surroundCenter[2]);
+    expect(darkStudio.shadowOpacity).toBeGreaterThan(lightStudio.shadowOpacity);
   });
 });
 

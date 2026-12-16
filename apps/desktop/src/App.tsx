@@ -262,6 +262,7 @@ export function App() {
             screenPowered={sidecarBooted}
             lightingPreset={lightingPreset}
             studioBackdrop={studioBackdrop}
+            theme={resolvedTheme}
             cameraMode={cameraMode}
             sceneMode={sceneMode}
             gpuPowerPreference={gpuPowerPreference}

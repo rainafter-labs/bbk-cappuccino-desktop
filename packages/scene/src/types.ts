@@ -16,6 +16,9 @@ export type GpuPowerPreference = 'default' | 'low-power' | 'high-performance';
 /** 棚拍灯光氛围预设 */
 export type LightingPreset = 'studio' | 'warm';
 
+/** 棚拍舞台明暗主题 */
+export type StudioTheme = 'light' | 'dark';
+
 /** 3D 渲染器实时采集的性能基准指标 */
 export interface SceneBenchmarkMetrics {
   avgFps: number;
@@ -47,6 +50,7 @@ export interface PhoneBenchSceneProps {
   screenPowered?: boolean;
   lightingPreset?: LightingPreset;
   studioBackdrop?: boolean;
+  theme?: StudioTheme;
   cameraMode?: CameraInteractionMode;
   sceneMode?: SceneMode;
   gpuPowerPreference?: GpuPowerPreference;

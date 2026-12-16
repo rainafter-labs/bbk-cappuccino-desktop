@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useStore } from '@react-three/fiber';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
+import { getStudioBackdropPalette } from '@/environment/StudioBackdrop';
 import { buildStudioEnvironmentMap, type QualityTier } from '@/materials/i518Materials';
 import { getSceneCoordinator } from '@/pipeline/renderCoordinator';
-import type { LightingPreset } from '@/types';
+import type { LightingPreset, StudioTheme } from '@/types';
 
 let rectAreaUniformsInitialized = false;
 
@@ -44,6 +45,7 @@ export interface StudioLightingRigProps {
   quality: QualityTier;
   lightingPreset: LightingPreset;
   agxOutput: boolean;
+  theme?: StudioTheme;
 }
 
 /**
@@ -52,7 +54,7 @@ export interface StudioLightingRigProps {
  * - High/Ultra 保留 1 盏偏侧高位主力 `RectAreaLight`（Low 档 0 盏纯 IBL+方向光，极大解放核显算力）
  * - 1 盏按需更新的高精度 `DirectionalLight` 负责地面柔和投影与键缝立体感
  */
-export function StudioLightingRig({ quality, lightingPreset, agxOutput }: StudioLightingRigProps) {
+export function StudioLightingRig({ quality, lightingPreset, agxOutput, theme = 'light' }: StudioLightingRigProps) {
   if (quality !== 'low') {
     ensureRectAreaUniforms();
   }
@@ -66,15 +68,10 @@ export function StudioLightingRig({ quality, lightingPreset, agxOutput }: Studio
   const showKeyAreaLight = quality !== 'low';
 
   const bgColor = useMemo(() => {
-    const col = new THREE.Color();
+    const palette = getStudioBackdropPalette(lightingPreset, theme);
     // Why: 视觉背景由 StudioBackdrop 的四周向中心径向渐变穹顶主导，此处提供与其外缘一致的线性兜底色。
-    if (isWarm) {
-      col.setRGB(0.36, 0.31, 0.26, THREE.LinearSRGBColorSpace);
-    } else {
-      col.setRGB(0.3, 0.33, 0.38, THREE.LinearSRGBColorSpace);
-    }
-    return col;
-  }, [isWarm]);
+    return new THREE.Color().setRGB(...palette.surroundEdge, THREE.LinearSRGBColorSpace);
+  }, [lightingPreset, theme]);
 
   useEffect(() => {
     const { gl, scene, invalidate } = store.getState();

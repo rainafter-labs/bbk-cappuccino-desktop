@@ -60,6 +60,14 @@ body,
   background-image: radial-gradient(circle at 50% 48%, #e5e0d8 0%, #cbc4ba 54%, #a2998e 100%);
 }
 
+.viewport-pane[data-theme='dark'] {
+  background-image: radial-gradient(circle at 50% 48%, #2f343d 0%, #1f2228 54%, #121418 100%);
+}
+
+.viewport-pane[data-theme='dark'][data-lighting='warm'] {
+  background-image: radial-gradient(circle at 50% 48%, #342f2a 0%, #221f1c 54%, #141210 100%);
+}
+
 /* Why: 使用独立 @layer app-components（置于 base 与 utilities 之间），避免 React 19 提升 GlassStyles 导致 @layer components 落到 preflight 之前。 */
 @layer app-components {
   .hud-hint-anchor {
