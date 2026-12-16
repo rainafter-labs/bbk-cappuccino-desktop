@@ -188,7 +188,7 @@ impl SidecarSupervisor {
         let hello_bytes = HostMessage::Hello(HelloPayload {
             min_version: "1.0".to_string(),
             max_version: "1.999".to_string(),
-            client: Some("bbk-cappuccino-desktop/0.1.0".to_string()),
+            client: Some(concat!("bbk-cappuccino-desktop/", env!("CARGO_PKG_VERSION")).to_string()),
             capabilities: Some(vec![
                 "audio_protocol".to_string(),
                 "camera_external".to_string(),
