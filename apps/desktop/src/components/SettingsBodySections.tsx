@@ -19,6 +19,7 @@ import {
 } from '@/components/settings/IosSettingsPrimitives';
 import { MESSAGES, type Locale } from '@/i18n';
 import { useAppStore } from '@/stores/useAppStore';
+import { useEmulatorStore } from '@/stores/useEmulatorStore';
 
 type BooleanRenderKey = 'hdrOffscreen' | 'msaa' | 'gtao' | 'smaa' | 'agxOutput' | 'bloom';
 
@@ -47,6 +48,8 @@ export function SettingsBodySections({
   const studioBackdrop = useAppStore((s) => s.studioBackdrop);
   const showHudHint = useAppStore((s) => s.showHudHint);
   const updatePrefs = useAppStore((s) => s.updatePrefs);
+  const runtimeInfo = useEmulatorStore((s) => s.runtimeInfo);
+  const appVersion = runtimeInfo?.appVersion ?? (typeof APP_BUILD_VERSION === 'string' ? APP_BUILD_VERSION : '0.0.0');
 
   const t = MESSAGES[locale];
   const presetDefaults = getDefaultRenderOptions(quality);
@@ -143,8 +146,13 @@ export function SettingsBodySections({
           />
         </SettingsGroup>
 
-        <SettingsGroup title={t.aboutTitle} anchor="general-about" highlighted={highlightAnchor === 'general-about'}>
+        <SettingsGroup
+          title={t.aboutAppGroupTitle}
+          anchor="general-about"
+          highlighted={highlightAnchor === 'general-about'}
+        >
           <SettingsNavRow label={t.aboutTitle} value="GPL-3.0-or-later" onClick={() => onNavigateSubpage('about')} />
+          <SettingsInfoRow label={t.appVersionLabel} value={`v${appVersion}`} mono />
         </SettingsGroup>
       </>
     );

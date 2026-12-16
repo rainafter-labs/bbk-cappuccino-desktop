@@ -5,6 +5,10 @@ import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 
 const ASSETS_I518_DIST = path.resolve(import.meta.dirname, '../../packages/assets-i518/dist');
+const DESKTOP_PACKAGE_JSON = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, 'package.json'), 'utf8')) as {
+  version?: string;
+};
+const DESKTOP_APP_VERSION = DESKTOP_PACKAGE_JSON.version ?? '0.0.0';
 
 const SETTINGS_ONLY_ICONS: Record<string, true> = {
   'battery-charging': true,
@@ -98,6 +102,10 @@ function serveAndBundleDesktopAssets(): Plugin {
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), serveAndBundleDesktopAssets()],
+  define: {
+    // Why: 将 package.json 版本号在构建期注入前端作为同步初始值与浏览器预览模式兜底，避免硬编码版本号导致发版脱节。
+    APP_BUILD_VERSION: JSON.stringify(DESKTOP_APP_VERSION),
+  },
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, 'src'),

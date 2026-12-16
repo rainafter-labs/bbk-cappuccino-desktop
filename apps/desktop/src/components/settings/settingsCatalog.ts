@@ -118,8 +118,8 @@ const SEARCH_SEEDS: readonly SearchSeed[] = [
     tab: 'general',
     anchor: 'general-about',
     titleKey: 'aboutTitle',
-    subtitleKey: 'aboutBody',
-    extraKeywords: 'license gpl open source 关于 许可 开源',
+    subtitleKey: 'aboutAppGroupTitle',
+    extraKeywords: 'license gpl open source version 关于本应用 开源与许可证 许可 开源 版本号 版本',
   },
   {
     id: 'scene-quality',

@@ -375,6 +375,7 @@ export type RuntimeInfoDto = RuntimeInfoDto_Serialize | RuntimeInfoDto_Deseriali
 
 /**  宿主运行时及默认固件启动能力摘要 */
 export type RuntimeInfoDto_Deserialize = {
+	appVersion: string,
 	runtime: string,
 	targetTriple: string,
 	launch?: SidecarLaunchSpec_Deserialize | null,
@@ -385,6 +386,7 @@ export type RuntimeInfoDto_Deserialize = {
 
 /**  宿主运行时及默认固件启动能力摘要 */
 export type RuntimeInfoDto_Serialize = {
+	appVersion: string,
 	runtime: string,
 	targetTriple: string,
 	launch: SidecarLaunchSpec_Serialize | null,

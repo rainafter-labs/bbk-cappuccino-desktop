@@ -172,6 +172,18 @@ describe('iOS Settings split layout, Liquid Glass sidebar, subpages, and periphe
     expect(qualitySubpageHtml).toContain('aria-checked="true"');
     expect(qualitySubpageHtml).toContain(t.qualityHigh);
 
+    const generalRootHtml = renderToStaticMarkup(
+      createElement(SettingsBodySections, {
+        section: 'general',
+        subpage: null,
+        onNavigateSubpage: () => {},
+      }),
+    );
+    expect(generalRootHtml).toContain('关于本应用');
+    expect(generalRootHtml).toContain('开源与许可证');
+    expect(generalRootHtml).toContain('应用版本');
+    expect(generalRootHtml).toContain(`v${APP_BUILD_VERSION}`);
+
     const aboutSubpageHtml = renderToStaticMarkup(
       createElement(SettingsBodySections, {
         section: 'general',

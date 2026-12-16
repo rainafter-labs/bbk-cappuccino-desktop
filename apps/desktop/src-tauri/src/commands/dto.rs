@@ -10,6 +10,7 @@ use crate::upstream::SidecarLaunchSpec;
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct RuntimeInfoDto {
+    pub app_version: String,
     pub runtime: String,
     pub target_triple: String,
     pub launch: Option<SidecarLaunchSpec>,

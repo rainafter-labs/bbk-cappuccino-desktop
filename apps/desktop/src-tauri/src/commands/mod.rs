@@ -72,6 +72,7 @@ pub async fn get_runtime_info(state: State<'_, Arc<AppState>>) -> Result<Runtime
     let auto_bench = std::env::var("BBK_P0_BENCH").ok().as_deref() == Some("1");
     let launch = state.supervisor.launch_spec();
     Ok(RuntimeInfoDto {
+        app_version: env!("CARGO_PKG_VERSION").to_string(),
         runtime,
         target_triple: crate::upstream::current_target_triple().to_string(),
         launch_error: launch.as_ref().err().map(ToString::to_string),
