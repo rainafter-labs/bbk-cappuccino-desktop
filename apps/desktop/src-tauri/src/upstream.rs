@@ -11,10 +11,17 @@ use thiserror::Error;
 #[derive(Clone)]
 pub enum LaunchSource<T> {
     Fixed(T),
-    Resolve(fn() -> Result<T, UpstreamError>),
+    Resolve(std::sync::Arc<dyn Fn() -> Result<T, UpstreamError> + Send + Sync>),
 }
 
 impl<T: Clone> LaunchSource<T> {
+    pub fn resolver<F>(load: F) -> Self
+    where
+        F: Fn() -> Result<T, UpstreamError> + Send + Sync + 'static,
+    {
+        Self::Resolve(std::sync::Arc::new(load))
+    }
+
     pub fn resolve(&self) -> Result<T, UpstreamError> {
         match self {
             Self::Fixed(value) => Ok(value.clone()),
@@ -248,6 +255,16 @@ fn packaged_root_from_exe(exe: &Path) -> Result<PathBuf, UpstreamError> {
     Ok(exe_dir.to_path_buf())
 }
 
+/// 解析发布模式下 sidecar 与离线工具的可写工作目录。
+/// // Why: Linux AppImage 挂载点及受限系统安装目录（macOS `/Applications`、Windows `Program Files`）下的 `sidecar_root`
+/// // 均可能为只读；若沿用 `sidecar_root` 作 `working_dir`，模拟器在未显式指定路径时会创建 `data/` 并触发 `Errno 30`。
+fn resolve_release_working_dir(data_dir: Option<&Path>) -> PathBuf {
+    match data_dir {
+        Some(dir) => dir.to_path_buf(),
+        None => std::env::temp_dir(),
+    }
+}
+
 impl UpstreamConfig {
     pub fn for_runtime() -> Result<Self, UpstreamError> {
         #[cfg(feature = "custom-protocol")]
@@ -336,6 +353,13 @@ impl UpstreamConfig {
     }
 
     pub fn launch_spec(&self) -> Result<SidecarLaunchSpec, UpstreamError> {
+        self.launch_spec_with_data_dir(None)
+    }
+
+    pub fn launch_spec_with_data_dir(
+        &self,
+        data_dir: Option<&Path>,
+    ) -> Result<SidecarLaunchSpec, UpstreamError> {
         if let Some(emu_dir) = &self.local_emulator_dir {
             let abs = std::fs::canonicalize(emu_dir).unwrap_or_else(|_| emu_dir.clone());
             if !abs.is_dir() {
@@ -397,11 +421,12 @@ impl UpstreamConfig {
             )));
         };
 
+        let working_dir = resolve_release_working_dir(data_dir);
         Ok(SidecarLaunchSpec {
             mode: "release".to_string(),
             program: program.to_string_lossy().into_owned(),
             args: vec!["--protocol".to_string(), "stdio".to_string()],
-            working_dir: sidecar_root.to_string_lossy().into_owned(),
+            working_dir: working_dir.to_string_lossy().into_owned(),
             protocol_constraint: self.protocol_constraint.clone(),
             emulator_version: self.emulator_version.clone(),
             blender_version: self.blender_version.clone(),
@@ -413,7 +438,14 @@ impl UpstreamConfig {
 
     /// 构造离线 CLI 工具（`firmware probe` / `sd`）启动规格。
     pub fn tool_launch_spec(&self) -> Result<ToolLaunchSpec, UpstreamError> {
-        let spec = self.launch_spec()?;
+        self.tool_launch_spec_with_data_dir(None)
+    }
+
+    pub fn tool_launch_spec_with_data_dir(
+        &self,
+        data_dir: Option<&Path>,
+    ) -> Result<ToolLaunchSpec, UpstreamError> {
+        let spec = self.launch_spec_with_data_dir(data_dir)?;
         let base_args = if spec.mode == "local" {
             spec.args
                 .into_iter()
@@ -440,47 +472,5 @@ impl UpstreamConfig {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn packaged_app_rejects_local_component() {
-        let mut component = Component {
-            repo: "repo".into(),
-            mode: "local".into(),
-            version: "0.2.1".into(),
-            local_path: Some("../emulator".into()),
-        };
-        let root = Path::new("desktop");
-        assert!(component.directory(root, "repo", false).unwrap().is_some());
-        assert!(component.directory(root, "repo", true).is_err());
-        component.mode = "remote".into();
-        assert!(component.directory(root, "repo", true).is_err());
-        component.local_path = None;
-        assert!(component.directory(root, "other", true).is_err());
-        assert!(component.directory(root, "repo", true).unwrap().is_none());
-    }
-
-    #[test]
-    fn packaged_root_supports_portable_dir_and_macos_app_bundle() {
-        let base = std::env::temp_dir().join(format!("bbk-upstream-root-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&base);
-
-        let portable = base.join("portable");
-        std::fs::create_dir_all(&portable).unwrap();
-        std::fs::write(portable.join("upstreams.toml"), "").unwrap();
-        let portable_exe = portable.join("bbk-cappuccino-desktop");
-        assert_eq!(packaged_root_from_exe(&portable_exe).unwrap(), portable);
-
-        let contents = base.join("BBK Cappuccino.app/Contents");
-        let macos = contents.join("MacOS");
-        let resources = contents.join("Resources");
-        std::fs::create_dir_all(&macos).unwrap();
-        std::fs::create_dir_all(&resources).unwrap();
-        std::fs::write(resources.join("upstreams.toml"), "").unwrap();
-        let macos_exe = macos.join("bbk-cappuccino-desktop");
-        assert_eq!(packaged_root_from_exe(&macos_exe).unwrap(), resources);
-
-        let _ = std::fs::remove_dir_all(&base);
-    }
-}
+#[path = "upstream_tests.rs"]
+mod tests;

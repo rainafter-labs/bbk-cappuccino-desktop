@@ -35,8 +35,14 @@ pub struct AppState {
 
 impl AppState {
     pub fn new(data_dir: PathBuf, applied_gpu: AppliedGpuRuntime) -> Self {
-        let spec = LaunchSource::Resolve(|| UpstreamConfig::for_runtime()?.launch_spec());
-        let tool_spec = LaunchSource::Resolve(|| UpstreamConfig::for_runtime()?.tool_launch_spec());
+        let sidecar_data_dir = data_dir.clone();
+        let spec = LaunchSource::resolver(move || {
+            UpstreamConfig::for_runtime()?.launch_spec_with_data_dir(Some(&sidecar_data_dir))
+        });
+        let tool_data_dir = data_dir.clone();
+        let tool_spec = LaunchSource::resolver(move || {
+            UpstreamConfig::for_runtime()?.tool_launch_spec_with_data_dir(Some(&tool_data_dir))
+        });
         let bridge = BridgeHub::new();
         let supervisor = SidecarSupervisor::new(spec, bridge.clone());
         let settings = SettingsStore::new(data_dir.clone());

@@ -19,15 +19,48 @@ use crate::commands::dto::{
 };
 use crate::commands::AppState;
 
-/// 为宿主机 SD 文件夹生成应用数据目录内的确定性托管镜像路径（绝不污染用户源文件夹）。
-fn managed_sd_image_path(data_dir: &Path, sd_dir: &str) -> String {
-    let normalized = std::fs::canonicalize(sd_dir).unwrap_or_else(|_| PathBuf::from(sd_dir));
+/// 为宿主机目录生成应用数据目录内的确定性托管镜像路径（避免污染源目录或写入只读安装包目录）。
+fn managed_cache_image_path(
+    data_dir: &Path,
+    cache_subdir: &str,
+    prefix: &str,
+    source_dir: &str,
+) -> String {
+    let normalized = std::fs::canonicalize(source_dir).unwrap_or_else(|_| PathBuf::from(source_dir));
     let mut hasher = Sha256::new();
     hasher.update(normalized.to_string_lossy().as_bytes());
     let digest = hex::encode(hasher.finalize());
     data_dir
-        .join("sd_cache")
-        .join(format!("sd_{}.img", &digest[..16]))
+        .join(cache_subdir)
+        .join(format!("{prefix}_{}.img", &digest[..16]))
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// 为宿主机 SD 文件夹生成应用数据目录内的确定性托管镜像路径（绝不污染用户源文件夹）。
+fn managed_sd_image_path(data_dir: &Path, sd_dir: &str) -> String {
+    managed_cache_image_path(data_dir, "sd_cache", "sd", sd_dir)
+}
+
+/// 为未显式指定 `nand_img` 的开机请求分配应用数据目录内的可写 NAND 镜像路径。
+/// // Why: 模拟器默认使用相对路径 `data/nand_fat.img`；托管到 `app_data_dir` 可确保只读包体可写、不同固件隔离且跨版本持久化。
+fn resolve_boot_nand_image_path(
+    data_dir: &Path,
+    explicit_nand_img: Option<String>,
+    firmware_dir: Option<&str>,
+) -> String {
+    if let Some(explicit) = explicit_nand_img
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+    {
+        return explicit;
+    }
+    if let Some(fw_dir) = firmware_dir.map(str::trim).filter(|s| !s.is_empty()) {
+        return managed_cache_image_path(data_dir, "nand_cache", "nand", fw_dir);
+    }
+    data_dir
+        .join("nand_cache")
+        .join("default.img")
         .to_string_lossy()
         .into_owned()
 }
@@ -103,13 +136,18 @@ pub async fn sidecar_boot(
         }
         None => (None, None, Some(params.no_sd.unwrap_or(true))),
     };
+    let nand_img = Some(resolve_boot_nand_image_path(
+        &state.data_dir,
+        params.nand_img,
+        params.firmware_dir.as_deref(),
+    ));
     dispatch_host_message(
         &state,
         HostMessage::Boot(BootPayload {
             firmware_dir: params.firmware_dir,
             config_path: params.config_path,
             no_config: params.no_config,
-            nand_img: params.nand_img,
+            nand_img,
             factory_archive: None,
             factory_config_dir: None,
             sd_img,
@@ -413,5 +451,26 @@ mod tests {
         assert_eq!(p1, p2);
         assert_ne!(p1, p3);
         assert!(Path::new(&p1).starts_with(base.join("sd_cache")));
+    }
+
+    #[test]
+    fn resolve_boot_nand_image_path_uses_data_dir_and_respects_explicit_override() {
+        let base = PathBuf::from("/tmp/bbk-data");
+        let fw_a1 = resolve_boot_nand_image_path(&base, None, Some("/tmp/fw-a"));
+        let fw_a2 = resolve_boot_nand_image_path(&base, Some("   ".into()), Some("/tmp/fw-a"));
+        let fw_b = resolve_boot_nand_image_path(&base, None, Some("/tmp/fw-b"));
+        let fallback = resolve_boot_nand_image_path(&base, None, None);
+
+        assert_eq!(fw_a1, fw_a2);
+        assert_ne!(fw_a1, fw_b);
+        assert!(Path::new(&fw_a1).starts_with(base.join("nand_cache")));
+        assert_eq!(
+            Path::new(&fallback),
+            base.join("nand_cache").join("default.img")
+        );
+        assert_eq!(
+            resolve_boot_nand_image_path(&base, Some("/custom/nand.img".into()), Some("/tmp/fw-a")),
+            "/custom/nand.img"
+        );
     }
 }
