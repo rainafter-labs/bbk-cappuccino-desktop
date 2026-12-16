@@ -18,22 +18,27 @@ const BADGE_SPECS: Record<SettingsTab, BadgeSpec> = {
 };
 
 /**
- * Apple 设置左侧分类 24×24 圆角图标徽章。
- * // Why: GlassLens 的 paintOptions 会将使用 currentColor 的 SVG 按文字选中色重绘；
- * // 此处显式向 Lucide 图标传入语义色 color，确保液态透镜滑过图标时保留原色折射。
+ * Apple 设置左侧分类 24×24 / 26×26 圆角图标徽章。
+ * // Why: GlassLens 的 paintOptions 仅将普通元素 backgroundColor 绘制在 back 层，停稳磨砂态下只露出 front 层的 SVG 与文字；
+ * // 将圆角背景 rect 与显式语义色 Lucide 图标合并为单个内联 SVG，确保不改动 Liquid Glass 源码即可在滑动与停稳全程保留图标背景色。
  */
 export function SettingsIconBadge({ tab, size = 'md' }: { tab: SettingsTab; size?: 'sm' | 'md' }) {
   const { tintBg, stroke, Icon } = BADGE_SPECS[tab];
-  const boxClass = size === 'sm' ? 'size-6 rounded-[7px]' : 'size-[26px] rounded-[8px]';
+  const boxSize = size === 'sm' ? 24 : 26;
+  const radius = size === 'sm' ? 7 : 8;
   const iconSize = size === 'sm' ? 14 : 16;
+  const iconOffset = (boxSize - iconSize) / 2;
 
   return (
-    <span
+    <svg
+      width={boxSize}
+      height={boxSize}
+      viewBox={`0 0 ${boxSize} ${boxSize}`}
       aria-hidden="true"
-      className={`relative z-20 inline-flex shrink-0 items-center justify-center ${boxClass}`}
-      style={{ backgroundColor: tintBg }}
+      className="relative z-20 shrink-0"
     >
-      <Icon size={iconSize} color={stroke} strokeWidth={2} aria-hidden="true" />
-    </span>
+      <rect width={boxSize} height={boxSize} rx={radius} fill={tintBg} />
+      <Icon x={iconOffset} y={iconOffset} size={iconSize} color={stroke} strokeWidth={2} aria-hidden="true" />
+    </svg>
   );
 }

@@ -10,7 +10,6 @@ import {
   SETTINGS_CATEGORIES,
   buildSettingsSearchIndex,
   filterSettingsSearchEntries,
-  getSettingsCategorySummary,
 } from '@/components/settings/settingsCatalog';
 import { MESSAGES } from '@/i18n';
 import { DEFAULT_APP_PREFS } from '@/stores/prefsCodec';
@@ -80,22 +79,8 @@ describe('iOS Settings split layout, Liquid Glass sidebar, subpages, and periphe
     expect(filterSettingsSearchEntries(zhIndex, 'definitely-nonexistent-setting-xyz')).toHaveLength(0);
   });
 
-  it('renders 6 spacing-separated sidebar tabs with GlassInput search and switches to search results when querying', () => {
+  it('renders 6 spacing-separated sidebar tabs with SVG icon badges, no right-side summary, and updated Keymap title', () => {
     const t = MESSAGES['zh-CN'];
-    const summaryContext = {
-      locale: 'zh-CN' as const,
-      quality: 'ultra' as const,
-      batteryPct: 85,
-      charger: true,
-      hasFirmwareDir: true,
-      hasCustomKeymap: true,
-      transportMode: 'mock' as const,
-      sidecarBooted: false,
-    };
-
-    expect(getSettingsCategorySummary('peripherals', t, summaryContext)).toBe('⚡ 85%');
-    expect(getSettingsCategorySummary('firmware', t, summaryContext)).toBe(t.firmwareReadyShort);
-    expect(getSettingsCategorySummary('display', t, summaryContext)).toBe(t.qualityUltra);
 
     const navHtml = renderToStaticMarkup(
       createElement(SettingsSidebar, {
@@ -104,7 +89,6 @@ describe('iOS Settings split layout, Liquid Glass sidebar, subpages, and periphe
         searchQuery: '',
         searchResults: [],
         activeSearchId: null,
-        summaryContext,
         onSelectTab: () => {},
         onSearchQueryChange: () => {},
         onSelectSearchEntry: () => {},
@@ -122,8 +106,10 @@ describe('iOS Settings split layout, Liquid Glass sidebar, subpages, and periphe
     for (const cat of SETTINGS_CATEGORIES) {
       expect(navHtml).toContain(`data-settings-tab="${cat.id}"`);
     }
-    expect(navHtml).toContain('⚡ 85%');
-    expect(navHtml).toContain(t.firmwareReadyShort);
+    expect(navHtml).toContain('按键方案');
+    expect(navHtml).not.toContain('键位与手柄');
+    expect(navHtml).not.toContain('settings-nav-summary');
+    expect(navHtml).toContain('<rect width="26" height="26" rx="8"');
 
     const results = filterSettingsSearchEntries(buildSettingsSearchIndex('zh-CN'), 'gpu');
     const searchHtml = renderToStaticMarkup(
@@ -133,7 +119,6 @@ describe('iOS Settings split layout, Liquid Glass sidebar, subpages, and periphe
         searchQuery: 'gpu',
         searchResults: results,
         activeSearchId: results[0]?.id ?? null,
-        summaryContext,
         onSelectTab: () => {},
         onSearchQueryChange: () => {},
         onSelectSearchEntry: () => {},

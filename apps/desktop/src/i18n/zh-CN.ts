@@ -152,7 +152,7 @@ export const ZH_CN_MESSAGES = {
   settingsCloseLabel: '关闭设置',
   displayTabTitle: '显示与画质',
   firmwareTabTitle: '固件与存储',
-  keymapTabTitle: '键位与手柄',
+  keymapTabTitle: '按键方案',
   diagnosticsTabTitle: '诊断与内核',
   firmwareReadyShort: '已就绪',
   firmwareUnsetShort: '未配置',

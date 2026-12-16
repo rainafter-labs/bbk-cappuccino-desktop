@@ -17,7 +17,8 @@
   --settings-row-hover: rgba(28, 28, 30, 0.035);
   --settings-row-active: rgba(28, 28, 30, 0.07);
   --settings-nav-hover: rgba(28, 28, 30, 0.045);
-  --settings-nav-active-bg: rgba(255, 255, 255, 0.88);
+  /* Why: GlassLens 采样选中胶囊颜色时会丢弃 alpha，采用实色底可消除透镜撤回 DOM 时的明度跳变。 */
+  --settings-nav-active-bg: #ffffff;
   --settings-header-btn-bg: rgba(255, 255, 255, 0.92);
   --settings-header-btn-border: rgba(28, 28, 30, 0.08);
   --settings-accent: #007aff;
@@ -40,7 +41,7 @@
   --settings-row-hover: rgba(255, 255, 255, 0.05);
   --settings-row-active: rgba(255, 255, 255, 0.1);
   --settings-nav-hover: rgba(255, 255, 255, 0.07);
-  --settings-nav-active-bg: rgba(255, 255, 255, 0.16);
+  --settings-nav-active-bg: #3a3a3c;
   --settings-header-btn-bg: rgba(255, 255, 255, 0.14);
   --settings-header-btn-border: rgba(255, 255, 255, 0.16);
   --settings-accent: #0a84ff;
@@ -141,8 +142,10 @@
     box-shadow: 0 0 0 2px #3291ff;
   }
 
+  /* Why: 选中态与未选中态保持一致字重，避免 Linux Canvas2D 与 DOM 对中文字重 600 合成不一致，
+     导致 GlassLens 停稳交回 DOM 时文字粗细突兀跳变。 */
   .settings-nav-item[aria-selected='true'] {
-    font-weight: 600;
+    font-weight: 500;
   }
 
   .settings-nav-pill {
@@ -153,20 +156,6 @@
     box-shadow:
       0 2px 8px rgba(0, 0, 0, 0.06),
       inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  }
-
-  .settings-nav-summary {
-    position: relative;
-    z-index: 20;
-    margin-left: auto;
-    max-width: 76px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 11.5px;
-    font-weight: 500;
-    font-variant-numeric: tabular-nums;
-    color: var(--settings-muted);
   }
 
   .settings-search-result {
@@ -319,10 +308,6 @@
     .settings-nav-item[data-group-start='true'] {
       margin-top: 0;
       margin-left: 10px;
-    }
-
-    .settings-nav-summary {
-      display: none;
     }
 
     .settings-main-body {

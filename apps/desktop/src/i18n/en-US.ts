@@ -155,7 +155,7 @@ export const EN_US_MESSAGES: AppMessages = {
   settingsCloseLabel: 'Close Settings',
   displayTabTitle: 'Display & Graphics',
   firmwareTabTitle: 'Firmware & Storage',
-  keymapTabTitle: 'Controls & Gamepad',
+  keymapTabTitle: 'Keymap',
   diagnosticsTabTitle: 'Diagnostics & Core',
   firmwareReadyShort: 'Ready',
   firmwareUnsetShort: 'Unset',

@@ -18,11 +18,9 @@ import {
   filterSettingsSearchEntries,
   getSettingsCategoryTitle,
   type SettingsSearchEntry,
-  type SettingsSummaryContext,
 } from '@/components/settings/settingsCatalog';
 import { MESSAGES, type AppMessages } from '@/i18n';
 import { useAppStore } from '@/stores/useAppStore';
-import { useEmulatorStore } from '@/stores/useEmulatorStore';
 import type { BootPreferencesState, SettingsTab } from '@/types';
 
 export interface SettingsModalProps {
@@ -97,16 +95,8 @@ export function SettingsModal({
   const open = useAppStore((s) => s.settingsOpen);
   const section = useAppStore((s) => s.settingsTab);
   const locale = useAppStore((s) => s.locale);
-  const quality = useAppStore((s) => s.quality);
-  const powerEnv = useAppStore((s) => s.powerEnv);
-  const firmwareDir = useAppStore((s) => s.firmwareDir);
-  const keymapPreset = useAppStore((s) => s.keymapPreset);
-  const customKeymap = useAppStore((s) => s.customKeymap);
   const setSettingsOpen = useAppStore((s) => s.setSettingsOpen);
   const setSettingsTab = useAppStore((s) => s.setSettingsTab);
-
-  const transportMode = useEmulatorStore((s) => s.transportMode);
-  const sidecarBooted = useEmulatorStore((s) => s.sidecarBooted);
 
   const [subpage, setSubpage] = useState<SettingsSubpageId | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -125,17 +115,6 @@ export function SettingsModal({
     () => filterSettingsSearchEntries(searchIndex, searchQuery),
     [searchIndex, searchQuery],
   );
-
-  const summaryContext: SettingsSummaryContext = {
-    locale,
-    quality,
-    batteryPct: powerEnv.batteryPct,
-    charger: powerEnv.charger,
-    hasFirmwareDir: Boolean(firmwareDir),
-    hasCustomKeymap: keymapPreset !== 'default' || Object.keys(customKeymap).length > 0,
-    transportMode,
-    sidecarBooted,
-  };
 
   useEffect(() => {
     return () => {
@@ -228,7 +207,6 @@ export function SettingsModal({
             searchQuery={searchQuery}
             searchResults={searchResults}
             activeSearchId={activeSearchId}
-            summaryContext={summaryContext}
             onSelectTab={handleSelectTab}
             onSearchQueryChange={(next) => {
               setSearchQuery(next);

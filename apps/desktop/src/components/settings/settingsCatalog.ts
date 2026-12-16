@@ -1,6 +1,5 @@
-import type { QualityTier } from '@bbk-cappuccino/scene';
 import { MESSAGES, type AppMessages, type Locale } from '@/i18n';
-import type { SettingsTab, TransportMode } from '@/types';
+import type { SettingsTab } from '@/types';
 
 export interface SettingsCategoryDef {
   id: SettingsTab;
@@ -18,17 +17,6 @@ export interface SettingsSearchEntry {
   searchText: string;
 }
 
-export interface SettingsSummaryContext {
-  locale: Locale;
-  quality: QualityTier;
-  batteryPct: number;
-  charger: boolean;
-  hasFirmwareDir: boolean;
-  hasCustomKeymap: boolean;
-  transportMode: TransportMode;
-  sidecarBooted: boolean;
-}
-
 /** 左侧导航 3 组 6 项结构定义（顺序与分组分隔线以此为准） */
 export const SETTINGS_CATEGORIES: readonly SettingsCategoryDef[] = [
   { id: 'peripherals', group: 'device', getTitle: (t) => t.peripheralsBtn },
@@ -41,28 +29,6 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategoryDef[] = [
 
 export function getSettingsCategoryTitle(tab: SettingsTab, t: AppMessages): string {
   return SETTINGS_CATEGORIES.find((item) => item.id === tab)?.getTitle(t) ?? t.settingsTitle;
-}
-
-/** 计算侧栏每项右侧的紧凑实时摘要（对齐 Apple 设置副标风格） */
-export function getSettingsCategorySummary(
-  tab: SettingsTab,
-  t: AppMessages,
-  ctx: SettingsSummaryContext,
-): string | null {
-  switch (tab) {
-    case 'peripherals':
-      return ctx.charger ? `⚡ ${ctx.batteryPct}%` : `${ctx.batteryPct}%`;
-    case 'firmware':
-      return ctx.hasFirmwareDir ? t.firmwareReadyShort : t.firmwareUnsetShort;
-    case 'general':
-      return ctx.locale === 'zh-CN' ? '中文' : 'EN';
-    case 'display':
-      return ctx.quality === 'ultra' ? t.qualityUltra : ctx.quality === 'high' ? t.qualityHigh : t.qualityLow;
-    case 'input':
-      return ctx.hasCustomKeymap ? t.keymapCustomShort : null;
-    case 'diagnostics':
-      return ctx.sidecarBooted ? t.sidecarMode : ctx.transportMode === 'tauri' ? t.sidecarMode : t.mockMode;
-  }
 }
 
 interface SearchSeed {
@@ -185,7 +151,7 @@ const SEARCH_SEEDS: readonly SearchSeed[] = [
     anchor: 'input-keymap',
     titleKey: 'keymapTitle',
     subtitleKey: 'keymapPresetLabel',
-    extraKeywords: 'keyboard gamepad controller wasd numpad 键位 键盘 手柄 映射',
+    extraKeywords: 'keyboard gamepad controller wasd numpad 按键方案 键位 键盘 手柄 映射',
   },
   {
     id: 'benchmark',

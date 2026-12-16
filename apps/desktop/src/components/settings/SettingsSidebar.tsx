@@ -10,12 +10,7 @@ const SEARCH_INPUT_OPTICS: NonNullable<GlassInputProps['optics']> = {
 };
 import { Search } from '@/components/icons/settingsIcons';
 import { SettingsIconBadge } from '@/components/settings/SettingsIconBadge';
-import {
-  SETTINGS_CATEGORIES,
-  getSettingsCategorySummary,
-  type SettingsSearchEntry,
-  type SettingsSummaryContext,
-} from '@/components/settings/settingsCatalog';
+import { SETTINGS_CATEGORIES, type SettingsSearchEntry } from '@/components/settings/settingsCatalog';
 import type { AppMessages } from '@/i18n';
 import type { SettingsTab } from '@/types';
 
@@ -25,7 +20,6 @@ export interface SettingsSidebarProps {
   searchQuery: string;
   searchResults: readonly SettingsSearchEntry[];
   activeSearchId: string | null;
-  summaryContext: SettingsSummaryContext;
   onSelectTab: (tab: SettingsTab) => void;
   onSearchQueryChange: (query: string) => void;
   onSelectSearchEntry: (entry: SettingsSearchEntry) => void;
@@ -40,7 +34,6 @@ export function SettingsSidebar({
   searchQuery,
   searchResults,
   activeSearchId,
-  summaryContext,
   onSelectTab,
   onSearchQueryChange,
   onSelectSearchEntry,
@@ -143,7 +136,6 @@ export function SettingsSidebar({
               const prevGroup = index > 0 ? SETTINGS_CATEGORIES[index - 1]?.group : category.group;
               const isGroupStart = index > 0 && prevGroup !== category.group;
               const selected = category.id === activeTab;
-              const summary = getSettingsCategorySummary(category.id, t, summaryContext);
 
               return (
                 <button
@@ -166,7 +158,6 @@ export function SettingsSidebar({
                   )}
                   <SettingsIconBadge tab={category.id} />
                   <span className="relative z-20 min-w-0 truncate">{category.getTitle(t)}</span>
-                  {summary && <span className="settings-nav-summary">{summary}</span>}
                 </button>
               );
             })}
