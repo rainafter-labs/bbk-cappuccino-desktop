@@ -11,6 +11,12 @@
   color: #1c1c1e;
 }
 
+:root.dark {
+  color-scheme: dark;
+  background-color: #141518;
+  color: #f5f5f7;
+}
+
 /* Why: 全局隐藏滚动条视觉轨道与滑块，同时保留所有容器的滚轮/触控板滚动能力。 */
 * {
   box-sizing: border-box;
@@ -93,5 +99,11 @@ body,
     font-size: 11px;
     font-weight: 600;
     color: rgba(28, 28, 30, 0.78);
+  }
+
+  .dark .keymap-cell-kbd {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: rgba(255, 255, 255, 0.14);
+    color: rgba(245, 245, 247, 0.86);
   }
 }

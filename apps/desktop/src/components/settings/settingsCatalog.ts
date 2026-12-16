@@ -106,6 +106,14 @@ const SEARCH_SEEDS: readonly SearchSeed[] = [
     extraKeywords: 'locale i18n 中文 english 语言',
   },
   {
+    id: 'theme',
+    tab: 'general',
+    anchor: 'general-preferences',
+    titleKey: 'themeLabel',
+    subtitleKey: 'themeSystem',
+    extraKeywords: 'theme appearance dark light system 主题 外观 深色 浅色 暗黑 夜间 跟随系统',
+  },
+  {
     id: 'hud-hint',
     tab: 'general',
     anchor: 'general-preferences',

@@ -94,6 +94,7 @@ pub struct AppSettings {
     pub keymap_preset: String,
     pub custom_keymap: BTreeMap<String, String>,
     pub locale: String,
+    pub theme: String,
     pub master_volume: f64,
     pub muted: bool,
     pub boot_options: BootPreferences,
@@ -116,6 +117,7 @@ impl Default for AppSettings {
             keymap_preset: "default".to_string(),
             custom_keymap: BTreeMap::new(),
             locale: "zh-CN".to_string(),
+            theme: "system".to_string(),
             master_volume: 0.85,
             muted: false,
             boot_options: BootPreferences::default(),
@@ -167,6 +169,9 @@ impl AppSettings {
             .collect();
         if !matches!(self.locale.as_str(), "zh-CN" | "en-US") {
             self.locale = "zh-CN".to_string();
+        }
+        if !matches!(self.theme.as_str(), "system" | "light" | "dark") {
+            self.theme = "system".to_string();
         }
         if !self.master_volume.is_finite() {
             self.master_volume = 0.85;
@@ -323,6 +328,7 @@ mod tests {
             keymap_preset: "wasd".to_string(),
             custom_keymap: custom_map,
             locale: "en-US".to_string(),
+            theme: "dark".to_string(),
             master_volume: 1.5,
             muted: true,
             boot_options: BootPreferences {

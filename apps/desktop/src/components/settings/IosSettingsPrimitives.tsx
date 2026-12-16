@@ -3,6 +3,7 @@ import { Check, ChevronRight } from '@/components/icons/settingsIcons';
 
 export type SettingsSubpageId =
   | 'language'
+  | 'theme'
   | 'about'
   | 'quality'
   | 'lighting'

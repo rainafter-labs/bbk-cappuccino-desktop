@@ -21,6 +21,7 @@ import {
 import { MESSAGES, type Locale } from '@/i18n';
 import { useAppStore } from '@/stores/useAppStore';
 import { useEmulatorStore } from '@/stores/useEmulatorStore';
+import type { ThemePreference } from '@/types';
 
 type BooleanRenderKey = 'hdrOffscreen' | 'msaa' | 'gtao' | 'smaa' | 'agxOutput' | 'bloom';
 
@@ -72,6 +73,7 @@ export function SettingsBodySections({
   section,
 }: SettingsBodySectionsProps) {
   const locale = useAppStore((s) => s.locale);
+  const theme = useAppStore((s) => s.theme);
   const quality = useAppStore((s) => s.quality);
   const renderOptions = useAppStore((s) => s.renderOptions);
   const lightingPreset = useAppStore((s) => s.lightingPreset);
@@ -112,6 +114,12 @@ export function SettingsBodySections({
     '1.5x': '1.5×',
   };
 
+  const themeLabels: Record<ThemePreference, string> = {
+    system: t.themeSystem,
+    light: t.themeLight,
+    dark: t.themeDark,
+  };
+
   const toggleRenderFlag = (key: BooleanRenderKey, checked: boolean) => {
     const next: RenderOptions = {
       ...renderOptions,
@@ -137,6 +145,23 @@ export function SettingsBodySections({
             options={[
               { value: 'zh-CN', label: '简体中文' },
               { value: 'en-US', label: 'English' },
+            ]}
+          />
+        </section>
+      );
+    }
+
+    if (subpage === 'theme') {
+      return (
+        <section className="ios-group">
+          <SettingsCheckList<ThemePreference>
+            ariaLabel={t.themeLabel}
+            value={theme}
+            onChange={(next) => updatePrefs({ theme: next }, true)}
+            options={[
+              { value: 'light', label: t.themeLight },
+              { value: 'dark', label: t.themeDark },
+              { value: 'system', label: t.themeSystem },
             ]}
           />
         </section>
@@ -177,6 +202,7 @@ export function SettingsBodySections({
             value={locale === 'zh-CN' ? '简体中文' : 'English'}
             onClick={() => onNavigateSubpage('language')}
           />
+          <SettingsNavRow label={t.themeLabel} value={themeLabels[theme]} onClick={() => onNavigateSubpage('theme')} />
           <Switch
             size="sm"
             labelSide="left"

@@ -295,6 +295,12 @@
     color: #8a5200;
   }
 
+  .dark .ios-keymap-cell.is-conflict {
+    background: rgba(245, 158, 11, 0.18);
+    border-color: rgba(251, 191, 36, 0.36);
+    color: #fcd34d;
+  }
+
   /* 诊断页运行控制三等分操作栏（无玻璃折射） */
   .ios-run-controls-row {
     display: grid;

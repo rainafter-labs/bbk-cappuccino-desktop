@@ -9,7 +9,7 @@ import {
 } from '@bbk-cappuccino/scene';
 import type { AppSettings_Deserialize, AppSettings_Serialize, RenderPreferences_Serialize } from '@/bindings';
 import type { Locale } from '@/i18n';
-import type { BootPreferencesState, PowerEnvPreferencesState } from '@/types';
+import type { BootPreferencesState, PowerEnvPreferencesState, ThemePreference } from '@/types';
 
 export interface PersistentAppPrefs {
   complianceAccepted: boolean;
@@ -25,6 +25,7 @@ export interface PersistentAppPrefs {
   keymapPreset: KeymapPresetId;
   customKeymap: Record<string, string>;
   locale: Locale;
+  theme: ThemePreference;
   masterVolume: number;
   muted: boolean;
   bootOptions: BootPreferencesState;
@@ -45,6 +46,7 @@ export const DEFAULT_APP_PREFS: PersistentAppPrefs = {
   keymapPreset: 'default',
   customKeymap: {},
   locale: 'zh-CN',
+  theme: 'system',
   masterVolume: 0.85,
   muted: false,
   bootOptions: {
@@ -82,6 +84,11 @@ function sanitizeCameraMode(raw: unknown): CameraInteractionMode {
 function sanitizeKeymapPreset(raw: unknown): KeymapPresetId {
   if (raw === 'numpad' || raw === 'wasd' || raw === 'custom') return raw;
   return 'default';
+}
+
+function sanitizeTheme(raw: unknown): ThemePreference {
+  if (raw === 'light' || raw === 'dark' || raw === 'system') return raw;
+  return 'system';
 }
 
 function sanitizeRenderOptions(
@@ -124,6 +131,7 @@ export function sanitizeAppPrefs(raw: Partial<AppSettings_Serialize>): Persisten
     }
   }
   const locale: Locale = raw.locale === 'en-US' ? 'en-US' : 'zh-CN';
+  const theme = sanitizeTheme(raw.theme);
   const masterVolume =
     typeof raw.masterVolume === 'number' && Number.isFinite(raw.masterVolume)
       ? Math.max(0, Math.min(1, raw.masterVolume))
@@ -143,6 +151,7 @@ export function sanitizeAppPrefs(raw: Partial<AppSettings_Serialize>): Persisten
     keymapPreset,
     customKeymap,
     locale,
+    theme,
     masterVolume,
     muted: Boolean(raw.muted),
     bootOptions: {
@@ -186,6 +195,7 @@ export function prefsToSettingsDto(prefs: PersistentAppPrefs): AppSettings_Deser
     keymapPreset: prefs.keymapPreset,
     customKeymap: prefs.customKeymap,
     locale: prefs.locale,
+    theme: prefs.theme,
     masterVolume: prefs.masterVolume,
     muted: prefs.muted,
     bootOptions: {

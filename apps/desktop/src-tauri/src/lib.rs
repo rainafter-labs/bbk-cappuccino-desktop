@@ -9,4 +9,5 @@ pub mod runtime;
 pub mod settings;
 pub mod sidecar;
 pub mod storage;
+pub mod theme;
 pub mod upstream;

@@ -6,6 +6,8 @@ import type { InvokeArgs, InvokeOptions } from "@tauri-apps/api/core";
 /** Commands */
 export const commands = {
 	getRuntimeInfo: (options?: InvokeOptions) => __TAURI_INVOKE<RuntimeInfoDto_Serialize>("get_runtime_info", undefined, options),
+	getSystemTheme: (options?: InvokeOptions) => __TAURI_INVOKE<string>("get_system_theme", undefined, options),
+	setWindowTheme: (theme: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_window_theme", { theme }, options),
 	openExternalUrl: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_external_url", { url }, options),
 	/**  查询宿主机检测到的显卡列表以及当前 WebView 实际绑定的显卡状态 */
 	gpuGetStatus: (options?: InvokeOptions) => __TAURI_INVOKE<GpuStatusDto_Serialize>("gpu_get_status", undefined, options),
@@ -54,6 +56,7 @@ export type AppSettings_Deserialize = {
 	keymapPreset?: string,
 	customKeymap?: { [key in string]: string },
 	locale?: string,
+	theme?: string,
 	masterVolume?: number | null,
 	muted?: boolean,
 	bootOptions?: BootPreferences_Deserialize,
@@ -75,6 +78,7 @@ export type AppSettings_Serialize = {
 	keymapPreset: string,
 	customKeymap: { [key in string]: string },
 	locale: string,
+	theme: string,
 	masterVolume: number | null,
 	muted: boolean,
 	bootOptions: BootPreferences_Serialize,
@@ -379,6 +383,7 @@ export type RuntimeInfoDto_Deserialize = {
 	appVersion: string,
 	runtime: string,
 	targetTriple: string,
+	systemTheme: string,
 	launch?: SidecarLaunchSpec_Deserialize | null,
 	launchError?: string | null,
 	sidecarRunning: boolean,
@@ -390,6 +395,7 @@ export type RuntimeInfoDto_Serialize = {
 	appVersion: string,
 	runtime: string,
 	targetTriple: string,
+	systemTheme: string,
 	launch: SidecarLaunchSpec_Serialize | null,
 	launchError: string | null,
 	sidecarRunning: boolean,

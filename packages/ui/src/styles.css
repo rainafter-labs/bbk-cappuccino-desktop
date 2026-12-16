@@ -152,7 +152,7 @@
     gap: 6px;
     font-size: 12px;
     font-weight: 500;
-    color: rgba(28, 28, 30, 0.76);
+    color: var(--settings-fg-secondary, rgba(28, 28, 30, 0.76));
   }
 
   .lg-status i {
@@ -204,6 +204,12 @@
     color: #9e1c15;
   }
 
+  .dark .lg-notice[data-tone='danger'] {
+    background: rgba(255, 69, 58, 0.16);
+    border-color: rgba(255, 69, 58, 0.32);
+    color: #ff9c96;
+  }
+
   .lg-notice[data-tone='ok'] {
     background: rgba(52, 199, 89, 0.07);
     border-color: rgba(52, 199, 89, 0.2);
@@ -212,7 +218,7 @@
   .lg-notice-title {
     font-size: 13px;
     font-weight: 600;
-    color: #1c1c1e;
+    color: var(--settings-fg, #1c1c1e);
   }
 
   .lg-notice-body {

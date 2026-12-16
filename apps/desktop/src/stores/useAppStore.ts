@@ -11,10 +11,23 @@ import {
 } from '@bbk-cappuccino/scene';
 import { type AppSettings_Serialize, commands } from '@/bindings';
 import { DEFAULT_APP_PREFS, type PersistentAppPrefs, prefsToSettingsDto, sanitizeAppPrefs } from '@/stores/prefsCodec';
-import type { SettingsTab, ToastNotice } from '@/types';
+import type { ResolvedTheme, SettingsTab, ThemePreference, ToastNotice } from '@/types';
 import { sleep } from '@/utils/timing';
 
 const LOCAL_STORAGE_KEY = 'bbk_cappuccino_settings_v1';
+
+/** 根据用户主题偏好与当前系统深浅色计算实际生效主题 */
+export function resolveEffectiveTheme(pref: ThemePreference, systemTheme: ResolvedTheme): ResolvedTheme {
+  if (pref === 'light' || pref === 'dark') return pref;
+  return systemTheme;
+}
+
+function detectBrowserInitialSystemTheme(): ResolvedTheme {
+  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  return 'light';
+}
 
 const sceneActor = createActor(sceneStateMachine);
 sceneActor.start();
@@ -23,6 +36,7 @@ export interface AppStoreState extends PersistentAppPrefs {
   hydrated: boolean;
   hydrating: boolean;
   hydrateError: string | null;
+  systemTheme: ResolvedTheme;
   settingsOpen: boolean;
   settingsTab: SettingsTab;
   sceneMode: SceneMode;
@@ -37,6 +51,7 @@ export interface AppStoreState extends PersistentAppPrefs {
   hydrateFromBrowserStorage: () => void;
   ensureHydrated: (isTauriEnv: boolean, options?: { force?: boolean }) => Promise<boolean>;
   updatePrefs: (patch: Partial<PersistentAppPrefs>, immediate?: boolean) => void;
+  setSystemTheme: (theme: ResolvedTheme) => void;
   clearFirmwareDir: () => void;
   dispatchScene: (event: SceneMachineEvent) => void;
   setCameraMode: (mode: CameraInteractionMode) => void;
@@ -108,6 +123,7 @@ function pickPersistentSnapshot(s: PersistentAppPrefs): PersistentAppPrefs {
     keymapPreset: s.keymapPreset,
     customKeymap: s.customKeymap,
     locale: s.locale,
+    theme: s.theme,
     masterVolume: s.masterVolume,
     muted: s.muted,
     bootOptions: s.bootOptions,
@@ -138,6 +154,7 @@ export const useAppStore = create<AppStoreState>((set, get) => {
     hydrated: false,
     hydrating: false,
     hydrateError: null,
+    systemTheme: detectBrowserInitialSystemTheme(),
     settingsOpen: false,
     settingsTab: 'general',
     sceneMode: 'use',
@@ -251,6 +268,8 @@ export const useAppStore = create<AppStoreState>((set, get) => {
         persistPrefs(next, immediate);
       }
     },
+
+    setSystemTheme: (systemTheme) => set({ systemTheme }),
 
     clearFirmwareDir: () => {
       // Why: 清除固件目录后必须同步撤回合规确认，确保界面回到需要重新同意固件合法持有的状态。

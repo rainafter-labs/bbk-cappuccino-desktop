@@ -2,7 +2,7 @@ import { RangeSlider, StatusText, Switch } from '@bbk-cappuccino/ui';
 import { Zap } from '@/components/icons/settingsIcons';
 import { SettingsGroup, SettingsInfoRow } from '@/components/settings/IosSettingsPrimitives';
 import { MESSAGES } from '@/i18n';
-import { useAppStore } from '@/stores/useAppStore';
+import { resolveEffectiveTheme, useAppStore } from '@/stores/useAppStore';
 import { useEmulatorStore } from '@/stores/useEmulatorStore';
 
 export interface PeripheralsSettingsSectionProps {
@@ -15,10 +15,14 @@ export interface PeripheralsSettingsSectionProps {
  */
 export function PeripheralsSettingsSection({ highlightAnchor, onSetPowerEnv }: PeripheralsSettingsSectionProps) {
   const locale = useAppStore((s) => s.locale);
+  const theme = useAppStore((s) => s.theme);
+  const systemTheme = useAppStore((s) => s.systemTheme);
   const powerEnv = useAppStore((s) => s.powerEnv);
   const cameraActive = useEmulatorStore((s) => s.cameraActive);
 
   const t = MESSAGES[locale];
+  const resolvedTheme = resolveEffectiveTheme(theme, systemTheme);
+  const greenHex = resolvedTheme === 'dark' ? '#30d158' : '#34c759';
   const pct = Math.max(5, Math.min(100, powerEnv.batteryPct));
 
   return (
@@ -34,7 +38,7 @@ export function PeripheralsSettingsSection({ highlightAnchor, onSetPowerEnv }: P
               <span className="text-[30px] font-bold leading-none tracking-tight tabular-nums">{pct}%</span>
               <span
                 className={`inline-flex items-center gap-1 text-[12.5px] font-medium ${
-                  powerEnv.charger ? 'text-[#1e9e42]' : 'opacity-60'
+                  powerEnv.charger ? 'text-[#1e9e42] dark:text-[#30d158]' : 'opacity-60'
                 }`}
               >
                 {powerEnv.charger && <Zap size={13} fill="currentColor" strokeWidth={2} aria-hidden="true" />}
@@ -53,7 +57,7 @@ export function PeripheralsSettingsSection({ highlightAnchor, onSetPowerEnv }: P
               max={100}
               step={5}
               size="sm"
-              color="#34c759"
+              color={greenHex}
               label=""
               showValue={false}
               onChange={(value) => onSetPowerEnv({ batteryPct: value })}

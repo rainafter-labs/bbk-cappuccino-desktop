@@ -9,6 +9,12 @@ export type TransportMode = 'mock' | 'tauri';
 /** 模拟器生命周期阶段 */
 export type EmulatorPhase = 'idle' | 'connecting' | 'booting' | 'running' | 'paused' | 'crashed' | 'error';
 
+/** 主题外观偏好（支持跟随系统、浅色与深色模式） */
+export type ThemePreference = 'system' | 'light' | 'dark';
+
+/** 实际生效的明暗主题 */
+export type ResolvedTheme = 'light' | 'dark';
+
 /** 统一设置弹窗页签标识 */
 export type SettingsTab = 'peripherals' | 'firmware' | 'general' | 'display' | 'input' | 'diagnostics';
 

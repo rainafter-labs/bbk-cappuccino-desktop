@@ -10,9 +10,10 @@ pub use dto::*;
 
 use std::path::PathBuf;
 use std::process::Command;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use tauri::State;
+use tokio::sync::mpsc;
 
 use crate::bridge::BridgeHub;
 use crate::firmware::FirmwareProber;
@@ -20,6 +21,7 @@ use crate::gpu::AppliedGpuRuntime;
 use crate::process::hide_console_window_std;
 use crate::settings::SettingsStore;
 use crate::sidecar::SidecarSupervisor;
+use crate::theme::SystemTheme;
 use crate::upstream::{LaunchSource, UpstreamConfig};
 
 const ALLOWED_EXTERNAL_URL_PREFIXES: &[&str] = &["https://github.com/rainafter-labs/"];
@@ -46,13 +48,19 @@ pub struct AppState {
     pub settings: SettingsStore,
     pub firmware_prober: FirmwareProber,
     pub applied_gpu: AppliedGpuRuntime,
+    pub system_theme: Arc<Mutex<SystemTheme>>,
+    pub theme_pref_tx: mpsc::UnboundedSender<String>,
     // Why: 通过 Notify 解耦自动基准测试退出与显卡切换重启信号，避免在泛型 `specta_builder<R>` 内定义泛型命令触发 Rust E0401。
     pub exit_notify: Arc<tokio::sync::Notify>,
     pub restart_notify: Arc<tokio::sync::Notify>,
 }
 
 impl AppState {
-    pub fn new(data_dir: PathBuf, applied_gpu: AppliedGpuRuntime) -> Self {
+    pub fn new(
+        data_dir: PathBuf,
+        applied_gpu: AppliedGpuRuntime,
+        initial_system_theme: SystemTheme,
+    ) -> (Self, mpsc::UnboundedReceiver<String>) {
         let sidecar_data_dir = data_dir.clone();
         let spec = LaunchSource::resolver(move || {
             UpstreamConfig::for_runtime()?.launch_spec_with_data_dir(Some(&sidecar_data_dir))
@@ -65,16 +73,20 @@ impl AppState {
         let supervisor = SidecarSupervisor::new(spec, bridge.clone());
         let settings = SettingsStore::new(data_dir.clone());
         let firmware_prober = FirmwareProber::new(tool_spec);
-        Self {
+        let (theme_pref_tx, theme_pref_rx) = mpsc::unbounded_channel();
+        let state = Self {
             data_dir,
             supervisor,
             bridge,
             settings,
             firmware_prober,
             applied_gpu,
+            system_theme: Arc::new(Mutex::new(initial_system_theme)),
+            theme_pref_tx,
             exit_notify: Arc::new(tokio::sync::Notify::new()),
             restart_notify: Arc::new(tokio::sync::Notify::new()),
-        }
+        };
+        (state, theme_pref_rx)
     }
 }
 
@@ -89,15 +101,44 @@ pub async fn get_runtime_info(state: State<'_, Arc<AppState>>) -> Result<Runtime
     };
     let auto_bench = std::env::var("BBK_P0_BENCH").ok().as_deref() == Some("1");
     let launch = state.supervisor.launch_spec();
+    let system_theme = state
+        .system_theme
+        .lock()
+        .expect("system_theme mutex poisoned")
+        .as_str()
+        .to_string();
     Ok(RuntimeInfoDto {
         app_version: env!("CARGO_PKG_VERSION").to_string(),
         runtime,
         target_triple: crate::upstream::current_target_triple().to_string(),
+        system_theme,
         launch_error: launch.as_ref().err().map(ToString::to_string),
         launch: launch.ok(),
         sidecar_running: running,
         auto_bench,
     })
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn get_system_theme(state: State<'_, Arc<AppState>>) -> Result<String, String> {
+    Ok(state
+        .system_theme
+        .lock()
+        .expect("system_theme mutex poisoned")
+        .as_str()
+        .to_string())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn set_window_theme(state: State<'_, Arc<AppState>>, theme: String) -> Result<(), String> {
+    let clean = match theme.as_str() {
+        "light" | "dark" | "system" => theme,
+        _ => "system".to_string(),
+    };
+    let _ = state.theme_pref_tx.send(clean);
+    Ok(())
 }
 
 #[tauri::command]
@@ -154,6 +195,8 @@ pub fn specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
         .dangerously_cast_bigints_to_number()
         .commands(tauri_specta::collect_commands![
             get_runtime_info,
+            get_system_theme,
+            set_window_theme,
             open_external_url,
             gpu::gpu_get_status,
             gpu::app_restart,

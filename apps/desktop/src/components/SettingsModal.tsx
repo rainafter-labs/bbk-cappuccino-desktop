@@ -47,6 +47,8 @@ function getSettingsSubpageTitle(subpage: SettingsSubpageId, t: AppMessages): st
   switch (subpage) {
     case 'language':
       return t.language;
+    case 'theme':
+      return t.themeLabel;
     case 'about':
       return t.aboutTitle;
     case 'quality':

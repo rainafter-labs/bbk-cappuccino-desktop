@@ -179,10 +179,23 @@ describe('iOS Settings split layout, Liquid Glass sidebar, subpages, and periphe
         onNavigateSubpage: () => {},
       }),
     );
+    expect(generalRootHtml).toContain('主题');
+    expect(generalRootHtml).toContain('跟随系统');
     expect(generalRootHtml).toContain('关于本应用');
     expect(generalRootHtml).toContain('开源与许可证');
     expect(generalRootHtml).toContain('应用版本');
     expect(generalRootHtml).toContain(`v${APP_BUILD_VERSION}`);
+
+    const themeSubpageHtml = renderToStaticMarkup(
+      createElement(SettingsBodySections, {
+        section: 'general',
+        subpage: 'theme',
+        onNavigateSubpage: () => {},
+      }),
+    );
+    expect(themeSubpageHtml).toContain('浅色模式');
+    expect(themeSubpageHtml).toContain('深色模式');
+    expect(themeSubpageHtml).toContain('跟随系统');
 
     const aboutSubpageHtml = renderToStaticMarkup(
       createElement(SettingsBodySections, {

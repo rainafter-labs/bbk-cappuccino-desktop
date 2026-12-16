@@ -4,6 +4,11 @@ use tauri::{Manager, RunEvent, WindowEvent};
 
 use crate::commands::{specta_builder, AppState};
 use crate::gpu::{spawn_clean_restart, AppliedGpuRuntime};
+#[cfg(not(target_os = "linux"))]
+use crate::theme::{handle_system_theme_update, SystemTheme};
+use crate::theme::{
+    apply_window_theme, detect_initial_system_theme, start_system_theme_watcher,
+};
 
 #[cfg(all(target_os = "linux", feature = "runtime-wry"))]
 fn configure_linux_webview<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) {
@@ -74,10 +79,34 @@ pub fn run_app<R: tauri::Runtime>(builder: tauri::Builder<R>, applied_gpu: Appli
                 .app_data_dir()
                 .map_err(|e| format!("resolve app_data_dir: {e}"))?;
             std::fs::create_dir_all(&data_dir)?;
-            let app_state = Arc::new(AppState::new(data_dir, applied_gpu.clone()));
+            let initial_system_theme = detect_initial_system_theme(app.handle());
+            let (raw_state, mut theme_pref_rx) =
+                AppState::new(data_dir, applied_gpu.clone(), initial_system_theme);
+            let app_state = Arc::new(raw_state);
             let exit_notify = app_state.exit_notify.clone();
             let restart_notify = app_state.restart_notify.clone();
             let restart_sup = app_state.supervisor.clone();
+            let initial_theme_pref = app_state.settings.get().theme;
+            apply_window_theme(app.handle(), &initial_theme_pref, initial_system_theme);
+
+            let watcher_state = app_state.clone();
+            start_system_theme_watcher(
+                app.handle(),
+                app_state.system_theme.clone(),
+                Arc::new(move || watcher_state.settings.get().theme),
+            );
+
+            let theme_handle = app.handle().clone();
+            let theme_state_for_cmd = app_state.system_theme.clone();
+            tauri::async_runtime::spawn(async move {
+                while let Some(pref) = theme_pref_rx.recv().await {
+                    let sys = *theme_state_for_cmd
+                        .lock()
+                        .expect("system_theme mutex poisoned");
+                    apply_window_theme(&theme_handle, &pref, sys);
+                }
+            });
+
             app.manage(app_state);
 
             specta.mount_events(app);
@@ -108,7 +137,24 @@ pub fn run_app<R: tauri::Runtime>(builder: tauri::Builder<R>, applied_gpu: Appli
             Ok(())
         })
         .on_window_event(|window, event| {
-            if matches!(event, WindowEvent::CloseRequested { .. }) {
+            if let WindowEvent::ThemeChanged(native_theme) = event {
+                if let Some(state) = window.try_state::<Arc<AppState>>() {
+                    let pref = state.settings.get().theme;
+                    // Why: Windows/macOS 系统主题切换走原生 WindowEvent::ThemeChanged；
+                    // Linux 由 XDG Portal / GIO 监听器负责，仅在用户设为跟随系统且非主动 set_theme 反射时接受原生事件。
+                    #[cfg(not(target_os = "linux"))]
+                    {
+                        handle_system_theme_update(
+                            window.app_handle(),
+                            &state.system_theme,
+                            &pref,
+                            SystemTheme::from_tauri_theme(*native_theme),
+                        );
+                    }
+                    #[cfg(target_os = "linux")]
+                    let _ = (native_theme, pref);
+                }
+            } else if matches!(event, WindowEvent::CloseRequested { .. }) {
                 if let Some(state) = window.try_state::<Arc<AppState>>() {
                     let sup = state.supervisor.clone();
                     tauri::async_runtime::block_on(async move {

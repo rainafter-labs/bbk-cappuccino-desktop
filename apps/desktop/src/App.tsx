@@ -21,6 +21,7 @@ import { useEmuSession } from '@/hooks/useEmuSession';
 import { useGamepadMapping } from '@/hooks/useGamepadMapping';
 import { useKeyboardMapping } from '@/hooks/useKeyboardMapping';
 import { useP0AutoBench } from '@/hooks/useP0AutoBench';
+import { useThemeSync } from '@/hooks/useThemeSync';
 import { MESSAGES } from '@/i18n';
 import { publishSceneMetrics, subscribeEmuFrames } from '@/stores/frameChannel';
 import { useAppStore } from '@/stores/useAppStore';
@@ -108,6 +109,7 @@ export function App() {
   }, []);
 
   const session = useEmuSession({ isTauriEnv });
+  const resolvedTheme = useThemeSync(isTauriEnv);
   const t = MESSAGES[locale];
 
   const resolvedCodeMap = useMemo(() => resolveKeymap(keymapPreset, customKeymap), [keymapPreset, customKeymap]);
@@ -246,7 +248,7 @@ export function App() {
 
   return (
     <div className="app-shell" onPointerDown={session.unlockAudio}>
-      <div className="viewport-pane" data-lighting={lightingPreset}>
+      <div className="viewport-pane" data-lighting={lightingPreset} data-theme={resolvedTheme}>
         {session.manifest ? (
           <PhoneBenchScene
             glbUrl={I518_GLB_URL}

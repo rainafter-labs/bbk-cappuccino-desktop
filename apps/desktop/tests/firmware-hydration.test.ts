@@ -59,6 +59,7 @@ describe('useAppStore hydration recovery and FirmwareSettingsSection compliance 
       keymapPreset: 'default',
       customKeymap: {},
       locale: 'zh-CN',
+      theme: 'system',
       masterVolume: 0.85,
       muted: false,
       bootOptions: DEFAULT_APP_PREFS.bootOptions,

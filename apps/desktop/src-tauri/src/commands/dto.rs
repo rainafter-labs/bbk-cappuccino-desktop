@@ -13,6 +13,7 @@ pub struct RuntimeInfoDto {
     pub app_version: String,
     pub runtime: String,
     pub target_triple: String,
+    pub system_theme: String,
     pub launch: Option<SidecarLaunchSpec>,
     pub launch_error: Option<String>,
     pub sidecar_running: bool,
