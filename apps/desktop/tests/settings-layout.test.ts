@@ -130,7 +130,7 @@ describe('iOS Settings split layout, Liquid Glass sidebar, subpages, and periphe
     expect(searchHtml).not.toContain('role="tablist"');
   });
 
-  it('renders PeripheralsSettingsSection with a single green range slider and updated Camera row', () => {
+  it('renders PeripheralsSettingsSection with Liquid Glass RangeSlider and updated Camera row', () => {
     useAppStore.getState().openSettings('peripherals');
     expect(useAppStore.getState().settingsOpen).toBe(true);
     expect(useAppStore.getState().settingsTab).toBe('peripherals');
@@ -148,8 +148,9 @@ describe('iOS Settings split layout, Liquid Glass sidebar, subpages, and periphe
 
     expect(html).toContain('79%');
     expect(html).toContain(MESSAGES['zh-CN'].peripheralsChargingBadge);
-    expect(html).toContain('type="range"');
-    expect(html).toContain('class="ios-green-slider"');
+    expect(html).toContain('ios-battery-slider-wrap');
+    expect(html).toContain('<canvas');
+    expect(html).not.toContain('ios-green-slider');
     expect(html).not.toContain('settings-battery-meter-track');
     expect(html).toContain('摄像头');
     expect(html).not.toContain('前置摄像头');

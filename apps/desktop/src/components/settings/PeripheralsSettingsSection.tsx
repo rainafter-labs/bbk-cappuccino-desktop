@@ -1,6 +1,6 @@
-import { StatusText, Switch } from '@bbk-cappuccino/ui';
+import { RangeSlider, StatusText, Switch } from '@bbk-cappuccino/ui';
 import { Zap } from '@/components/icons/settingsIcons';
-import { IosGreenSlider, SettingsGroup, SettingsInfoRow } from '@/components/settings/IosSettingsPrimitives';
+import { SettingsGroup, SettingsInfoRow } from '@/components/settings/IosSettingsPrimitives';
 import { MESSAGES } from '@/i18n';
 import { useAppStore } from '@/stores/useAppStore';
 import { useEmulatorStore } from '@/stores/useEmulatorStore';
@@ -44,14 +44,21 @@ export function PeripheralsSettingsSection({ highlightAnchor, onSetPowerEnv }: P
             <span className="text-[12px] font-medium opacity-50">{t.batteryLevelLabel}</span>
           </div>
 
-          <IosGreenSlider
-            value={pct}
-            min={5}
-            max={100}
-            step={5}
-            ariaLabel={t.batteryLevelLabel}
-            onChange={(value) => onSetPowerEnv({ batteryPct: value })}
-          />
+          {/* Why: 使用官方 Liquid Glass RangeSlider（独立 WebGL2 控件运行时，不走 dom-snapshot，
+              配合父级 .ios-group-card 的 --glass-surface 杜绝穿透弹窗底层），以绿色还原电池进度风格。 */}
+          <div className="ios-battery-slider-wrap" aria-label={t.batteryLevelLabel}>
+            <RangeSlider
+              value={pct}
+              min={5}
+              max={100}
+              step={5}
+              size="sm"
+              color="#34c759"
+              label=""
+              showValue={false}
+              onChange={(value) => onSetPowerEnv({ batteryPct: value })}
+            />
+          </div>
         </div>
       </SettingsGroup>
 

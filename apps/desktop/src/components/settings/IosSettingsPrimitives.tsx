@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Check, ChevronRight } from '@/components/icons/settingsIcons';
 
 export type SettingsSubpageId =
@@ -176,34 +176,5 @@ export function SettingsInfoRow({ label, description, value, mono, title }: Sett
       </div>
       <div className={mono ? 'ios-row-value ios-row-mono' : 'ios-row-value'}>{value}</div>
     </div>
-  );
-}
-
-export interface IosGreenSliderProps {
-  value: number;
-  min: number;
-  max: number;
-  step?: number;
-  ariaLabel: string;
-  onChange: (value: number) => void;
-}
-
-/** 单行 iOS 风格真实绿色滑动条（纯原生 range，无 WebGL 玻璃组件冗余） */
-export function IosGreenSlider({ value, min, max, step = 1, ariaLabel, onChange }: IosGreenSliderProps) {
-  const clamped = Math.max(min, Math.min(max, value));
-  const pct = max > min ? ((clamped - min) / (max - min)) * 100 : 0;
-
-  return (
-    <input
-      type="range"
-      className="ios-green-slider"
-      aria-label={ariaLabel}
-      min={min}
-      max={max}
-      step={step}
-      value={clamped}
-      style={{ '--slider-pct': `${pct}%` } as CSSProperties}
-      onChange={(e) => onChange(Number(e.target.value))}
-    />
   );
 }
