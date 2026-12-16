@@ -2,6 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DiagnosticsSettingsSection } from '@/components/DiagnosticsSettingsSection';
+import { FirmwareSettingsSection } from '@/components/FirmwareSettingsSection';
 import { SettingsBodySections } from '@/components/SettingsBodySections';
 import { SettingsModal } from '@/components/SettingsModal';
 import { PeripheralsSettingsSection } from '@/components/settings/PeripheralsSettingsSection';
@@ -262,5 +263,27 @@ describe('iOS Settings split layout, Liquid Glass sidebar, subpages, and periphe
     expect(html).toContain('settings-header-glass-btn');
     expect(html).toContain('h-10! w-10!');
     expect(html).not.toContain('settings-close-btn');
+  });
+
+  it('omits redundant SD card subtitle on the Firmware settings root row', () => {
+    useAppStore.setState({
+      bootOptions: {
+        ...DEFAULT_APP_PREFS.bootOptions,
+        sdDir: '/tmp/custom/sd',
+      },
+    });
+
+    const html = renderToStaticMarkup(
+      createElement(FirmwareSettingsSection, {
+        isTauriEnv: false,
+        onBootFirmware: async () => {},
+        onToggleSd: () => {},
+        onPickSdDir: () => {},
+        onClearSdDir: () => {},
+      }),
+    );
+
+    expect(html).toContain('SD 卡目录');
+    expect(html).not.toContain('<span class="ios-row-desc">sd</span>');
   });
 });

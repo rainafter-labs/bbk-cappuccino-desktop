@@ -189,7 +189,20 @@ impl AppSettings {
 
 /// 从旧版 `settings.json`（`activeFirmwareId`）与 `firmware_vault.json` 一次性迁移已选固件目录，
 /// 避免移除固件列表后老用户需要重新选择文件夹。
+/// // Why: 一旦新版 `settings.json` 已显式包含 `firmwareDir` 键（即便值为 null，表示用户已主动清除），
+/// // 严禁再次从遗留 `firmware_vault.json` 复原旧目录，防止清除固件目录并重启后又自动恢复。
 fn migrate_legacy_firmware_dir(data_dir: &std::path::Path, settings_path: &std::path::Path) -> Option<String> {
+    let settings_json = std::fs::read_to_string(settings_path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok());
+    if settings_json
+        .as_ref()
+        .and_then(|v| v.as_object())
+        .is_some_and(|obj| obj.contains_key("firmwareDir"))
+    {
+        return None;
+    }
+
     let vault_path = data_dir.join("firmware_vault.json");
     let vault_raw = std::fs::read_to_string(&vault_path).ok()?;
     let vault_json: serde_json::Value = serde_json::from_str(&vault_raw).ok()?;
@@ -197,9 +210,8 @@ fn migrate_legacy_firmware_dir(data_dir: &std::path::Path, settings_path: &std::
     if profiles.is_empty() {
         return None;
     }
-    let legacy_id = std::fs::read_to_string(settings_path)
-        .ok()
-        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+    let legacy_id = settings_json
+        .as_ref()
         .and_then(|v| v.get("activeFirmwareId").and_then(|id| id.as_str()).map(ToString::to_string));
 
     let chosen = legacy_id
@@ -231,7 +243,10 @@ impl SettingsStore {
         if loaded.firmware_dir.is_none() {
             if let Some(migrated_dir) = migrate_legacy_firmware_dir(&data_dir, &path) {
                 loaded.firmware_dir = Some(migrated_dir);
-                let _ = write_json_atomic(&path, &loaded);
+                if write_json_atomic(&path, &loaded).is_ok() {
+                    // Why: 迁移完成后清理遗留固件库文件，避免旧文件长期残留干扰后续清除操作。
+                    let _ = std::fs::remove_file(data_dir.join("firmware_vault.json"));
+                }
             }
         }
         Self {
@@ -251,6 +266,11 @@ impl SettingsStore {
         let clean = next.sanitized();
         let mut guard = self.current.lock().expect("settings mutex poisoned");
         write_json_atomic(&self.path, &clean)?;
+        if clean.firmware_dir.is_none() {
+            if let Some(data_dir) = self.path.parent() {
+                let _ = std::fs::remove_file(data_dir.join("firmware_vault.json"));
+            }
+        }
         *guard = clean.clone();
         Ok(clean)
     }
@@ -356,6 +376,36 @@ mod tests {
         std::fs::write(tmp.join("settings.json"), b"{bad json").unwrap();
         let recovered = SettingsStore::new(tmp.clone()).get();
         assert_eq!(recovered, AppSettings::default());
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn clearing_firmware_dir_does_not_remigrate_legacy_vault_on_restart() {
+        let tmp = std::env::temp_dir().join(format!("bbk_settings_clear_fw_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+
+        let legacy_json = r#"{"complianceAccepted":true,"activeFirmwareId":"fw-old"}"#;
+        let legacy_vault = r#"{"profiles":[{"id":"fw-old","firmwareDir":"/tmp/old-fw"}]}"#;
+        std::fs::write(tmp.join("settings.json"), legacy_json).unwrap();
+        std::fs::write(tmp.join("firmware_vault.json"), legacy_vault).unwrap();
+
+        // 首次启动一次性迁移成功，且遗留 vault 文件已被清理
+        let store = SettingsStore::new(tmp.clone());
+        assert_eq!(store.get().firmware_dir.as_deref(), Some("/tmp/old-fw"));
+        assert!(!tmp.join("firmware_vault.json").exists());
+
+        // 即便外部再次残留旧 firmware_vault.json，用户清除固件目录并重启后也绝不可自动复原
+        let mut cleared = store.get();
+        cleared.firmware_dir = None;
+        cleared.compliance_accepted = false;
+        store.update(cleared).expect("clear firmware dir");
+
+        std::fs::write(tmp.join("firmware_vault.json"), legacy_vault).unwrap();
+        let restarted = SettingsStore::new(tmp.clone()).get();
+        assert!(restarted.firmware_dir.is_none());
+        assert!(!restarted.compliance_accepted);
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

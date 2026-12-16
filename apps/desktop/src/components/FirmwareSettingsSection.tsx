@@ -179,10 +179,6 @@ export function FirmwareSettingsSection({
         ? `${firmwareFolderName} · ${totalMiB} MiB`
         : `${firmwareFolderName} · ${t.probeFailedShort}`;
 
-  const sdSubtitle = sdMounted
-    ? `${sdFolderName ?? 'SD'}${sdRequiresReset ? ` · ${t.sdPendingReset}` : ''}`
-    : (sdFolderName ?? t.sdNotMounted);
-
   if (subpage === 'firmware-detail') {
     return (
       <>
@@ -397,7 +393,6 @@ export function FirmwareSettingsSection({
         />
         <SettingsNavRow
           label={t.optSdCard}
-          description={sdSubtitle}
           title={effectiveSdPath ?? undefined}
           value={sdMounted ? t.sdMountedPrefix : t.sdNotMounted}
           onClick={() => onNavigateSubpage?.('sd-card')}
