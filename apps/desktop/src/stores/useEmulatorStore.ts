@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { EmuFrameEvent } from '@bbk-cappuccino/emu-client';
 import type { GpuStatusDto_Serialize } from '@/bindings';
+import { appendAppLog } from '@/stores/logChannel';
 import type { EmulatorPhase, RuntimeInfo, TransportMode } from '@/types';
 
 export interface EmulatorStoreState {
@@ -117,11 +118,9 @@ export const useEmulatorStore = create<EmulatorStoreState>((set) => ({
   setStatsText: (statsText) => set({ statsText }),
   setPingRttMs: (pingRttMs) => set({ pingRttMs }),
   setKeyLatencyMs: (keyLatencyMs) => set({ keyLatencyMs }),
-  appendLog: (line) =>
-    set((s) => {
-      const stamp = new Date().toLocaleTimeString();
-      return { logs: [`[${stamp}] ${line}`, ...s.logs].slice(0, 60) };
-    }),
+  appendLog: (line) => {
+    appendAppLog(line);
+  },
   setCrashDetail: (crashDetail) => set({ crashDetail }),
   setLastError: (lastError) => set({ lastError }),
   setLoadError: (loadError) => set({ loadError }),

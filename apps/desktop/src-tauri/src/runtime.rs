@@ -53,7 +53,15 @@ pub fn run_app<R: tauri::Runtime>(builder: tauri::Builder<R>, applied_gpu: Appli
 
     let app = builder
         .plugin(
+            // Why: 同时保留终端输出与 Webview 日志事件目标，使前端设置页日志视图能够通过 attachLogger 实时展示 Rust 侧运行日志。
             tauri_plugin_log::Builder::new()
+                .clear_targets()
+                .target(tauri_plugin_log::Target::new(
+                    tauri_plugin_log::TargetKind::Stdout,
+                ))
+                .target(tauri_plugin_log::Target::new(
+                    tauri_plugin_log::TargetKind::Webview,
+                ))
                 .level(log::LevelFilter::Info)
                 .build(),
         )

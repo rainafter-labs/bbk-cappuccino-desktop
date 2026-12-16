@@ -30,14 +30,28 @@ function getCachedGlInfo(gl: THREE.WebGLRenderer): CachedGlInfo {
   return info;
 }
 
+interface FrameSample {
+  ts: number;
+  fps: number;
+  frameMs: number;
+}
+
+export interface FrameRenderCountOverride {
+  drawCalls: number;
+  triangles: number;
+}
+
+const METRICS_WINDOW_MS = 2500;
+const METRICS_MAX_SAMPLES = 150;
+const METRICS_EMIT_INTERVAL_MS = 400;
+
 /**
- * 90 帧滚动窗口 FPS、帧时间与 WebGL2 异步 GPU 计时采样器（每 500 ms 节流向上汇报一次）。
- * // Why: 从 `useFrame` 内触发（而非组件渲染期间），且使用 `EXT_disjoint_timer_query_webgl2` 异步队列读取，
- * // 避免任何同步 `gl.finish`/`gl.getParameter` 管线阻塞。
+ * 基于时间滑动窗口（2.5 秒）的实时 FPS、帧时间与 WebGL2 异步 GPU 计时采样器（每 400 ms 节流向上汇报一次）。
+ * // Why: 采用带时间戳的短窗口自动淘汰过期历史帧，避免按需渲染停顿前的历史低帧长期粘滞；
+ * // 同时使用 `EXT_disjoint_timer_query_webgl2` 异步队列读取，避免任何同步管线阻塞。
  */
 export class FpsMetricsTracker {
-  private samples: number[] = [];
-  private frameTimesMs: number[] = [];
+  private samples: FrameSample[] = [];
   private gpuSamplesMs: number[] = [];
   private pendingQueries: WebGLQuery[] = [];
   private activeQuery: WebGLQuery | null = null;
@@ -51,11 +65,11 @@ export class FpsMetricsTracker {
   /** 清空历史采样（用于切换画质档位后重新统计稳定帧率） */
   reset(): void {
     this.samples = [];
-    this.frameTimesMs = [];
     this.gpuSamplesMs = [];
     this.fastPathHits = 0;
     this.totalTrackedFrames = 0;
     this.lastFrameTs = 0;
+    this.lastEmitTs = 0;
   }
 
   /** 在单帧渲染开始前启动异步 WebGL2 GPU 耗时查询（不支持扩展时自动静默跳过） */
@@ -109,40 +123,47 @@ export class FpsMetricsTracker {
     gl: THREE.WebGLRenderer,
     onMetrics?: (metrics: SceneBenchmarkMetrics) => void,
     usedFastPath = false,
+    renderCounts?: FrameRenderCountOverride,
+    now = performance.now(),
   ): void {
-    const now = performance.now();
     this.totalTrackedFrames += 1;
     if (usedFastPath) this.fastPathHits += 1;
 
     if (this.lastFrameTs > 0) {
       const dt = now - this.lastFrameTs;
-      if (dt > 0 && dt < 1000) {
-        this.frameTimesMs.push(dt);
-        this.samples.push(1000 / dt);
-        if (this.samples.length > 90) {
+      // Why: frameloop="demand" 静止停顿间隔（>= 500ms）属于按需节能休眠而非掉帧，忽略该跨度避免污染实时帧率与 minFps。
+      if (dt > 0 && dt < 500) {
+        this.samples.push({ ts: now, fps: 1000 / dt, frameMs: dt });
+        if (this.samples.length > METRICS_MAX_SAMPLES) {
           this.samples.shift();
-          this.frameTimesMs.shift();
         }
       }
     }
     this.lastFrameTs = now;
 
-    if (!onMetrics || now - this.lastEmitTs < 500) {
+    const cutoff = now - METRICS_WINDOW_MS;
+    while (this.samples.length > 0 && this.samples[0]!.ts < cutoff) {
+      this.samples.shift();
+    }
+
+    if (!onMetrics || (this.lastEmitTs > 0 && now - this.lastEmitTs < METRICS_EMIT_INTERVAL_MS)) {
       return;
     }
     this.lastEmitTs = now;
 
-    const sorted = [...this.samples].sort((a, b) => a - b);
-    const avgFps = sorted.length > 0 ? sorted.reduce((a, b) => a + b, 0) / sorted.length : 0;
-    const p05Fps = sorted.length > 0 ? sorted[Math.floor(sorted.length * 0.05)]! : 0;
-    const minFps = sorted.length > 0 ? sorted[0]! : 0;
+    const sortedFps = this.samples.map((s) => s.fps).sort((a, b) => a - b);
+    const avgFps = sortedFps.length > 0 ? sortedFps.reduce((a, b) => a + b, 0) / sortedFps.length : 0;
+    const p05Fps = sortedFps.length > 0 ? sortedFps[Math.floor(sortedFps.length * 0.05)]! : 0;
+    const minFps = sortedFps.length > 0 ? sortedFps[0]! : 0;
     const avgFrameMs =
-      this.frameTimesMs.length > 0 ? this.frameTimesMs.reduce((a, b) => a + b, 0) / this.frameTimesMs.length : 0;
+      this.samples.length > 0 ? this.samples.reduce((a, b) => a + b.frameMs, 0) / this.samples.length : 0;
     const gpuFrameMs =
       this.gpuSamplesMs.length > 0 ? this.gpuSamplesMs.reduce((a, b) => a + b, 0) / this.gpuSamplesMs.length : null;
     const fastPathRatio = this.totalTrackedFrames > 0 ? this.fastPathHits / this.totalTrackedFrames : 0;
 
     const info = getCachedGlInfo(gl);
+    const drawCalls = renderCounts && renderCounts.drawCalls > 0 ? renderCounts.drawCalls : gl.info.render.calls;
+    const triangles = renderCounts && renderCounts.triangles > 0 ? renderCounts.triangles : gl.info.render.triangles;
 
     onMetrics({
       avgFps,
@@ -151,8 +172,8 @@ export class FpsMetricsTracker {
       avgFrameMs,
       gpuFrameMs,
       fastPathRatio,
-      drawCalls: gl.info.render.calls,
-      triangles: gl.info.render.triangles,
+      drawCalls,
+      triangles,
       webglVersion: info.webglVersion,
       rendererName: info.rendererName,
       vendorName: info.vendorName,

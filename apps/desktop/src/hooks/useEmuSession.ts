@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
+import { attachLogger, LogLevel } from '@tauri-apps/plugin-log';
 import { type I518ManifestV1, validateI518Manifest } from '@bbk-cappuccino/device-i518';
 import { type EmuTransport, MockTransport, TauriTransport } from '@bbk-cappuccino/emu-client';
 import { commands } from '@/bindings';
@@ -9,6 +10,7 @@ import { useCameraBridge } from '@/hooks/useCameraBridge';
 import { useEmuTransportEvents } from '@/hooks/useEmuTransportEvents';
 import { useSdCardActions } from '@/hooks/useSdCardActions';
 import { MESSAGES } from '@/i18n';
+import { appendAppLog } from '@/stores/logChannel';
 import { prefsToSettingsDto } from '@/stores/prefsCodec';
 import { getAppStoreSnapshot, useAppStore } from '@/stores/useAppStore';
 import { useEmulatorStore } from '@/stores/useEmulatorStore';
@@ -90,6 +92,45 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
     audioEngineRef,
     cameraBridge,
   });
+
+  useEffect(() => {
+    if (!isTauriEnv) return;
+    let disposed = false;
+    let unlisten: (() => void) | null = null;
+    const levelTag = (level: LogLevel): string => {
+      switch (level) {
+        case LogLevel.Error:
+          return 'ERROR';
+        case LogLevel.Warn:
+          return 'WARN';
+        case LogLevel.Info:
+          return 'INFO';
+        case LogLevel.Debug:
+          return 'DEBUG';
+        default:
+          return 'TRACE';
+      }
+    };
+    // Why: 将 Rust 侧 tauri-plugin-log 实时汇聚到批处理环形日志通道，确保设置日志页零轮询实时刷新。
+    void attachLogger(({ level, message }) => {
+      if (disposed || level < LogLevel.Info) return;
+      const cleaned = message.trim();
+      if (!cleaned) return;
+      appendAppLog(`[${levelTag(level)}] ${cleaned}`);
+    })
+      .then((fn) => {
+        if (disposed) {
+          fn();
+        } else {
+          unlisten = fn;
+        }
+      })
+      .catch(() => {});
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [isTauriEnv]);
 
   useEffect(() => {
     if (!tauriTransport) return;

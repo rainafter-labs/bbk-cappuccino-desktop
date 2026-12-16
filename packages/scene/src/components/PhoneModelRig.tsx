@@ -71,10 +71,15 @@ export function PhoneModelRig({
   const fpsTrackerRef = useRef<FpsMetricsTracker | null>(null);
   const lastHoveredSemanticRef = useRef<string | null>(null);
   const onFrameRenderedRef = useRef(onFrameRendered);
+  const onMetricsRef = useRef(onMetrics);
 
   useEffect(() => {
     onFrameRenderedRef.current = onFrameRendered;
   }, [onFrameRendered]);
+
+  useEffect(() => {
+    onMetricsRef.current = onMetrics;
+  }, [onMetrics]);
 
   const lcdController = useMemo(() => new LcdTextureController(manifest.screen.uvFlipY), [manifest.screen.uvFlipY]);
 
@@ -110,6 +115,15 @@ export function PhoneModelRig({
     coordinator.phoneRoot = gltfRoot;
     coordinator.flushLcdTexture = (renderer) => lcdController.flushToGpu(renderer);
     coordinator.setUltraTransmissionMode = (enabled) => handle.setUltraTransmission(enabled);
+    coordinator.onFrameCommitted = (renderer, usedFastPath) => {
+      if (!fpsTrackerRef.current) {
+        fpsTrackerRef.current = new FpsMetricsTracker();
+      }
+      fpsTrackerRef.current.recordFrame(renderer, onMetricsRef.current, usedFastPath, {
+        drawCalls: coordinator.lastFrameDrawCalls,
+        triangles: coordinator.lastFrameTriangles,
+      });
+    };
     coordinator.rebuildGtaoExcludeCache(scene);
     coordinator.markShadowDirty();
     invalidate();
@@ -122,6 +136,7 @@ export function PhoneModelRig({
         coordinator.activeFrontGlassMesh = null;
         coordinator.flushLcdTexture = null;
         coordinator.setUltraTransmissionMode = null;
+        coordinator.onFrameCommitted = null;
       }
     };
   }, [gltfRoot, gl, lcdController, manifest, scene, invalidate]);
@@ -305,11 +320,6 @@ export function PhoneModelRig({
     tempCamDir.subVectors(camPos, PHONE_CENTER_WORLD).normalize();
     const needLcdMipmap = camDist > 0.36 || Math.abs(tempCamDir.z) < 0.62;
     lcdController.setMipmapEnabled(needLcdMipmap);
-
-    if (!fpsTrackerRef.current) {
-      fpsTrackerRef.current = new FpsMetricsTracker();
-    }
-    fpsTrackerRef.current.recordFrame(state.gl, onMetrics, coordinator.lastFrameUsedFastPath);
   });
 
   const handlePointerDown = (e: ThreeEvent<PointerEvent>) => {

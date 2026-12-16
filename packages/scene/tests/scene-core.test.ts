@@ -26,6 +26,7 @@ import {
   stepKeyAnimations,
   type KeyTarget,
 } from '@/index';
+import { FpsMetricsTracker } from '@/metrics/fpsTracker';
 
 function makeDummyKeyTarget(keyId: KeyTarget['keyId'], mode?: 'angular' | 'rocker_v', map?: string[]): KeyTarget {
   const capObj = new THREE.Object3D();
@@ -232,6 +233,42 @@ describe('渲染脏状态协调器与视锥包围盒 Scissor 裁剪', () => {
 
     phoneBox.geometry.dispose();
     (phoneBox.material as THREE.Material).dispose();
+  });
+
+  it('tracks sliding-window FPS and reports aggregated pipeline drawCalls/triangles instead of final 1/1 quad', () => {
+    const tracker = new FpsMetricsTracker();
+    const mockGl = {
+      info: { render: { calls: 1, triangles: 1 } },
+      getContext: () => ({
+        RENDERER: 0x1f01,
+        VENDOR: 0x1f00,
+        VERSION: 0x1f02,
+        getExtension: () => null,
+        getParameter: (key: number) => (key === 0x1f01 ? 'MockGPU' : key === 0x1f00 ? 'MockVendor' : 'WebGL 2.0'),
+      }),
+    } as unknown as THREE.WebGLRenderer;
+
+    const emitted: Array<{ avgFps: number; minFps: number; drawCalls: number; triangles: number }> = [];
+    const onMetrics = (m: { avgFps: number; minFps: number; drawCalls: number; triangles: number }) => {
+      emitted.push({ avgFps: m.avgFps, minFps: m.minFps, drawCalls: m.drawCalls, triangles: m.triangles });
+    };
+
+    // 先在 t=1000..1400 注入一帧极低帧（dt=400ms => 2.5 FPS）
+    tracker.recordFrame(mockGl, onMetrics, false, { drawCalls: 42, triangles: 38500 }, 1000);
+    tracker.recordFrame(mockGl, onMetrics, false, { drawCalls: 42, triangles: 38500 }, 1400);
+    expect(emitted[emitted.length - 1]!.drawCalls).toBe(42);
+    expect(emitted[emitted.length - 1]!.triangles).toBe(38500);
+    expect(emitted[emitted.length - 1]!.minFps).toBeCloseTo(2.5, 1);
+
+    // 3 秒后以稳定 60 FPS 渲染，2.5 秒滑动窗口应自动淘汰旧 2.5 FPS 极值
+    for (let i = 0; i < 40; i++) {
+      tracker.recordFrame(mockGl, onMetrics, false, { drawCalls: 36, triangles: 32000 }, 4500 + i * 16.67);
+    }
+    const latest = emitted[emitted.length - 1]!;
+    expect(latest.avgFps).toBeGreaterThan(55);
+    expect(latest.minFps).toBeGreaterThan(55);
+    expect(latest.drawCalls).toBe(36);
+    expect(latest.triangles).toBe(32000);
   });
 
   it('masks FrontGlass to visible ScreenLCD pixels via Stencil two-pass and restores renderer/material states', () => {

@@ -31,13 +31,15 @@ export function subscribeEmuFrames(listener: FrameListener): () => void {
 
 const metricsListeners = new Set<MetricsListener>();
 let latestMetricsSnapshot: SceneBenchmarkMetrics | null = null;
+let latestMetricsUpdatedAt = 0;
 
 /**
  * 独立的 3D 性能指标外部存储（仅被打开状态的诊断面板或自动基准 Hook 订阅）。
- * // Why: 防止每 500ms 一次的 FPS 指标更新触发 `<App />` 与 `<PhoneBenchScene />` 顶层重渲染。
+ * // Why: 防止高频 FPS 指标更新触发 `<App />` 与 `<PhoneBenchScene />` 顶层重渲染。
  */
 export function publishSceneMetrics(metrics: SceneBenchmarkMetrics): void {
   latestMetricsSnapshot = metrics;
+  latestMetricsUpdatedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
   for (const listener of metricsListeners) {
     listener();
   }
@@ -45,6 +47,10 @@ export function publishSceneMetrics(metrics: SceneBenchmarkMetrics): void {
 
 export function getLatestSceneMetrics(): SceneBenchmarkMetrics | null {
   return latestMetricsSnapshot;
+}
+
+export function getLatestMetricsUpdatedAt(): number {
+  return latestMetricsUpdatedAt;
 }
 
 export function subscribeSceneMetrics(listener: MetricsListener): () => void {

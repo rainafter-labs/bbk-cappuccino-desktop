@@ -12,11 +12,12 @@ import {
   filterSettingsSearchEntries,
 } from '@/components/settings/settingsCatalog';
 import { MESSAGES } from '@/i18n';
+import { setAppLogs } from '@/stores/logChannel';
 import { DEFAULT_APP_PREFS } from '@/stores/prefsCodec';
 import type * as AppStoreModule from '@/stores/useAppStore';
 import { type AppStoreState, useAppStore } from '@/stores/useAppStore';
 import type * as EmulatorStoreModule from '@/stores/useEmulatorStore';
-import { type EmulatorStoreState, useEmulatorStore } from '@/stores/useEmulatorStore';
+import type { EmulatorStoreState } from '@/stores/useEmulatorStore';
 
 // Why: Node SSR 测试直接读取真实 Zustand store 当前切片，覆盖动态电量、外设与二级页状态。
 vi.mock('@/stores/useAppStore', async (importOriginal) => {
@@ -52,9 +53,7 @@ describe('iOS Settings split layout, Liquid Glass sidebar, subpages, and periphe
       settingsOpen: true,
       settingsTab: 'general',
     });
-    useEmulatorStore.setState({
-      logs: ['[emu] boot ok', '[emu] audio ready'],
-    });
+    setAppLogs(['[emu] boot ok', '[emu] audio ready']);
   });
 
   it('indexes and filters bilingual settings entries across Chinese and English terms', () => {

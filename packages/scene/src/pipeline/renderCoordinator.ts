@@ -103,6 +103,8 @@ export class SceneRenderCoordinator {
   /** 仅由连续运动（相机移动/旋转、基准旋转、马达震动）清零的稳定计数，与按键微动等普通脏标解耦 */
   motionStableFrames = 1;
   lastFrameUsedFastPath = false;
+  lastFrameDrawCalls = 0;
+  lastFrameTriangles = 0;
   isInteractingMotion = false;
   ultraTransmissionActive = false;
 
@@ -120,6 +122,8 @@ export class SceneRenderCoordinator {
   setUltraTransmissionMode: ((enabled: boolean) => void) | null = null;
   /** 可选钩子：在最终画面输出到默认帧缓冲后同步低分辨率 2D 镜像背景，供 Liquid Glass 真实折射 3D 场景 */
   onBackdropFrameRendered: ((gl: THREE.WebGLRenderer, force: boolean) => void) | null = null;
+  /** 可选钩子：单帧完整渲染并统计完真实 Draw Calls / Triangles 后触发，供 FPS 与诊断指标当帧落账 */
+  onFrameCommitted: ((gl: THREE.WebGLRenderer, usedFastPath: boolean) => void) | null = null;
 
   private lastViewMat = new Float32Array(16);
   private lastProjMat = new Float32Array(16);

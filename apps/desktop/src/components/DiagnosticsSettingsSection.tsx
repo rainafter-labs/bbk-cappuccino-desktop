@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import { StatusNotice } from '@bbk-cappuccino/ui';
 import { RenderControlsCard } from '@/components/RenderControlsCard';
 import { RuntimeMetricsCard } from '@/components/RuntimeMetricsCard';
@@ -9,10 +10,50 @@ import {
   SettingsNavRow,
   type SettingsSubpageId,
 } from '@/components/settings/IosSettingsPrimitives';
-import { MESSAGES } from '@/i18n';
+import { MESSAGES, type AppMessages } from '@/i18n';
+import { getLogCount, getLogEntries, subscribeLogCount, subscribeLogEntries } from '@/stores/logChannel';
 import { useAppStore } from '@/stores/useAppStore';
 import { useEmulatorStore } from '@/stores/useEmulatorStore';
 import type { TransportMode } from '@/types';
+
+/** 独立订阅日志条数，避免实时日志刷新引起整个诊断设置页重渲染 */
+function LogsSummarySection({
+  t,
+  highlightAnchor,
+  onOpenLogs,
+}: {
+  t: AppMessages;
+  highlightAnchor?: string | null;
+  onOpenLogs?: () => void;
+}) {
+  const logCount = useSyncExternalStore(subscribeLogCount, getLogCount, getLogCount);
+  const logsSummary = logCount > 0 ? t.logsCountLabel.replace('{count}', String(logCount)) : t.logsEmpty;
+
+  return (
+    <SettingsGroup title={t.logsTitle} anchor="diagnostics-logs" highlighted={highlightAnchor === 'diagnostics-logs'}>
+      <SettingsNavRow label={t.logsTitle} value={logsSummary} onClick={() => onOpenLogs?.()} />
+    </SettingsGroup>
+  );
+}
+
+/** 仅在日志二级页挂载时订阅实时日志快照，按稳定递增 id 渲染以最小化 DOM diff 开销 */
+function LogsSubpageView({ emptyLabel }: { emptyLabel: string }) {
+  const entries = useSyncExternalStore(subscribeLogEntries, getLogEntries, getLogEntries);
+
+  return (
+    <div className="ios-logs-subpage">
+      {entries.length === 0 ? (
+        <div className="ios-logs-empty">{emptyLabel}</div>
+      ) : (
+        entries.map((entry) => (
+          <div key={entry.id} className="ios-logs-line">
+            {entry.line}
+          </div>
+        ))
+      )}
+    </div>
+  );
+}
 
 export interface DiagnosticsSettingsSectionProps {
   isTauriEnv: boolean;
@@ -56,7 +97,6 @@ export function DiagnosticsSettingsSection({
   const sidecarBooted = useEmulatorStore((s) => s.sidecarBooted);
   const pingRttMs = useEmulatorStore((s) => s.pingRttMs);
   const statsText = useEmulatorStore((s) => s.statsText);
-  const logs = useEmulatorStore((s) => s.logs);
   const setTransportMode = useEmulatorStore((s) => s.setTransportMode);
 
   const t = MESSAGES[locale];
@@ -105,22 +145,8 @@ export function DiagnosticsSettingsSection({
   }
 
   if (subpage === 'logs') {
-    return (
-      <div className="ios-logs-subpage">
-        {logs.length === 0 ? (
-          <div className="ios-logs-empty">{t.logsEmpty}</div>
-        ) : (
-          logs.map((line, idx) => (
-            <div key={`${idx}-${line}`} className="ios-logs-line">
-              {line}
-            </div>
-          ))
-        )}
-      </div>
-    );
+    return <LogsSubpageView emptyLabel={t.logsEmpty} />;
   }
-
-  const logsSummary = logs.length > 0 ? t.logsCountLabel.replace('{count}', String(logs.length)) : t.logsEmpty;
 
   return (
     <>
@@ -165,9 +191,7 @@ export function DiagnosticsSettingsSection({
 
       <SmokeTestsCard t={t} highlightAnchor={highlightAnchor} />
 
-      <SettingsGroup title={t.logsTitle} anchor="diagnostics-logs" highlighted={highlightAnchor === 'diagnostics-logs'}>
-        <SettingsNavRow label={t.logsTitle} value={logsSummary} onClick={() => onNavigateSubpage?.('logs')} />
-      </SettingsGroup>
+      <LogsSummarySection t={t} highlightAnchor={highlightAnchor} onOpenLogs={() => onNavigateSubpage?.('logs')} />
     </>
   );
 }

@@ -340,118 +340,141 @@ export function SceneRenderPipeline({
       coordinator.onBackdropFrameRendered?.(gl, force);
     };
 
-    // ─── 路径 A：静态舞台缓存 + LCD 局部增量快路径（Stencil 像素级遮罩，总计 2 Draw Calls + 1 Uber）───
-    if (canUseLcdFastPath && screenMesh && frontGlassMesh) {
-      coordinator.lastFrameUsedFastPath = true;
-      let lcdUpdated = false;
-      if (coordinator.lcdDirty) {
-        coordinator.lcdDirty = false;
-        lcdUpdated = renderLcdFastPathWithStencil({
-          gl,
-          scene,
-          camera,
-          stageCacheTarget: res.stageCacheTarget,
-          screenMesh,
-          frontGlassMesh,
-          physW: res.physW,
-          physH: res.physH,
-        });
-      }
+    // Why: Three.js 默认 `gl.info.autoReset = true`，末尾全屏 FullScreenQuad 输出会把整帧绘制调用与三角面清零为 1/1；
+    // 在单帧管线起止手动关闭并汇总所有 Pass（阴影、主场景、GTAO、Bloom、LCD 快路径与输出）的真实计数。
+    const prevInfoAutoReset = gl.info.autoReset;
+    gl.info.autoReset = false;
+    gl.info.reset();
+    let frameCommitted = false;
+    let shouldUpdateGeometryStats = false;
 
-      runFinalOutput(res.stageCacheTarget.texture);
-      if (lcdUpdated) {
-        syncBackdropCanvas(false);
-      }
-      return;
-    }
-
-    // ─── 路径 B：完整动态渲染路径（按需 ShadowMap + 半分辨率裁剪 GTAO + Dual Kawase Bloom）───
-    coordinator.lastFrameUsedFastPath = false;
-
-    const shadowEnabled = quality !== 'low';
-    gl.shadowMap.enabled = shadowEnabled;
-    if (shadowEnabled && coordinator.shadowDirty) {
-      gl.shadowMap.needsUpdate = true;
-      coordinator.shadowDirty = false;
-    }
-
-    const prevAutoClear = gl.autoClear;
-    gl.autoClear = true;
-    gl.toneMapping = THREE.NoToneMapping;
-    gl.setScissorTest(false);
-    gl.setRenderTarget(res.mainTarget);
-    gl.render(scene, camera);
-    gl.autoClear = prevAutoClear;
-
-    if (res.gtao) {
-      res.gtao.render(gl, scene, camera, coordinator);
-    }
-
-    if (res.bloom) {
-      res.bloom.render(gl, res.mainTarget.texture);
-    }
-
-    runFinalOutput(res.mainTarget.texture);
-
-    coordinator.stageDirty = false;
-    coordinator.lcdDirty = false;
-
-    // 监测静止稳态：连续稳定后建立静态舞台底图 + 深度缓存，后续纯 LCD 刷新即切入 Stencil 快路径
-    let justSettled = false;
-    if (continuousMotion) {
-      coordinator.stableFrames = 0;
-      coordinator.motionStableFrames = 0;
-      coordinator.stageCacheValid = false;
-    } else {
-      coordinator.stableFrames += 1;
-      coordinator.motionStableFrames += 1;
-      if (coordinator.stableFrames >= 1 && !coordinator.stageCacheValid) {
-        justSettled = true;
-      }
-    }
-
-    // Why: 在切换至离屏 stageCacheTarget 之前立即同步当前默认帧缓冲至 2D 镜像背景，避免驱动在 FBO 切换后隐式失效。
-    syncBackdropCanvas(justSettled);
-
-    if (justSettled) {
-      if (res.useMsaaTarget) {
-        // 1. 将已 MSAA Resolve 的线性颜色拷贝到静态底图缓存
-        gl.autoClear = false;
-        gl.toneMapping = THREE.NoToneMapping;
-        gl.setRenderTarget(res.stageCacheTarget);
-        gl.clear(false, true, true);
-        res.copyMat.uniforms.tDiffuse!.value = res.mainTarget.texture;
-        res.fsQuad.material = res.copyMat;
-        res.fsQuad.render(gl);
-
-        // 2. 一次性写入静态不透明机身深度缓冲（临时隐藏透明玻璃以免覆盖 ScreenLCD 深度），保证任意斜角遮挡精确
-        const prevOverride = scene.overrideMaterial;
-        const prevBg = scene.background;
-        const prevShadow = gl.shadowMap.enabled;
-        const hiddenForDepth: THREE.Object3D[] = [];
-        for (let i = 0; i < coordinator.gtaoExcludedObjects.length; i++) {
-          const obj = coordinator.gtaoExcludedObjects[i]!;
-          if (obj.visible) {
-            obj.visible = false;
-            hiddenForDepth.push(obj);
-          }
+    try {
+      // ─── 路径 A：静态舞台缓存 + LCD 局部增量快路径（Stencil 像素级遮罩，总计 2 Draw Calls + 1 Uber）───
+      if (canUseLcdFastPath && screenMesh && frontGlassMesh) {
+        coordinator.lastFrameUsedFastPath = true;
+        let lcdUpdated = false;
+        if (coordinator.lcdDirty) {
+          coordinator.lcdDirty = false;
+          lcdUpdated = renderLcdFastPathWithStencil({
+            gl,
+            scene,
+            camera,
+            stageCacheTarget: res.stageCacheTarget,
+            screenMesh,
+            frontGlassMesh,
+            physW: res.physW,
+            physH: res.physH,
+          });
         }
-        scene.overrideMaterial = res.depthOnlyMat;
-        scene.background = null;
-        gl.shadowMap.enabled = false;
-        try {
-          gl.render(scene, camera);
-        } finally {
-          for (let i = 0; i < hiddenForDepth.length; i++) {
-            hiddenForDepth[i]!.visible = true;
-          }
-          scene.overrideMaterial = prevOverride;
-          scene.background = prevBg;
-          gl.shadowMap.enabled = prevShadow;
+
+        runFinalOutput(res.stageCacheTarget.texture);
+        if (lcdUpdated) {
+          syncBackdropCanvas(false);
         }
-        gl.autoClear = prevAutoClear;
+        shouldUpdateGeometryStats = lcdUpdated || coordinator.lastFrameDrawCalls === 0;
+        frameCommitted = true;
+        return;
       }
-      coordinator.stageCacheValid = true;
+
+      // ─── 路径 B：完整动态渲染路径（按需 ShadowMap + 半分辨率裁剪 GTAO + Dual Kawase Bloom）───
+      coordinator.lastFrameUsedFastPath = false;
+      shouldUpdateGeometryStats = true;
+
+      const shadowEnabled = quality !== 'low';
+      gl.shadowMap.enabled = shadowEnabled;
+      if (shadowEnabled && coordinator.shadowDirty) {
+        gl.shadowMap.needsUpdate = true;
+        coordinator.shadowDirty = false;
+      }
+
+      const prevAutoClear = gl.autoClear;
+      gl.autoClear = true;
+      gl.toneMapping = THREE.NoToneMapping;
+      gl.setScissorTest(false);
+      gl.setRenderTarget(res.mainTarget);
+      gl.render(scene, camera);
+      gl.autoClear = prevAutoClear;
+
+      if (res.gtao) {
+        res.gtao.render(gl, scene, camera, coordinator);
+      }
+
+      if (res.bloom) {
+        res.bloom.render(gl, res.mainTarget.texture);
+      }
+
+      runFinalOutput(res.mainTarget.texture);
+
+      coordinator.stageDirty = false;
+      coordinator.lcdDirty = false;
+
+      // 监测静止稳态：连续稳定后建立静态舞台底图 + 深度缓存，后续纯 LCD 刷新即切入 Stencil 快路径
+      let justSettled = false;
+      if (continuousMotion) {
+        coordinator.stableFrames = 0;
+        coordinator.motionStableFrames = 0;
+        coordinator.stageCacheValid = false;
+      } else {
+        coordinator.stableFrames += 1;
+        coordinator.motionStableFrames += 1;
+        if (coordinator.stableFrames >= 1 && !coordinator.stageCacheValid) {
+          justSettled = true;
+        }
+      }
+
+      // Why: 在切换至离屏 stageCacheTarget 之前立即同步当前默认帧缓冲至 2D 镜像背景，避免驱动在 FBO 切换后隐式失效。
+      syncBackdropCanvas(justSettled);
+
+      if (justSettled) {
+        if (res.useMsaaTarget) {
+          // 1. 将已 MSAA Resolve 的线性颜色拷贝到静态底图缓存
+          gl.autoClear = false;
+          gl.toneMapping = THREE.NoToneMapping;
+          gl.setRenderTarget(res.stageCacheTarget);
+          gl.clear(false, true, true);
+          res.copyMat.uniforms.tDiffuse!.value = res.mainTarget.texture;
+          res.fsQuad.material = res.copyMat;
+          res.fsQuad.render(gl);
+
+          // 2. 一次性写入静态不透明机身深度缓冲（临时隐藏透明玻璃以免覆盖 ScreenLCD 深度），保证任意斜角遮挡精确
+          const prevOverride = scene.overrideMaterial;
+          const prevBg = scene.background;
+          const prevShadow = gl.shadowMap.enabled;
+          const hiddenForDepth: THREE.Object3D[] = [];
+          for (let i = 0; i < coordinator.gtaoExcludedObjects.length; i++) {
+            const obj = coordinator.gtaoExcludedObjects[i]!;
+            if (obj.visible) {
+              obj.visible = false;
+              hiddenForDepth.push(obj);
+            }
+          }
+          scene.overrideMaterial = res.depthOnlyMat;
+          scene.background = null;
+          gl.shadowMap.enabled = false;
+          try {
+            gl.render(scene, camera);
+          } finally {
+            for (let i = 0; i < hiddenForDepth.length; i++) {
+              hiddenForDepth[i]!.visible = true;
+            }
+            scene.overrideMaterial = prevOverride;
+            scene.background = prevBg;
+            gl.shadowMap.enabled = prevShadow;
+          }
+          gl.autoClear = prevAutoClear;
+        }
+        coordinator.stageCacheValid = true;
+      }
+      frameCommitted = true;
+    } finally {
+      if (frameCommitted && shouldUpdateGeometryStats) {
+        coordinator.lastFrameDrawCalls = gl.info.render.calls;
+        coordinator.lastFrameTriangles = gl.info.render.triangles;
+      }
+      gl.info.autoReset = prevInfoAutoReset;
+      if (frameCommitted) {
+        coordinator.onFrameCommitted?.(gl, coordinator.lastFrameUsedFastPath);
+      }
     }
   }, 1);
 
