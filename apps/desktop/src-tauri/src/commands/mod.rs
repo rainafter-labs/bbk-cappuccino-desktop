@@ -26,6 +26,41 @@ use crate::upstream::{LaunchSource, UpstreamConfig};
 
 const ALLOWED_EXTERNAL_URL_PREFIXES: &[&str] = &["https://github.com/rainafter-labs/"];
 
+/// 从标准语言环境变量中提取有效区域标签（过滤 `C` / `POSIX`，兼容 `zh_CN.UTF-8` 与 `LANGUAGE=zh_CN:en_US`）。
+fn pick_system_locale_tag(candidates: &[Option<String>]) -> String {
+    for raw in candidates.iter().flatten() {
+        for part in raw.split(':') {
+            let trimmed = part.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let base = trimmed
+                .split('.')
+                .next()
+                .unwrap_or(trimmed)
+                .split('@')
+                .next()
+                .unwrap_or(trimmed)
+                .trim();
+            let lower = base.to_ascii_lowercase();
+            if lower.is_empty() || lower == "c" || lower == "posix" {
+                continue;
+            }
+            return base.replace('_', "-");
+        }
+    }
+    String::new()
+}
+
+fn detect_system_locale() -> String {
+    pick_system_locale_tag(&[
+        std::env::var("LC_ALL").ok(),
+        std::env::var("LC_MESSAGES").ok(),
+        std::env::var("LANG").ok(),
+        std::env::var("LANGUAGE").ok(),
+    ])
+}
+
 fn validate_external_url(raw: &str) -> Result<&str, String> {
     let url = raw.trim();
     if url.is_empty() || url.chars().any(|c| c.is_control() || c.is_whitespace()) {
@@ -112,6 +147,7 @@ pub async fn get_runtime_info(state: State<'_, Arc<AppState>>) -> Result<Runtime
         runtime,
         target_triple: crate::upstream::current_target_triple().to_string(),
         system_theme,
+        system_locale: detect_system_locale(),
         launch_error: launch.as_ref().err().map(ToString::to_string),
         launch: launch.ok(),
         sidecar_running: running,
@@ -249,5 +285,27 @@ mod tests {
         assert!(validate_external_url("https://example.com/repo").is_err());
         assert!(validate_external_url("file:///etc/passwd").is_err());
         assert!(validate_external_url("https://github.com/rainafter-labs/a\nrm").is_err());
+    }
+
+    #[test]
+    fn picks_system_locale_tag_with_posix_precedence() {
+        assert_eq!(
+            pick_system_locale_tag(&[
+                Some("C.UTF-8".to_string()),
+                None,
+                Some("zh_CN.UTF-8".to_string()),
+                Some("en_US".to_string()),
+            ]),
+            "zh-CN"
+        );
+        assert_eq!(
+            pick_system_locale_tag(&[Some("en_US.UTF-8".to_string())]),
+            "en-US"
+        );
+        assert_eq!(
+            pick_system_locale_tag(&[None, None, None, Some("ja_JP:en_US".to_string())]),
+            "ja-JP"
+        );
+        assert_eq!(pick_system_locale_tag(&[Some("POSIX".to_string())]), "");
     }
 }

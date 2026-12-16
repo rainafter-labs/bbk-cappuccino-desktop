@@ -116,7 +116,7 @@ impl Default for AppSettings {
             gpu_preference: "auto".to_string(),
             keymap_preset: "default".to_string(),
             custom_keymap: BTreeMap::new(),
-            locale: "zh-CN".to_string(),
+            locale: "system".to_string(),
             theme: "system".to_string(),
             master_volume: 0.85,
             muted: false,
@@ -167,8 +167,8 @@ impl AppSettings {
                 }
             })
             .collect();
-        if !matches!(self.locale.as_str(), "zh-CN" | "en-US") {
-            self.locale = "zh-CN".to_string();
+        if !matches!(self.locale.as_str(), "system" | "zh-CN" | "en-US") {
+            self.locale = "system".to_string();
         }
         if !matches!(self.theme.as_str(), "system" | "light" | "dark") {
             self.theme = "system".to_string();

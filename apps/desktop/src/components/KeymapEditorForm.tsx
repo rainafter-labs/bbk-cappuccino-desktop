@@ -19,7 +19,7 @@ import {
   type SettingsSubpageId,
 } from '@/components/settings/IosSettingsPrimitives';
 import { MESSAGES } from '@/i18n';
-import { useAppStore } from '@/stores/useAppStore';
+import { useAppStore, useResolvedLocale } from '@/stores/useAppStore';
 
 export interface KeymapEditorFormProps {
   subpage: SettingsSubpageId | null;
@@ -32,7 +32,7 @@ export interface KeymapEditorFormProps {
  * // Why: 录制态临时拦截下一次物理按键（Esc 取消）写入 customKeymap，避免转发给模拟器。
  */
 export function KeymapEditorForm({ subpage, highlightAnchor, onNavigateSubpage }: KeymapEditorFormProps) {
-  const locale = useAppStore((s) => s.locale);
+  const locale = useResolvedLocale();
   const keymapPreset = useAppStore((s) => s.keymapPreset);
   const customKeymap = useAppStore((s) => s.customKeymap);
   const updatePrefs = useAppStore((s) => s.updatePrefs);

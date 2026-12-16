@@ -10,7 +10,7 @@ import {
   type SettingsSubpageId,
 } from '@/components/settings/IosSettingsPrimitives';
 import { MESSAGES } from '@/i18n';
-import { useAppStore } from '@/stores/useAppStore';
+import { useAppStore, useResolvedLocale } from '@/stores/useAppStore';
 import { useEmulatorStore } from '@/stores/useEmulatorStore';
 import type { BootPreferencesState } from '@/types';
 
@@ -47,7 +47,7 @@ export function FirmwareSettingsSection({
   onClearSdDir,
 }: FirmwareSettingsSectionProps) {
   const open = useAppStore((s) => s.settingsOpen);
-  const locale = useAppStore((s) => s.locale);
+  const locale = useResolvedLocale();
   const hydrated = useAppStore((s) => s.hydrated);
   const hydrating = useAppStore((s) => s.hydrating);
   const hydrateError = useAppStore((s) => s.hydrateError);

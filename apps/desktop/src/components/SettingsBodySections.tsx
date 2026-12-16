@@ -18,8 +18,8 @@ import {
   SettingsNavRow,
   type SettingsSubpageId,
 } from '@/components/settings/IosSettingsPrimitives';
-import { MESSAGES, type Locale } from '@/i18n';
-import { useAppStore } from '@/stores/useAppStore';
+import { MESSAGES, type LocalePreference } from '@/i18n';
+import { useAppStore, useResolvedLocale } from '@/stores/useAppStore';
 import { useEmulatorStore } from '@/stores/useEmulatorStore';
 import type { ThemePreference } from '@/types';
 
@@ -72,7 +72,8 @@ export function SettingsBodySections({
   onRestartApp,
   section,
 }: SettingsBodySectionsProps) {
-  const locale = useAppStore((s) => s.locale);
+  const localePref = useAppStore((s) => s.locale);
+  const locale = useResolvedLocale();
   const theme = useAppStore((s) => s.theme);
   const quality = useAppStore((s) => s.quality);
   const renderOptions = useAppStore((s) => s.renderOptions);
@@ -138,11 +139,12 @@ export function SettingsBodySections({
     if (subpage === 'language') {
       return (
         <section className="ios-group">
-          <SettingsCheckList<Locale>
+          <SettingsCheckList<LocalePreference>
             ariaLabel={t.language}
-            value={locale}
-            onChange={(next) => updatePrefs({ locale: next })}
+            value={localePref}
+            onChange={(next) => updatePrefs({ locale: next }, true)}
             options={[
+              { value: 'system', label: t.languageSystem },
               { value: 'zh-CN', label: '简体中文' },
               { value: 'en-US', label: 'English' },
             ]}
@@ -199,7 +201,7 @@ export function SettingsBodySections({
         >
           <SettingsNavRow
             label={t.language}
-            value={locale === 'zh-CN' ? '简体中文' : 'English'}
+            value={localePref === 'system' ? t.languageSystem : localePref === 'zh-CN' ? '简体中文' : 'English'}
             onClick={() => onNavigateSubpage('language')}
           />
           <SettingsNavRow label={t.themeLabel} value={themeLabels[theme]} onClick={() => onNavigateSubpage('theme')} />

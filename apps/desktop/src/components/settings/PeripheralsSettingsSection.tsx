@@ -2,7 +2,7 @@ import { RangeSlider, StatusText, Switch } from '@bbk-cappuccino/ui';
 import { Zap } from '@/components/icons/settingsIcons';
 import { SettingsGroup, SettingsInfoRow } from '@/components/settings/IosSettingsPrimitives';
 import { MESSAGES } from '@/i18n';
-import { resolveEffectiveTheme, useAppStore } from '@/stores/useAppStore';
+import { resolveEffectiveTheme, useAppStore, useResolvedLocale } from '@/stores/useAppStore';
 import { useEmulatorStore } from '@/stores/useEmulatorStore';
 
 export interface PeripheralsSettingsSectionProps {
@@ -14,7 +14,7 @@ export interface PeripheralsSettingsSectionProps {
  * 「电池与外设」详情页：单行绿色真实电池滑动条 + 硬件外设开关与摄像头状态。
  */
 export function PeripheralsSettingsSection({ highlightAnchor, onSetPowerEnv }: PeripheralsSettingsSectionProps) {
-  const locale = useAppStore((s) => s.locale);
+  const locale = useResolvedLocale();
   const theme = useAppStore((s) => s.theme);
   const systemTheme = useAppStore((s) => s.systemTheme);
   const powerEnv = useAppStore((s) => s.powerEnv);

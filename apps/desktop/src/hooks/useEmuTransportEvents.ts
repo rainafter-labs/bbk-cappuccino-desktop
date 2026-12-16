@@ -4,7 +4,7 @@ import type { EmuEvent, EmuFrameEvent, EmuTransport } from '@bbk-cappuccino/emu-
 import type { WebCameraBridge } from '@/hooks/useCameraBridge';
 import { MESSAGES } from '@/i18n';
 import { publishEmuFrame } from '@/stores/frameChannel';
-import { useAppStore } from '@/stores/useAppStore';
+import { getResolvedLocaleSnapshot, useAppStore } from '@/stores/useAppStore';
 import { useEmulatorStore } from '@/stores/useEmulatorStore';
 import { saveScreenshotPayload } from '@/utils/screenshot';
 
@@ -63,7 +63,7 @@ export function useEmuTransportEvents({
         if (!isCurrentKind()) return;
         const cur = useEmulatorStore.getState();
         const app = useAppStore.getState();
-        const t = MESSAGES[app.locale];
+        const t = MESSAGES[getResolvedLocaleSnapshot()];
 
         if (ev.type === 'hello_ack') {
           cur.setSidecarConnected(true);

@@ -12,7 +12,7 @@ import {
   buildSettingsSearchIndex,
   filterSettingsSearchEntries,
 } from '@/components/settings/settingsCatalog';
-import { MESSAGES } from '@/i18n';
+import { MESSAGES, resolveLocale } from '@/i18n';
 import { setAppLogs } from '@/stores/logChannel';
 import { DEFAULT_APP_PREFS } from '@/stores/prefsCodec';
 import type * as AppStoreModule from '@/stores/useAppStore';
@@ -31,6 +31,10 @@ vi.mock('@/stores/useAppStore', async (importOriginal) => {
   return {
     ...actual,
     useAppStore: bound,
+    useResolvedLocale: () => {
+      const state = actual.useAppStore.getState();
+      return resolveLocale(state.locale, state.systemLocale);
+    },
   };
 });
 
@@ -51,6 +55,8 @@ describe('iOS Settings split layout, Liquid Glass sidebar, subpages, and periphe
   beforeEach(() => {
     useAppStore.setState({
       ...DEFAULT_APP_PREFS,
+      locale: 'zh-CN',
+      systemLocale: 'zh-CN',
       settingsOpen: true,
       settingsTab: 'general',
     });
@@ -298,5 +304,39 @@ describe('iOS Settings split layout, Liquid Glass sidebar, subpages, and periphe
 
     expect(html).toContain('SD 卡目录');
     expect(html).not.toContain('<span class="ios-row-desc">sd</span>');
+  });
+
+  it('defaults locale to system and resolves Chinese environments to zh-CN and others to en-US', () => {
+    expect(DEFAULT_APP_PREFS.locale).toBe('system');
+    expect(resolveLocale('system', 'zh-CN', ['en-US'])).toBe('zh-CN');
+    expect(resolveLocale('system', 'zh-TW', ['en-US'])).toBe('zh-CN');
+    expect(resolveLocale('system', 'en-US', ['zh-CN'])).toBe('en-US');
+    expect(resolveLocale('system', 'ja-JP', ['zh-CN'])).toBe('en-US');
+    expect(resolveLocale('system', null, ['zh-Hans-CN'])).toBe('zh-CN');
+    expect(resolveLocale('system', null, ['fr-FR'])).toBe('en-US');
+    expect(resolveLocale('zh-CN', 'en-US', ['en-US'])).toBe('zh-CN');
+    expect(resolveLocale('en-US', 'zh-CN', ['zh-CN'])).toBe('en-US');
+
+    useAppStore.setState({ ...DEFAULT_APP_PREFS, locale: 'system', systemLocale: 'zh-CN' });
+    const langSubpageZh = renderToStaticMarkup(
+      createElement(SettingsBodySections, {
+        section: 'general',
+        subpage: 'language',
+        onNavigateSubpage: () => {},
+      }),
+    );
+    expect(langSubpageZh).toContain('跟随系统');
+    expect(langSubpageZh).toContain('简体中文');
+    expect(langSubpageZh).toContain('English');
+
+    useAppStore.setState({ ...DEFAULT_APP_PREFS, locale: 'system', systemLocale: 'en-US' });
+    const langSubpageEn = renderToStaticMarkup(
+      createElement(SettingsBodySections, {
+        section: 'general',
+        subpage: 'language',
+        onNavigateSubpage: () => {},
+      }),
+    );
+    expect(langSubpageEn).toContain('System');
   });
 });

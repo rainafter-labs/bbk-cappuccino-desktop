@@ -12,6 +12,7 @@ export const ZH_CN_MESSAGES = {
   done: '完成',
   expand: '诊断',
   language: '语言',
+  languageSystem: '跟随系统',
   themeLabel: '主题',
   themeLight: '浅色模式',
   themeDark: '深色模式',

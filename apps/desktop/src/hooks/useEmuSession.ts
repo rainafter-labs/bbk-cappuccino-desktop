@@ -12,7 +12,7 @@ import { useSdCardActions } from '@/hooks/useSdCardActions';
 import { MESSAGES } from '@/i18n';
 import { appendAppLog } from '@/stores/logChannel';
 import { prefsToSettingsDto } from '@/stores/prefsCodec';
-import { getAppStoreSnapshot, useAppStore } from '@/stores/useAppStore';
+import { getAppStoreSnapshot, getResolvedLocaleSnapshot, useAppStore } from '@/stores/useAppStore';
 import { useEmulatorStore } from '@/stores/useEmulatorStore';
 import type { BootPreferencesState, RuntimeInfo } from '@/types';
 import { roundNumber } from '@/utils/timing';
@@ -51,7 +51,7 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
     onLog: (msg) => useEmulatorStore.getState().appendLog(msg),
     onError: (kind) => {
       const app = useAppStore.getState();
-      const t = MESSAGES[app.locale];
+      const t = MESSAGES[getResolvedLocaleSnapshot()];
       if (kind === 'api_missing') {
         app.showToast(t.cameraApiMissing, 'warn');
       } else if (kind === 'denied') {
@@ -266,6 +266,7 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
       if (info) {
         emu.setRuntimeInfo(info);
         emu.setSidecarConnected(info.sidecarRunning);
+        useAppStore.getState().setSystemLocale(info.systemLocale || null);
       }
       if (gpuStatus) emu.setGpuStatus(gpuStatus);
 

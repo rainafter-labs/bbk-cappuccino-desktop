@@ -20,7 +20,7 @@ import {
 } from '@bbk-cappuccino/ui';
 import { ToolbarIcon } from '@/components/ToolbarIcon';
 import { MESSAGES } from '@/i18n';
-import { useAppStore } from '@/stores/useAppStore';
+import { useAppStore, useResolvedLocale } from '@/stores/useAppStore';
 import { useEmulatorStore } from '@/stores/useEmulatorStore';
 
 const SPEEDS = [0.5, 1, 2, 4] as const;
@@ -34,7 +34,7 @@ export interface TopControlBarProps {
 
 /** 顶部右侧悬浮 Liquid Glass 工具栏 */
 export function TopControlBar({ onPowerOrBoot, onRunControl, onSetSpeed, onScreenshot }: TopControlBarProps) {
-  const locale = useAppStore((s) => s.locale);
+  const locale = useResolvedLocale();
   const variant = useAppStore((s) => s.variant);
   const sceneMode = useAppStore((s) => s.sceneMode);
   const cameraPreset = useAppStore((s) => s.cameraPreset);

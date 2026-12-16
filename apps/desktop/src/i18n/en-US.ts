@@ -14,6 +14,7 @@ export const EN_US_MESSAGES: AppMessages = {
   done: 'Done',
   expand: 'Diagnostics',
   language: 'Language',
+  languageSystem: 'System',
   themeLabel: 'Theme',
   themeLight: 'Light',
   themeDark: 'Dark',

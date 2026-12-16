@@ -20,7 +20,7 @@ import {
   type SettingsSearchEntry,
 } from '@/components/settings/settingsCatalog';
 import { MESSAGES, type AppMessages } from '@/i18n';
-import { useAppStore } from '@/stores/useAppStore';
+import { useAppStore, useResolvedLocale } from '@/stores/useAppStore';
 import type { BootPreferencesState, SettingsTab } from '@/types';
 
 export interface SettingsModalProps {
@@ -96,7 +96,7 @@ export function SettingsModal({
 }: SettingsModalProps) {
   const open = useAppStore((s) => s.settingsOpen);
   const section = useAppStore((s) => s.settingsTab);
-  const locale = useAppStore((s) => s.locale);
+  const locale = useResolvedLocale();
   const setSettingsOpen = useAppStore((s) => s.setSettingsOpen);
   const setSettingsTab = useAppStore((s) => s.setSettingsTab);
 

@@ -12,7 +12,7 @@ import {
 } from '@/components/settings/IosSettingsPrimitives';
 import { MESSAGES, type AppMessages } from '@/i18n';
 import { getLogCount, getLogEntries, subscribeLogCount, subscribeLogEntries } from '@/stores/logChannel';
-import { useAppStore } from '@/stores/useAppStore';
+import { useAppStore, useResolvedLocale } from '@/stores/useAppStore';
 import { useEmulatorStore } from '@/stores/useEmulatorStore';
 import type { TransportMode } from '@/types';
 
@@ -87,7 +87,7 @@ export function DiagnosticsSettingsSection({
   onPickFirmwareAndBoot,
   onRunControl,
 }: DiagnosticsSettingsSectionProps) {
-  const locale = useAppStore((s) => s.locale);
+  const locale = useResolvedLocale();
   const firmwareDir = useAppStore((s) => s.firmwareDir);
   const loadError = useEmulatorStore((s) => s.loadError);
   const runtimeInfo = useEmulatorStore((s) => s.runtimeInfo);

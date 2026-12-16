@@ -10,6 +10,7 @@ import {
   type SceneMode,
 } from '@bbk-cappuccino/scene';
 import { type AppSettings_Serialize, commands } from '@/bindings';
+import { type Locale, resolveLocale } from '@/i18n';
 import { DEFAULT_APP_PREFS, type PersistentAppPrefs, prefsToSettingsDto, sanitizeAppPrefs } from '@/stores/prefsCodec';
 import type { ResolvedTheme, SettingsTab, ThemePreference, ToastNotice } from '@/types';
 import { sleep } from '@/utils/timing';
@@ -37,6 +38,7 @@ export interface AppStoreState extends PersistentAppPrefs {
   hydrating: boolean;
   hydrateError: string | null;
   systemTheme: ResolvedTheme;
+  systemLocale: string | null;
   settingsOpen: boolean;
   settingsTab: SettingsTab;
   sceneMode: SceneMode;
@@ -52,6 +54,7 @@ export interface AppStoreState extends PersistentAppPrefs {
   ensureHydrated: (isTauriEnv: boolean, options?: { force?: boolean }) => Promise<boolean>;
   updatePrefs: (patch: Partial<PersistentAppPrefs>, immediate?: boolean) => void;
   setSystemTheme: (theme: ResolvedTheme) => void;
+  setSystemLocale: (localeTag: string | null) => void;
   clearFirmwareDir: () => void;
   dispatchScene: (event: SceneMachineEvent) => void;
   setCameraMode: (mode: CameraInteractionMode) => void;
@@ -155,6 +158,7 @@ export const useAppStore = create<AppStoreState>((set, get) => {
     hydrating: false,
     hydrateError: null,
     systemTheme: detectBrowserInitialSystemTheme(),
+    systemLocale: null,
     settingsOpen: false,
     settingsTab: 'general',
     sceneMode: 'use',
@@ -270,6 +274,7 @@ export const useAppStore = create<AppStoreState>((set, get) => {
     },
 
     setSystemTheme: (systemTheme) => set({ systemTheme }),
+    setSystemLocale: (systemLocale) => set({ systemLocale }),
 
     clearFirmwareDir: () => {
       // Why: 清除固件目录后必须同步撤回合规确认，确保界面回到需要重新同意固件合法持有的状态。
@@ -340,4 +345,17 @@ export const useAppStore = create<AppStoreState>((set, get) => {
 /** 在非 React 组件或初始化闭包中读取当前应用设置（避免 `use*` 命名触发 Hook lint 误报） */
 export function getAppStoreSnapshot(): AppStoreState {
   return useAppStore.getState();
+}
+
+/** 订阅并解析当前实际生效的界面语言（支持「跟随系统」自动中/英切换） */
+export function useResolvedLocale(): Locale {
+  const pref = useAppStore((s) => s.locale);
+  const systemLocale = useAppStore((s) => s.systemLocale);
+  return resolveLocale(pref, systemLocale);
+}
+
+/** 在非 React 闭包中读取当前实际生效的界面语言 */
+export function getResolvedLocaleSnapshot(): Locale {
+  const state = useAppStore.getState();
+  return resolveLocale(state.locale, state.systemLocale);
 }

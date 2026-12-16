@@ -24,7 +24,7 @@ import { useP0AutoBench } from '@/hooks/useP0AutoBench';
 import { useThemeSync } from '@/hooks/useThemeSync';
 import { MESSAGES } from '@/i18n';
 import { publishSceneMetrics, subscribeEmuFrames } from '@/stores/frameChannel';
-import { useAppStore } from '@/stores/useAppStore';
+import { useAppStore, useResolvedLocale } from '@/stores/useAppStore';
 import { useEmulatorStore } from '@/stores/useEmulatorStore';
 import { sleep } from '@/utils/timing';
 
@@ -38,7 +38,7 @@ const RUNTIME_ERROR_TOAST_ID = 'emulator-runtime-error';
 export function App() {
   const isTauriEnv = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
-  const locale = useAppStore((s) => s.locale);
+  const locale = useResolvedLocale();
   const variant = useAppStore((s) => s.variant);
   const quality = useAppStore((s) => s.quality);
   const renderOptions = useAppStore((s) => s.renderOptions);
@@ -111,6 +111,12 @@ export function App() {
   const session = useEmuSession({ isTauriEnv });
   const resolvedTheme = useThemeSync(isTauriEnv);
   const t = MESSAGES[locale];
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = locale;
+    }
+  }, [locale]);
 
   const resolvedCodeMap = useMemo(() => resolveKeymap(keymapPreset, customKeymap), [keymapPreset, customKeymap]);
   const inputEnabled = !settingsOpen;

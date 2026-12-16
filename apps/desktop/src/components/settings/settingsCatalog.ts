@@ -103,7 +103,7 @@ const SEARCH_SEEDS: readonly SearchSeed[] = [
     anchor: 'general-preferences',
     titleKey: 'language',
     subtitleKey: 'generalSettings',
-    extraKeywords: 'locale i18n 中文 english 语言',
+    extraKeywords: 'locale i18n system auto 中文 english 语言 跟随系统',
   },
   {
     id: 'theme',

@@ -8,7 +8,7 @@ import {
   type SupersampleOption,
 } from '@bbk-cappuccino/scene';
 import type { AppSettings_Deserialize, AppSettings_Serialize, RenderPreferences_Serialize } from '@/bindings';
-import type { Locale } from '@/i18n';
+import type { LocalePreference } from '@/i18n';
 import type { BootPreferencesState, PowerEnvPreferencesState, ThemePreference } from '@/types';
 
 export interface PersistentAppPrefs {
@@ -24,7 +24,7 @@ export interface PersistentAppPrefs {
   gpuPreference: string;
   keymapPreset: KeymapPresetId;
   customKeymap: Record<string, string>;
-  locale: Locale;
+  locale: LocalePreference;
   theme: ThemePreference;
   masterVolume: number;
   muted: boolean;
@@ -45,7 +45,7 @@ export const DEFAULT_APP_PREFS: PersistentAppPrefs = {
   gpuPreference: 'auto',
   keymapPreset: 'default',
   customKeymap: {},
-  locale: 'zh-CN',
+  locale: 'system',
   theme: 'system',
   masterVolume: 0.85,
   muted: false,
@@ -91,6 +91,11 @@ function sanitizeTheme(raw: unknown): ThemePreference {
   return 'system';
 }
 
+function sanitizeLocale(raw: unknown): LocalePreference {
+  if (raw === 'zh-CN' || raw === 'en-US' || raw === 'system') return raw;
+  return 'system';
+}
+
 function sanitizeRenderOptions(
   raw: Partial<RenderPreferences_Serialize> | undefined,
   quality: QualityTier,
@@ -130,7 +135,7 @@ export function sanitizeAppPrefs(raw: Partial<AppSettings_Serialize>): Persisten
       }
     }
   }
-  const locale: Locale = raw.locale === 'en-US' ? 'en-US' : 'zh-CN';
+  const locale = sanitizeLocale(raw.locale);
   const theme = sanitizeTheme(raw.theme);
   const masterVolume =
     typeof raw.masterVolume === 'number' && Number.isFinite(raw.masterVolume)

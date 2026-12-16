@@ -7,7 +7,7 @@ import {
   type SettingsCheckOption,
 } from '@/components/settings/IosSettingsPrimitives';
 import { MESSAGES } from '@/i18n';
-import { flushAppPrefsNow, getAppStoreSnapshot, useAppStore } from '@/stores/useAppStore';
+import { flushAppPrefsNow, getAppStoreSnapshot, useAppStore, useResolvedLocale } from '@/stores/useAppStore';
 import { useEmulatorStore } from '@/stores/useEmulatorStore';
 
 export interface GpuSelectorSectionProps {
@@ -29,7 +29,7 @@ export function GpuSelectorSection({
   onRefreshGpuStatus,
   onRestartApp,
 }: GpuSelectorSectionProps) {
-  const locale = useAppStore((s) => s.locale);
+  const locale = useResolvedLocale();
   const gpuPreference = useAppStore((s) => s.gpuPreference);
   const updatePrefs = useAppStore((s) => s.updatePrefs);
   const gpuStatus = useEmulatorStore((s) => s.gpuStatus);
