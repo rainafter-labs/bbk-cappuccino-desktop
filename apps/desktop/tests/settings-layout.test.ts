@@ -1,10 +1,11 @@
-import { createElement } from 'react';
+import { createElement, isValidElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DiagnosticsSettingsSection } from '@/components/DiagnosticsSettingsSection';
 import { FirmwareSettingsSection } from '@/components/FirmwareSettingsSection';
 import { SettingsBodySections } from '@/components/SettingsBodySections';
 import { SettingsModal } from '@/components/SettingsModal';
+import { TopControlBar } from '@/components/TopControlBar';
 import { PeripheralsSettingsSection } from '@/components/settings/PeripheralsSettingsSection';
 import { SettingsSidebar } from '@/components/settings/SettingsSidebar';
 import {
@@ -19,6 +20,7 @@ import type * as AppStoreModule from '@/stores/useAppStore';
 import { type AppStoreState, useAppStore } from '@/stores/useAppStore';
 import type * as EmulatorStoreModule from '@/stores/useEmulatorStore';
 import type { EmulatorStoreState } from '@/stores/useEmulatorStore';
+import { DEFAULT_SETTINGS_TAB } from '@/types';
 
 // Why: Node SSR 测试直接读取真实 Zustand store 当前切片，覆盖动态电量、外设与二级页状态。
 vi.mock('@/stores/useAppStore', async (importOriginal) => {
@@ -338,5 +340,42 @@ describe('iOS Settings split layout, Liquid Glass sidebar, subpages, and periphe
       }),
     );
     expect(langSubpageEn).toContain('System');
+  });
+
+  it('opens Battery & Peripherals (the first settings category) by default from the menu button', () => {
+    expect(DEFAULT_SETTINGS_TAB).toBe('peripherals');
+    expect(SETTINGS_CATEGORIES[0]?.id).toBe(DEFAULT_SETTINGS_TAB);
+
+    useAppStore.setState({ settingsOpen: false, settingsTab: 'general' });
+
+    const findElementById = (node: ReactNode, id: string): { onClick?: () => void } | null => {
+      if (Array.isArray(node)) {
+        for (const item of node) {
+          const found = findElementById(item, id);
+          if (found) return found;
+        }
+        return null;
+      }
+      if (!isValidElement<{ id?: string; onClick?: () => void; children?: ReactNode }>(node)) {
+        return null;
+      }
+      if (node.props.id === id) {
+        return node.props;
+      }
+      return findElementById(node.props.children, id);
+    };
+
+    const tree = TopControlBar({
+      onPowerOrBoot: () => {},
+      onRunControl: () => {},
+      onSetSpeed: () => {},
+      onScreenshot: () => {},
+    });
+    const settingsBtn = findElementById(tree, 'settings-control');
+    expect(settingsBtn?.onClick).toBeTypeOf('function');
+
+    settingsBtn?.onClick?.();
+    expect(useAppStore.getState().settingsOpen).toBe(true);
+    expect(useAppStore.getState().settingsTab).toBe('peripherals');
   });
 });

@@ -12,7 +12,13 @@ import {
 import { type AppSettings_Serialize, commands } from '@/bindings';
 import { type Locale, resolveLocale } from '@/i18n';
 import { DEFAULT_APP_PREFS, type PersistentAppPrefs, prefsToSettingsDto, sanitizeAppPrefs } from '@/stores/prefsCodec';
-import type { ResolvedTheme, SettingsTab, ThemePreference, ToastNotice } from '@/types';
+import {
+  DEFAULT_SETTINGS_TAB,
+  type ResolvedTheme,
+  type SettingsTab,
+  type ThemePreference,
+  type ToastNotice,
+} from '@/types';
 import { sleep } from '@/utils/timing';
 
 const LOCAL_STORAGE_KEY = 'bbk_cappuccino_settings_v1';
@@ -160,7 +166,7 @@ export const useAppStore = create<AppStoreState>((set, get) => {
     systemTheme: detectBrowserInitialSystemTheme(),
     systemLocale: null,
     settingsOpen: false,
-    settingsTab: 'general',
+    settingsTab: DEFAULT_SETTINGS_TAB,
     sceneMode: 'use',
     perfWarningFps: null,
     cameraPreset: 'inspect',
@@ -315,7 +321,7 @@ export const useAppStore = create<AppStoreState>((set, get) => {
     },
 
     setPerfWarningFps: (perfWarningFps) => set({ perfWarningFps }),
-    openSettings: (tab = 'general') => set({ settingsOpen: true, settingsTab: tab }),
+    openSettings: (tab = DEFAULT_SETTINGS_TAB) => set({ settingsOpen: true, settingsTab: tab }),
     setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
     setSettingsTab: (settingsTab) => set({ settingsTab }),
     setAltHintsActive: (altHintsActive) => set({ altHintsActive }),

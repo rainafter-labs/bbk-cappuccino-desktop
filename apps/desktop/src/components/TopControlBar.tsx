@@ -202,7 +202,7 @@ export function TopControlBar({ onPowerOrBoot, onRunControl, onSetSpeed, onScree
               aria-label={t.settingsBtn}
               title={t.settingsBtn}
               className="px-2.5"
-              onClick={() => openSettings('general')}
+              onClick={() => openSettings()}
             >
               <ToolbarIcon name="settings" />
             </GlassButtonGroupItem>

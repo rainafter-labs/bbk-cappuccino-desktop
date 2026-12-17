@@ -245,7 +245,7 @@ export function App() {
       ? `${t.hoverKeyPrefix}: ${locale === 'zh-CN' ? I518_KEY_LABELS[hoveredKey as I518SemanticKey].zh : I518_KEY_LABELS[hoveredKey as I518SemanticKey].en} (${I518_KEY_LABELS[hoveredKey as I518SemanticKey].hint})`
       : t.keypadHelp;
 
-  // Why: 性能预警提示与画质/显卡调整直接相关，点击后直达统一设置页的「显示」页签而非「通用」。
+  // Why: 性能预警提示与画质/显卡调整直接相关，点击后直达统一设置页的「显示」页签而非默认页签。
   const openSettingsFromPerfToast = () => {
     setPerfWarningFps(null);
     showGlassToast.dismiss(PERF_TOAST_ID);

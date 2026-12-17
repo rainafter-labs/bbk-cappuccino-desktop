@@ -113,11 +113,17 @@ describe('@bbk-cappuccino/desktop keyboard, gamepad, and Zustand stores', () => 
     expect(afterHydrate.bootOptions.sdDir).toBe('/tmp/my-sd');
     expect(afterHydrate.powerEnv).toEqual({ batteryPct: 100, charger: true, headset: true });
 
+    expect(afterHydrate.settingsTab).toBe('peripherals');
     afterHydrate.openSettings('display');
     expect(useAppStore.getState().settingsOpen).toBe(true);
     expect(useAppStore.getState().settingsTab).toBe('display');
     afterHydrate.openSettings('firmware');
     expect(useAppStore.getState().settingsTab).toBe('firmware');
+    afterHydrate.setSettingsOpen(false);
+    expect(useAppStore.getState().settingsOpen).toBe(false);
+    afterHydrate.openSettings();
+    expect(useAppStore.getState().settingsOpen).toBe(true);
+    expect(useAppStore.getState().settingsTab).toBe('peripherals');
     afterHydrate.setSettingsOpen(false);
     expect(useAppStore.getState().settingsOpen).toBe(false);
 

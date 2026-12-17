@@ -18,6 +18,9 @@ export type ResolvedTheme = 'light' | 'dark';
 /** 统一设置弹窗页签标识 */
 export type SettingsTab = 'peripherals' | 'firmware' | 'general' | 'display' | 'input' | 'diagnostics';
 
+/** 统一设置弹窗默认页签（对应设置列表首项「电池与外设」） */
+export const DEFAULT_SETTINGS_TAB: SettingsTab = 'peripherals';
+
 /** 持久化启动偏好 */
 export type BootPreferencesState = BootPreferences_Serialize;
 
