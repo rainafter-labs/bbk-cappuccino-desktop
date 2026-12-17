@@ -65,7 +65,7 @@ export function TopControlBar({ onPowerOrBoot, onRunControl, onSetSpeed, onScree
             <GlassButtonGroupItem
               id="power-control"
               aria-label={primaryLabel}
-              title={primaryLabel}
+              data-native-tooltip={primaryLabel}
               className="px-2.5"
               onClick={sidecarBooted ? () => onRunControl(paused ? 'resume' : 'pause') : onPowerOrBoot}
             >
@@ -73,7 +73,7 @@ export function TopControlBar({ onPowerOrBoot, onRunControl, onSetSpeed, onScree
             </GlassButtonGroupItem>
             <GlassButtonGroupItem
               aria-label={t.reset}
-              title={t.reset}
+              data-native-tooltip={t.reset}
               disabled={!sidecarBooted}
               className="px-2.5"
               onClick={() => onRunControl('reset')}
@@ -83,7 +83,7 @@ export function TopControlBar({ onPowerOrBoot, onRunControl, onSetSpeed, onScree
             <GlassButtonGroupSeparator />
             <GlassButtonGroupItem
               aria-label={t.screenshot}
-              title={t.screenshot}
+              data-native-tooltip={t.screenshot}
               disabled={!sidecarBooted}
               className="px-2.5"
               onClick={onScreenshot}
@@ -95,7 +95,7 @@ export function TopControlBar({ onPowerOrBoot, onRunControl, onSetSpeed, onScree
           <GlassMenu opening="stretch" tempo="quick">
             <GlassButtonGroup material="clear">
               <GlassMenuTrigger asChild>
-                <GlassButtonGroupItem aria-label={t.speed} title={t.speed} className="px-3 tabular-nums">
+                <GlassButtonGroupItem aria-label={t.speed} data-native-tooltip={t.speed} className="px-3 tabular-nums">
                   {speed}×
                 </GlassButtonGroupItem>
               </GlassMenuTrigger>
@@ -116,7 +116,7 @@ export function TopControlBar({ onPowerOrBoot, onRunControl, onSetSpeed, onScree
         </GlassButtonGroup>
 
         <GlassPopover from="top" tempo="quick">
-          <GlassPopoverTrigger title={t.volume} aria-label={t.volume} className="h-10! w-10 px-0!">
+          <GlassPopoverTrigger data-native-tooltip={t.volume} aria-label={t.volume} className="h-10! w-10 px-0!">
             <ToolbarIcon name={muted ? 'muted' : 'sound'} />
           </GlassPopoverTrigger>
           <GlassPopoverContent over="edge" side="bottom" align="end" className="w-64">
@@ -146,7 +146,12 @@ export function TopControlBar({ onPowerOrBoot, onRunControl, onSetSpeed, onScree
           <GlassMenu opening="stretch" tempo="quick">
             <GlassButtonGroup material="clear">
               <GlassMenuTrigger asChild>
-                <GlassButtonGroupItem aria-label={t.viewMenu} title={t.viewMenu} className="gap-1 px-2.5">
+                <GlassButtonGroupItem
+                  aria-label={t.viewMenu}
+                  data-native-tooltip={t.viewMenu}
+                  data-native-shortcut="F"
+                  className="gap-1 px-2.5"
+                >
                   <ToolbarIcon name="display" />
                   <ToolbarIcon name="chevronDown" className="size-3.5! opacity-60" />
                 </GlassButtonGroupItem>
@@ -200,7 +205,8 @@ export function TopControlBar({ onPowerOrBoot, onRunControl, onSetSpeed, onScree
             <GlassButtonGroupItem
               id="settings-control"
               aria-label={t.settingsBtn}
-              title={t.settingsBtn}
+              data-native-tooltip={t.settingsBtn}
+              data-native-shortcut="Ctrl+,"
               className="px-2.5"
               onClick={() => openSettings()}
             >

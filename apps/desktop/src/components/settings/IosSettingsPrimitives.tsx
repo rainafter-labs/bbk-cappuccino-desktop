@@ -56,7 +56,13 @@ export interface SettingsNavRowProps {
 /** iOS 设置导航行：左标题（可选副标题）+ 右当前值与 `>` 箭头，点击推入二级子页 */
 export function SettingsNavRow({ label, description, value, mono, disabled, title, onClick }: SettingsNavRowProps) {
   return (
-    <button type="button" className="ios-row ios-row-interactive" disabled={disabled} title={title} onClick={onClick}>
+    <button
+      type="button"
+      className="ios-row ios-row-interactive"
+      disabled={disabled}
+      data-native-tooltip={title}
+      onClick={onClick}
+    >
       <span className="ios-row-leading">
         <span className="ios-row-label">{label}</span>
         {description && <span className="ios-row-desc">{description}</span>}
@@ -173,7 +179,7 @@ export interface SettingsInfoRowProps {
 /** iOS 设置只读键值/状态行 */
 export function SettingsInfoRow({ label, description, value, mono, title }: SettingsInfoRowProps) {
   return (
-    <div className="ios-row" title={title}>
+    <div className="ios-row" data-native-tooltip={title}>
       <div className="ios-row-leading">
         <span className="ios-row-label">{label}</span>
         {description && <span className="ios-row-desc">{description}</span>}

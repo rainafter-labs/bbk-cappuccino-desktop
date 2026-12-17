@@ -73,6 +73,7 @@ export function SettingsSidebar({
 
         {/* Why: 左侧栏搜索采用官方 GlassInput（40px 高度对齐侧栏条目，内置液态玻璃胶囊与可分离清除液滴）；使用 text+searchbox 避免 WebKit 原生清除按钮重复。 */}
         <GlassInput
+          id="settings-search-input"
           size="md"
           type="text"
           role="searchbox"

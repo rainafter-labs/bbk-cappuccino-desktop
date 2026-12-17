@@ -16,10 +16,12 @@ import {
 const LazySettingsModal = lazy(() =>
   import('@/components/SettingsModal').then((mod) => ({ default: mod.SettingsModal })),
 );
+import { NativeTooltipHost } from '@/components/NativeTooltipHost';
 import { TopControlBar } from '@/components/TopControlBar';
 import { useEmuSession } from '@/hooks/useEmuSession';
 import { useGamepadMapping } from '@/hooks/useGamepadMapping';
 import { useKeyboardMapping } from '@/hooks/useKeyboardMapping';
+import { useNativeAppGuard } from '@/hooks/useNativeAppGuard';
 import { useP0AutoBench } from '@/hooks/useP0AutoBench';
 import { useThemeSync } from '@/hooks/useThemeSync';
 import { MESSAGES } from '@/i18n';
@@ -65,6 +67,7 @@ export function App() {
   const setAltHintsActive = useAppStore((s) => s.setAltHintsActive);
   const setHoveredKey = useAppStore((s) => s.setHoveredKey);
   const openSettings = useAppStore((s) => s.openSettings);
+  const setSettingsOpen = useAppStore((s) => s.setSettingsOpen);
 
   const phase = useEmulatorStore((s) => s.phase);
   const runtimeInfo = useEmulatorStore((s) => s.runtimeInfo);
@@ -201,6 +204,28 @@ export function App() {
     });
   }, [phase, lastError, t.phaseError, t.firmwareBtn, setLastError, openSettings]);
 
+  const handleToggleSettings = useCallback(() => {
+    if (settingsOpen) {
+      setSettingsOpen(false);
+    } else {
+      openSettings();
+    }
+  }, [settingsOpen, setSettingsOpen, openSettings]);
+
+  const handleFocusSettingsSearch = useCallback(() => {
+    const input = document.getElementById('settings-search-input') as HTMLInputElement | null;
+    if (!input) return;
+    input.focus();
+    input.select();
+  }, []);
+
+  useNativeAppGuard({
+    isTauriEnv,
+    settingsOpen,
+    onToggleSettings: handleToggleSettings,
+    onFocusSettingsSearch: handleFocusSettingsSearch,
+  });
+
   useKeyboardMapping({
     enabled: inputEnabled,
     codeMap: resolvedCodeMap,
@@ -254,6 +279,7 @@ export function App() {
 
   return (
     <div className="app-shell" onPointerDown={session.unlockAudio}>
+      <div className="macos-titlebar-drag-region" data-tauri-drag-region="" aria-hidden="true" />
       <div className="viewport-pane" data-lighting={lightingPreset} data-theme={resolvedTheme}>
         {session.manifest ? (
           <PhoneBenchScene
@@ -320,7 +346,6 @@ export function App() {
             return (
               <GlassToast
                 icon={null}
-                className="cursor-pointer"
                 onClick={(event) => {
                   if ((event.target as Element).closest('button')) return;
                   openSettingsFromPerfToast();
@@ -369,6 +394,7 @@ export function App() {
           />
         </Suspense>
       )}
+      <NativeTooltipHost />
     </div>
   );
 }

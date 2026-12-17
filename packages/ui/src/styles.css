@@ -42,6 +42,7 @@
     overflow-y: auto;
     overflow-x: hidden;
     overscroll-behavior: contain;
+    touch-action: pan-y;
     scrollbar-width: none;
     -ms-overflow-style: none;
   }

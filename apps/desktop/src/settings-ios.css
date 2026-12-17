@@ -102,9 +102,9 @@
   }
 
   .ios-row-interactive {
-    cursor: pointer;
+    cursor: default;
     outline: none;
-    transition: background-color 120ms ease;
+    transition: background-color 110ms ease;
   }
 
   .ios-row-interactive:hover:not(:disabled) {
@@ -121,7 +121,7 @@
 
   .ios-row-interactive:disabled {
     opacity: 0.42;
-    cursor: not-allowed;
+    cursor: default;
   }
 
   .ios-row-leading {
@@ -262,15 +262,20 @@
     color: var(--settings-fg);
     font-size: 12.5px;
     font-weight: 500;
-    cursor: pointer;
+    cursor: default;
     outline: none;
     transition:
       background-color 120ms ease,
-      border-color 120ms ease;
+      border-color 120ms ease,
+      transform 100ms ease;
   }
 
   .ios-keymap-cell:hover {
     background: var(--settings-row-active);
+  }
+
+  .ios-keymap-cell:active {
+    transform: scale(0.98);
   }
 
   .ios-keymap-cell:focus-visible {
@@ -320,7 +325,7 @@
     font-size: 13.5px;
     font-weight: 500;
     color: var(--settings-accent);
-    cursor: pointer;
+    cursor: default;
     outline: none;
     transition: background-color 120ms ease;
   }
@@ -357,7 +362,56 @@
     color: var(--settings-danger);
   }
 
-  /* 二级运行日志全高视图 */
+  /* 二级运行日志全高视图（仅此处允许框选文本，并配顶部一键复制条） */
+  .ios-logs-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 0 4px;
+  }
+
+  .ios-logs-count {
+    font-size: 12px;
+    color: var(--settings-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ios-logs-copy-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border: 1px solid var(--settings-card-border);
+    border-radius: 9999px;
+    background: var(--settings-card-bg);
+    color: var(--settings-accent);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: default;
+    outline: none;
+    transition:
+      background-color 120ms ease,
+      transform 100ms ease;
+  }
+
+  .ios-logs-copy-btn:hover:not(:disabled) {
+    background: var(--settings-row-hover);
+  }
+
+  .ios-logs-copy-btn:active:not(:disabled) {
+    background: var(--settings-row-active);
+    transform: scale(0.97);
+  }
+
+  .ios-logs-copy-btn:disabled {
+    opacity: 0.42;
+  }
+
+  .ios-logs-copy-btn:focus-visible {
+    box-shadow: 0 0 0 2px #3291ff;
+  }
+
   .ios-logs-subpage {
     display: flex;
     flex-direction: column;
@@ -374,6 +428,10 @@
     line-height: 1.55;
     color: var(--settings-fg-secondary);
     overflow-y: auto;
+    touch-action: pan-y;
+    user-select: text;
+    -webkit-user-select: text;
+    cursor: text;
   }
 
   .ios-logs-line {

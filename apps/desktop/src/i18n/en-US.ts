@@ -215,4 +215,7 @@ export const EN_US_MESSAGES: AppMessages = {
   aboutModelAssetsLabel: '3D Device Assets',
   aboutBody:
     'Licensed under GPL-3.0-or-later. Emulator core: bbk-cappuccino-emulator (GPL-2.0-only). 3D assets: bbk-cappuccino-blender (GPL-2.0-or-later / CC-BY-SA-4.0 / OFL-1.1).',
+  logsCopyAll: 'Copy Logs',
+  logsCopiedToast: 'Runtime logs copied to clipboard',
+  logsCopyFailedToast: 'Clipboard write failed; select log lines to copy manually',
 };

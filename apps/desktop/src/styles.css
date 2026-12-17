@@ -7,13 +7,17 @@
     'JetBrains Mono', 'JetBrainsMono Nerd Font', 'SF Mono', 'Cascadia Mono', 'Cascadia Code', 'Fira Code', 'Consolas',
     'DejaVu Sans Mono', 'Liberation Mono', 'Noto Sans Mono', 'Adwaita Mono', 'Menlo', 'Monaco', ui-monospace, monospace;
   font-family: var(--font-sans);
-  background-color: #ffffff;
+  background-color: #c6cbd3;
   color: #1c1c1e;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 :root.dark {
   color-scheme: dark;
-  background-color: #141518;
+  background-color: #121418;
   color: #f5f5f7;
 }
 
@@ -22,6 +26,7 @@
   box-sizing: border-box;
   scrollbar-width: none;
   -ms-overflow-style: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 *::-webkit-scrollbar {
@@ -30,6 +35,7 @@
   height: 0;
 }
 
+/* Why: 根视口禁用网页式文本拖蓝、长按呼出、页面回弹与双指视口缩放，呈现完整原生桌面容器表现。 */
 html,
 body,
 #root {
@@ -38,6 +44,49 @@ body,
   width: 100%;
   height: 100%;
   overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: default;
+}
+
+img,
+svg,
+canvas {
+  -webkit-user-drag: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* 仅对真实文本输入与日志查阅区放开文本选择与输入光标 */
+input,
+textarea,
+[contenteditable='true'] {
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+
+/* Why: 原生桌面应用的按钮、开关、标签页与菜单项均使用默认箭头光标而非网页超链接小手；
+   放在未分层级确保覆盖上游 Liquid Glass utility 中的 cursor-pointer，同时保留禁用态与滑块抓取光标。 */
+button:not(:disabled),
+[role='button']:not([aria-disabled='true']),
+[role='menuitem']:not([data-disabled]),
+[role='menuitemradio']:not([data-disabled]),
+[role='option']:not([aria-disabled='true']),
+[role='tab'],
+[role='switch']:not(:disabled),
+[role='radio']:not(:disabled),
+label {
+  cursor: default;
+}
+
+button:disabled,
+[aria-disabled='true'],
+[data-disabled] {
+  cursor: default;
 }
 
 .app-shell {
@@ -45,6 +94,46 @@ body,
   width: 100%;
   height: 100%;
   position: relative;
+}
+
+/* Why: macOS 启用 Overlay 融合标题栏时，在窗口顶部留出透明原生拖拽区，避开右侧工具栏集群。 */
+.macos-titlebar-drag-region {
+  display: none;
+}
+
+html[data-platform='macos'] .macos-titlebar-drag-region {
+  display: block;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 32px;
+  z-index: 20;
+  pointer-events: auto;
+  -webkit-app-region: drag;
+}
+
+/* Why: 窗口退至后台时模拟 macOS / 现代原生桌面应用的失焦弱化态，重新聚焦即恢复通透对比。 */
+.lg-toolbar,
+.settings-shell,
+.hud-hint-anchor {
+  transition:
+    opacity 180ms ease,
+    filter 180ms ease;
+}
+
+html[data-window-focused='false'] .lg-toolbar,
+html[data-window-focused='false'] .hud-hint-anchor {
+  opacity: 0.78;
+  filter: saturate(0.82);
+}
+
+html[data-window-focused='false'] .settings-shell {
+  filter: saturate(0.88) brightness(0.985);
+}
+
+html.dark[data-window-focused='false'] .settings-shell {
+  filter: saturate(0.85) brightness(0.95);
 }
 
 /* Why: 仅用 background-image 绘制与 WebGL 棚拍一致的四周向中心渐变兜底，保持 background-color 透明，让 Liquid Glass 的 surfaceColorOf 正常读取页面底色。 */
@@ -113,5 +202,86 @@ body,
     background: rgba(255, 255, 255, 0.1);
     border-color: rgba(255, 255, 255, 0.14);
     color: rgba(245, 245, 247, 0.86);
+  }
+
+  /* 原生毛玻璃悬浮提示气泡（替代浏览器原生 HTML title 气泡） */
+  @keyframes native-tooltip-in {
+    from {
+      opacity: 0;
+      transform: translate(-50%, 3px) scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: translate(-50%, 0) scale(1);
+    }
+  }
+
+  .native-tooltip {
+    position: fixed;
+    z-index: 120;
+    pointer-events: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    max-width: min(320px, calc(100vw - 24px));
+    padding: 5px 10px;
+    border-radius: 9px;
+    background: rgba(250, 250, 252, 0.9);
+    border: 1px solid rgba(28, 28, 30, 0.11);
+    box-shadow:
+      0 8px 24px rgba(0, 0, 0, 0.12),
+      0 1px 2px rgba(0, 0, 0, 0.06),
+      inset 0 1px 0 rgba(255, 255, 255, 0.7);
+    backdrop-filter: blur(16px) saturate(1.4);
+    -webkit-backdrop-filter: blur(16px) saturate(1.4);
+    color: #1c1c1e;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.3;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transform: translate(-50%, 0);
+    animation: native-tooltip-in 120ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+
+  .dark .native-tooltip {
+    background: rgba(36, 38, 44, 0.9);
+    border-color: rgba(255, 255, 255, 0.14);
+    box-shadow:
+      0 10px 28px rgba(0, 0, 0, 0.42),
+      0 1px 2px rgba(0, 0, 0, 0.25),
+      inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    color: #f5f5f7;
+  }
+
+  .native-tooltip-kbd {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 5px;
+    border-radius: 5px;
+    background: rgba(28, 28, 30, 0.08);
+    border: 1px solid rgba(28, 28, 30, 0.1);
+    font-family: var(--font-mono), var(--font-sans);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    color: rgba(28, 28, 30, 0.72);
+  }
+
+  .dark .native-tooltip-kbd {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.14);
+    color: rgba(245, 245, 247, 0.8);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .native-tooltip,
+    .lg-toolbar,
+    .settings-shell,
+    .hud-hint-anchor {
+      animation: none;
+      transition: none;
+    }
   }
 }

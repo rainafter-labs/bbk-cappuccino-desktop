@@ -211,6 +211,9 @@ export const ZH_CN_MESSAGES = {
   aboutModelAssetsLabel: '3D 机模资产',
   aboutBody:
     '本应用以 GPL-3.0-or-later 开源，模拟内核基于 bbk-cappuccino-emulator (GPL-2.0-only)，机模资产来自 bbk-cappuccino-blender (GPL-2.0-or-later / CC-BY-SA-4.0 / OFL-1.1)。',
+  logsCopyAll: '复制日志',
+  logsCopiedToast: '运行日志已复制到剪贴板',
+  logsCopyFailedToast: '无法写入剪贴板，请手动框选日志复制',
 } as const;
 
 export type AppMessages = { [K in keyof typeof ZH_CN_MESSAGES]: string };

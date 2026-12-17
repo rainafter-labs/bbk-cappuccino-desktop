@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { StatusNotice } from '@bbk-cappuccino/ui';
+import { StatusNotice, toast as showGlassToast } from '@bbk-cappuccino/ui';
 import { RenderControlsCard } from '@/components/RenderControlsCard';
 import { RuntimeMetricsCard } from '@/components/RuntimeMetricsCard';
 import { SmokeTestsCard } from '@/components/SmokeTestsCard';
@@ -36,22 +36,51 @@ function LogsSummarySection({
   );
 }
 
-/** 仅在日志二级页挂载时订阅实时日志快照，按稳定递增 id 渲染以最小化 DOM diff 开销 */
-function LogsSubpageView({ emptyLabel }: { emptyLabel: string }) {
+/** 仅在日志二级页挂载时订阅实时日志快照，按稳定递增 id 渲染并提供原生一键复制 */
+function LogsSubpageView({ t }: { t: AppMessages }) {
   const entries = useSyncExternalStore(subscribeLogEntries, getLogEntries, getLogEntries);
+  const countLabel = entries.length > 0 ? t.logsCountLabel.replace('{count}', String(entries.length)) : t.logsEmpty;
+
+  const handleCopyLogs = async () => {
+    if (entries.length === 0) return;
+    const text = entries.map((entry) => entry.line).join('\n');
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        showGlassToast(t.logsCopiedToast);
+        return;
+      }
+      throw new Error('Clipboard API unavailable');
+    } catch {
+      showGlassToast(t.logsCopyFailedToast);
+    }
+  };
 
   return (
-    <div className="ios-logs-subpage">
-      {entries.length === 0 ? (
-        <div className="ios-logs-empty">{emptyLabel}</div>
-      ) : (
-        entries.map((entry) => (
-          <div key={entry.id} className="ios-logs-line">
-            {entry.line}
-          </div>
-        ))
-      )}
-    </div>
+    <>
+      <div className="ios-logs-toolbar">
+        <span className="ios-logs-count">{countLabel}</span>
+        <button
+          type="button"
+          className="ios-logs-copy-btn"
+          disabled={entries.length === 0}
+          onClick={() => void handleCopyLogs()}
+        >
+          {t.logsCopyAll}
+        </button>
+      </div>
+      <div className="ios-logs-subpage">
+        {entries.length === 0 ? (
+          <div className="ios-logs-empty">{t.logsEmpty}</div>
+        ) : (
+          entries.map((entry) => (
+            <div key={entry.id} className="ios-logs-line">
+              {entry.line}
+            </div>
+          ))
+        )}
+      </div>
+    </>
   );
 }
 
@@ -145,7 +174,7 @@ export function DiagnosticsSettingsSection({
   }
 
   if (subpage === 'logs') {
-    return <LogsSubpageView emptyLabel={t.logsEmpty} />;
+    return <LogsSubpageView t={t} />;
   }
 
   return (

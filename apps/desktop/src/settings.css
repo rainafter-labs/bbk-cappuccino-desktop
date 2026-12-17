@@ -125,12 +125,17 @@
     font-size: 13.5px;
     font-weight: 500;
     text-align: left;
-    cursor: pointer;
+    cursor: default;
     outline: none;
     user-select: none;
     transition:
       background-color 150ms ease,
-      color 150ms ease;
+      color 150ms ease,
+      transform 110ms ease;
+  }
+
+  .settings-nav-item:active {
+    transform: scale(0.985);
   }
 
   /* 左侧选项组之间仅靠留白间距分割，不使用横线 */
@@ -179,9 +184,15 @@
     background: transparent;
     color: var(--settings-fg);
     text-align: left;
-    cursor: pointer;
+    cursor: default;
     outline: none;
-    transition: background-color 140ms ease;
+    transition:
+      background-color 140ms ease,
+      transform 110ms ease;
+  }
+
+  .settings-search-result:active {
+    transform: scale(0.985);
   }
 
   .settings-search-result:hover {
@@ -257,7 +268,18 @@
   @keyframes ios-subpage-slide {
     from {
       opacity: 0;
-      transform: translateX(12px);
+      transform: translateX(14px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
+  @keyframes ios-subpage-pop {
+    from {
+      opacity: 0;
+      transform: translateX(-10px);
     }
     to {
       opacity: 1;
@@ -266,12 +288,20 @@
   }
 
   .settings-subpage-enter {
-    animation: ios-subpage-slide 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    animation: ios-subpage-slide 190ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .settings-subpage-back {
+    animation: ios-subpage-pop 170ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .settings-subpage-enter {
+    .settings-subpage-enter,
+    .settings-subpage-back,
+    .settings-nav-item:active,
+    .settings-search-result:active {
       animation: none;
+      transform: none;
     }
   }
 
@@ -304,6 +334,7 @@
       flex-direction: row;
       flex-wrap: nowrap;
       overflow-x: auto;
+      touch-action: pan-x;
       gap: 4px;
     }
 

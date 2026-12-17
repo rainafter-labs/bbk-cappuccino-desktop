@@ -1,13 +1,35 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-window-focused="true">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>BBK i518</title>
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>BBK Cappuccino · i518 3D 模拟器</title>
     <!-- Why: 锁定 Tailwind v4 级联层序，防止 React 19 提前提升 Liquid Glass 的 @layer components 导致 preflight 覆盖组件样式 -->
     <style>
       @layer theme, base, components, app-components, utilities;
     </style>
+    <!-- Why: 首帧 CSS 挂载前同步读取本地主题偏好与系统深浅色，避免 WebView 冷启动短暂闪烁白屏 -->
+    <script>
+      (() => {
+        try {
+          const raw = window.localStorage.getItem('bbk-cappuccino-desktop:prefs:v1');
+          const parsed = raw ? JSON.parse(raw) : null;
+          const pref = parsed && typeof parsed.theme === 'string' ? parsed.theme : 'system';
+          const sysDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          const dark = pref === 'dark' || (pref !== 'light' && sysDark);
+          const root = document.documentElement;
+          root.classList.toggle('dark', dark);
+          root.dataset.theme = dark ? 'dark' : 'light';
+          root.style.colorScheme = dark ? 'dark' : 'light';
+          root.style.backgroundColor = dark ? '#121418' : '#c6cbd3';
+        } catch {
+          // 忽略无痕模式或存储异常，交由 React 主题同步兜底
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -101,6 +101,7 @@ export function SettingsModal({
   const setSettingsTab = useAppStore((s) => s.setSettingsTab);
 
   const [subpage, setSubpage] = useState<SettingsSubpageId | null>(null);
+  const [navDirection, setNavDirection] = useState<'none' | 'enter' | 'back'>('none');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeSearchId, setActiveSearchId] = useState<string | null>(null);
   const [highlightAnchor, setHighlightAnchor] = useState<string | null>(null);
@@ -127,6 +128,7 @@ export function SettingsModal({
   }, []);
 
   const handleBack = useCallback(() => {
+    setNavDirection('back');
     setSubpage(null);
     scrollRef.current?.scrollTo({ top: 0 });
   }, []);
@@ -147,6 +149,7 @@ export function SettingsModal({
   }, [open, subpage, handleBack]);
 
   const handleNavigateSubpage = useCallback((next: SettingsSubpageId) => {
+    setNavDirection('enter');
     setSubpage(next);
     setHighlightAnchor(null);
     scrollRef.current?.scrollTo({ top: 0 });
@@ -154,6 +157,7 @@ export function SettingsModal({
 
   const handleOpenChange = (nextOpen: boolean) => {
     if (!nextOpen) {
+      setNavDirection('none');
       setSubpage(null);
       setSearchQuery('');
       setActiveSearchId(null);
@@ -164,6 +168,7 @@ export function SettingsModal({
 
   const handleSelectTab = (nextTab: SettingsTab) => {
     setSettingsTab(nextTab);
+    setNavDirection('none');
     setSubpage(null);
     setActiveSearchId(null);
     setHighlightAnchor(null);
@@ -172,6 +177,7 @@ export function SettingsModal({
 
   const handleSelectSearchEntry = (entry: SettingsSearchEntry) => {
     setSettingsTab(entry.tab);
+    setNavDirection('none');
     setSubpage(null);
     setActiveSearchId(entry.id);
     setHighlightAnchor(entry.anchor);
@@ -229,7 +235,8 @@ export function SettingsModal({
                     tempo="quick"
                     pull={false}
                     aria-label={t.settingsBackLabel}
-                    title={t.settingsBackLabel}
+                    data-native-tooltip={t.settingsBackLabel}
+                    data-native-shortcut="Esc"
                     className="settings-header-glass-btn h-10! w-10! px-0! [&_svg]:size-5!"
                     onClick={handleBack}
                   >
@@ -250,7 +257,8 @@ export function SettingsModal({
                   tempo="quick"
                   pull={false}
                   aria-label={t.settingsCloseLabel}
-                  title={t.settingsCloseLabel}
+                  data-native-tooltip={t.settingsCloseLabel}
+                  data-native-shortcut="Esc"
                   className="settings-header-glass-btn h-10! w-10! px-0! [&_svg]:size-[18px]!"
                   onClick={() => handleOpenChange(false)}
                 >
@@ -262,7 +270,13 @@ export function SettingsModal({
             <div
               ref={scrollRef}
               key={`${section}:${subpage ?? 'root'}`}
-              className={`lg-scroll-area settings-main-body ${subpage ? 'settings-subpage-enter' : ''}`}
+              className={`lg-scroll-area settings-main-body ${
+                navDirection === 'enter'
+                  ? 'settings-subpage-enter'
+                  : navDirection === 'back'
+                    ? 'settings-subpage-back'
+                    : ''
+              }`}
             >
               {section === 'peripherals' ? (
                 <PeripheralsSettingsSection highlightAnchor={highlightAnchor} onSetPowerEnv={onSetPowerEnv} />
