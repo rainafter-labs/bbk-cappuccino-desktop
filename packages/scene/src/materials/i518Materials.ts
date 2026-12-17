@@ -50,6 +50,48 @@ function createFrontGlassMaterial(): THREE.MeshPhysicalMaterial {
   return mat;
 }
 
+// Why: Three.js 的透射通道不会采样其他透射网格。各层从内到外混合，保留曲面反光和深层衰减。
+const cameraOptics = {
+  rear: { order: 2, ior: 1.54, roughness: 0.075, opacity: 0.42, tint: [0.27, 0.24, 0.37] },
+  middle: { order: 3, ior: 1.6, roughness: 0.058, opacity: 0.26, tint: [0.3, 0.34, 0.46] },
+  front: { order: 4, ior: 1.56, roughness: 0.042, opacity: 0.14, tint: [0.46, 0.45, 0.55] },
+  cover: { order: 5, ior: 1.52, roughness: 0.015, opacity: 0.03, tint: [0.25, 0.26, 0.28] },
+} as const;
+
+function createCameraGlassMaterial(role: keyof typeof cameraOptics): THREE.MeshPhysicalMaterial {
+  const { ior, roughness, opacity, tint } = cameraOptics[role];
+  const mat = new THREE.MeshPhysicalMaterial({
+    name: `M_i518_CamGlass_${role}`,
+    color: new THREE.Color(0x000000),
+    roughness,
+    metalness: 0.0,
+    ior,
+    transmission: 0.0,
+    opacity,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.FrontSide,
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.OneMinusSrcAlphaFactor,
+  });
+
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      /* glsl */ `
+      #include <opaque_fragment>
+      float ndotv = clamp( abs( dot( normalize( normal ), normalize( vViewPosition ) ) ), 0.0, 1.0 );
+      float fresnel = pow( 1.0 - ndotv, 5.0 );
+      gl_FragColor.rgb *= mix( vec3( ${tint.join(', ')} ), vec3( 0.85 ), fresnel );
+      gl_FragColor.a = mix( opacity, 0.90, fresnel );
+      `,
+    );
+  };
+  mat.customProgramCacheKey = () => `bbk_cam_glass_${role}_v2`;
+  return mat;
+}
+
 const CRYSTAL_BEVEL_COMPUTE_GLSL = /* glsl */ `
       vec3 keyLn = normalize( vKeyLocalNormal );
       float frontFaceMask = smoothstep( -0.1, 0.15, keyLn.z );
@@ -182,6 +224,12 @@ export function calibrateI518Materials(
   }> = [];
 
   const frontGlassMat = createFrontGlassMaterial();
+  const cameraGlass = {
+    cover: createCameraGlassMaterial('cover'),
+    front: createCameraGlassMaterial('front'),
+    middle: createCameraGlassMaterial('middle'),
+    rear: createCameraGlassMaterial('rear'),
+  };
   const clonedKeyBaseMats = new WeakMap<THREE.Material, THREE.MeshStandardMaterial>();
 
   root.traverse((obj) => {
@@ -246,8 +294,43 @@ export function calibrateI518Materials(
       return;
     }
 
-    if (matName.includes('LensGlass') || objName.includes('CamLensGlass')) {
+    if (matName.includes('CamCoverGlass') || matName.includes('LensGlass') || objName.includes('CamLensGlass')) {
+      // Why: 必须显式 return 防止被底部通用分支覆写回 castShadow=true，并按由内向外设置 renderOrder。
+      let role: keyof typeof cameraOptics = 'front';
+      if (objName.includes('_Cover') || matName.includes('CamCoverGlass')) role = 'cover';
+      else if (objName.includes('_Rear') || matName.includes('RearLensGlass')) role = 'rear';
+      else if (objName.includes('_Middle') || matName.includes('MiddleLensGlass')) role = 'middle';
+      obj.material = cameraGlass[role];
+      obj.renderOrder = cameraOptics[role].order;
       obj.castShadow = false;
+      obj.receiveShadow = false;
+      obj.userData.bbkExcludeFromGtao = true;
+      return;
+    }
+
+    if (objName.includes('CamSensor') || objName.includes('CamApertureStop') || objName.includes('CamIRFilter')) {
+      // Why: 旧版资产的传感器带有虹彩。实时渲染以暗色滤光片封底，避免透射缓冲再次采样芯片。
+      if (objName.endsWith('_CamSensor') || objName.includes('CamIRFilter')) {
+        if (mat instanceof THREE.MeshStandardMaterial) mat.envMapIntensity = 0.25;
+        if (mat instanceof THREE.MeshPhysicalMaterial) {
+          mat.iridescence = 0;
+          mat.transmission = 0;
+          mat.needsUpdate = true;
+        }
+      }
+      setTextureAnisotropy(mat, maxAniso);
+      obj.castShadow = false;
+      obj.receiveShadow = false;
+      return;
+    }
+
+    if (objName.includes('CamInnerMetalRing') || objName.includes('CamOuterDarkCollar')) {
+      // Why: 镜片内沿的黑色过渡环与下弯金/银内壁紧贴外玻璃内侧，关闭低分辨率方向光阴影避免锯齿黑边。
+      setTextureAnisotropy(mat, maxAniso);
+      applyDirectCreviceAo(mat);
+      obj.castShadow = false;
+      obj.receiveShadow = false;
+      return;
     }
 
     let activeMat = mat;
@@ -291,6 +374,23 @@ export function calibrateI518Materials(
       activeMat.color.multiplyScalar(0.72);
       activeMat.roughness = 0.2;
       activeMat.userData.bbkAccentCalibrated = true;
+      activeMat.needsUpdate = true;
+    }
+    if (
+      matName.includes('AcousticMesh') &&
+      activeMat instanceof THREE.MeshStandardMaterial &&
+      !activeMat.userData.bbkAcousticCalibrated
+    ) {
+      // Why: 背面扬声器与圆孔采用深黑色细织哑光防尘网罩，保持低环境反射与极克制的暗灰微绒光泽，避免在棚拍光下泛灰。
+      activeMat.metalness = 0.0;
+      activeMat.roughness = 0.9;
+      activeMat.envMapIntensity = 0.45;
+      if (activeMat instanceof THREE.MeshPhysicalMaterial) {
+        activeMat.sheen = 0.22;
+        activeMat.sheenRoughness = 0.78;
+        activeMat.sheenColor.setRGB(0.055, 0.055, 0.06);
+      }
+      activeMat.userData.bbkAcousticCalibrated = true;
       activeMat.needsUpdate = true;
     }
     if (activeMat instanceof THREE.MeshStandardMaterial && activeMat.aoMap) {

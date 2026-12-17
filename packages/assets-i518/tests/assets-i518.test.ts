@@ -66,8 +66,14 @@ describe('@bbk-cappuccino/assets-i518 optimized GLB contract', () => {
       expect(tex.getMimeType()).toBe('image/png');
     }
 
-    // 校验 White 与 Black 双变体具名材质未被 prune/dedup 误合并（1.0.0 为 47，保留 B7 ScreenBezel 后为 49）
-    expect(matNames.size).toBe(hasB7 ? 49 : 47);
+    // Why: 本地模型可与已发布资产共用版本号，按实际输入核对具名材质及镜组绑定。
+    const source = await io.read(path.resolve(import.meta.dirname, '../../../vendor/blender/i518/i518.glb'));
+    const sourceMaterials = source
+      .getRoot()
+      .listMaterials()
+      .map((m) => m.getName());
+    expect(matNames).toEqual(new Set(sourceMaterials));
+    expect(matNames.size).toBeGreaterThanOrEqual(hasB7 ? 49 : 47);
 
     // B7 + B8 回退契约校验：双版本 FrontTrimRim 均恢复金属 TrimRim；1.0.1+ 保留 B7 ScreenInnerBezel 绑定 ScreenBezel
     const nodesByName = new Map(
@@ -76,6 +82,16 @@ describe('@bbk-cappuccino/assets-i518 optimized GLB contract', () => {
         .listNodes()
         .map((n) => [n.getName(), n]),
     );
+    for (const node of source.getRoot().listNodes()) {
+      if (!node.getName().includes('_Cam') || !node.getMesh()) continue;
+      const optimized = nodesByName.get(node.getName())?.getMesh();
+      expect(optimized?.listPrimitives().map((p) => p.getMaterial()?.getName())).toEqual(
+        node
+          .getMesh()
+          ?.listPrimitives()
+          .map((p) => p.getMaterial()?.getName()),
+      );
+    }
     const matches = (['White', 'Black'] as const).map((variant) => ({
       rimMat: nodesByName.get(`i518_${variant}_FrontTrimRim`)?.getMesh()?.listPrimitives()[0]?.getMaterial()?.getName(),
       bezelMat: nodesByName

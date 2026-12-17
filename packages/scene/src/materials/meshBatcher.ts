@@ -65,6 +65,11 @@ export function batchStaticVariantMeshes(
       name.includes('ScreenInnerBezel') ||
       name.includes('FrontGlass') ||
       name.includes('CamLensGlass') ||
+      name.includes('CamOuterDarkCollar') ||
+      name.includes('CamInnerMetalRing') ||
+      name.includes('CamSensor') ||
+      name.includes('CamIRFilter') ||
+      name.includes('CamApertureStop') ||
       name.includes('CrystalCap') ||
       name.includes('Key_') ||
       name.includes('Dpad') ||
