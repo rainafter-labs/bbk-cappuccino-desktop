@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { commands } from '@/bindings';
 import { FirmwareSettingsSection } from '@/components/FirmwareSettingsSection';
-import { MESSAGES } from '@/i18n';
+import { MESSAGES, resolveLocale } from '@/i18n';
 import { DEFAULT_APP_PREFS, prefsToSettingsDto } from '@/stores/prefsCodec';
 import type * as AppStoreModule from '@/stores/useAppStore';
 import { type AppStoreState, useAppStore } from '@/stores/useAppStore';
@@ -20,6 +20,10 @@ vi.mock('@/stores/useAppStore', async (importOriginal) => {
   return {
     ...actual,
     useAppStore: bound,
+    useResolvedLocale: () => {
+      const state = actual.useAppStore.getState();
+      return resolveLocale(state.locale, state.systemLocale);
+    },
   };
 });
 
@@ -27,6 +31,8 @@ describe('useAppStore hydration recovery and FirmwareSettingsSection compliance 
   beforeEach(() => {
     useAppStore.setState({
       ...DEFAULT_APP_PREFS,
+      locale: 'zh-CN',
+      systemLocale: 'zh-CN',
       hydrated: false,
       hydrating: false,
       hydrateError: null,
@@ -128,6 +134,7 @@ describe('useAppStore hydration recovery and FirmwareSettingsSection compliance 
     useAppStore.getState().hydrate({
       firmwareDir: '/tmp/my-fw',
       complianceAccepted: true,
+      locale: 'zh-CN',
     });
 
     const acceptedHtml = renderToStaticMarkup(
