@@ -8,6 +8,9 @@ export const commands = {
 	getRuntimeInfo: (options?: InvokeOptions) => __TAURI_INVOKE<RuntimeInfoDto_Serialize>("get_runtime_info", undefined, options),
 	getSystemTheme: (options?: InvokeOptions) => __TAURI_INVOKE<string>("get_system_theme", undefined, options),
 	setWindowTheme: (theme: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_window_theme", { theme }, options),
+	showMainWindow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("show_main_window", undefined, options),
+	toggleFullscreen: (options?: InvokeOptions) => __TAURI_INVOKE<null>("toggle_fullscreen", undefined, options),
+	appQuit: (options?: InvokeOptions) => __TAURI_INVOKE<null>("app_quit", undefined, options),
 	openExternalUrl: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_external_url", { url }, options),
 	/**  查询宿主机检测到的显卡列表以及当前 WebView 实际绑定的显卡状态 */
 	gpuGetStatus: (options?: InvokeOptions) => __TAURI_INVOKE<GpuStatusDto_Serialize>("gpu_get_status", undefined, options),

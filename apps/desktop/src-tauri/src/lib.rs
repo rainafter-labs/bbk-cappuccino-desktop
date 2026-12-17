@@ -11,3 +11,5 @@ pub mod sidecar;
 pub mod storage;
 pub mod theme;
 pub mod upstream;
+pub mod webview_hardening;
+pub mod window_state;

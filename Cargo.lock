@@ -135,8 +135,10 @@ version = "0.2.1"
 dependencies = [
  "bbk-protocol",
  "bytes",
+ "gtk",
  "hex",
  "log",
+ "objc2-web-kit",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -151,6 +153,7 @@ dependencies = [
  "tokio",
  "toml 0.8.23",
  "webkit2gtk",
+ "webview2-com",
 ]
 
 [[package]]

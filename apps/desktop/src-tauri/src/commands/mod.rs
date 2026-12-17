@@ -23,6 +23,7 @@ use crate::settings::SettingsStore;
 use crate::sidecar::SidecarSupervisor;
 use crate::theme::SystemTheme;
 use crate::upstream::{LaunchSource, UpstreamConfig};
+use crate::window_state::WindowStateStore;
 
 const ALLOWED_EXTERNAL_URL_PREFIXES: &[&str] = &["https://github.com/rainafter-labs/"];
 
@@ -81,13 +82,16 @@ pub struct AppState {
     pub supervisor: SidecarSupervisor,
     pub bridge: BridgeHub,
     pub settings: SettingsStore,
+    pub window_state: WindowStateStore,
     pub firmware_prober: FirmwareProber,
     pub applied_gpu: AppliedGpuRuntime,
     pub system_theme: Arc<Mutex<SystemTheme>>,
     pub theme_pref_tx: mpsc::UnboundedSender<String>,
-    // Why: 通过 Notify 解耦自动基准测试退出与显卡切换重启信号，避免在泛型 `specta_builder<R>` 内定义泛型命令触发 Rust E0401。
+    // Why: 通过 Notify 解耦自动基准测试退出、显卡切换重启、首帧显示与全屏切换信号，避免在泛型 `specta_builder<R>` 内定义泛型命令触发 Rust E0401。
     pub exit_notify: Arc<tokio::sync::Notify>,
     pub restart_notify: Arc<tokio::sync::Notify>,
+    pub show_window_notify: Arc<tokio::sync::Notify>,
+    pub toggle_fullscreen_notify: Arc<tokio::sync::Notify>,
 }
 
 impl AppState {
@@ -107,6 +111,7 @@ impl AppState {
         let bridge = BridgeHub::new();
         let supervisor = SidecarSupervisor::new(spec, bridge.clone());
         let settings = SettingsStore::new(data_dir.clone());
+        let window_state = WindowStateStore::new(data_dir.clone());
         let firmware_prober = FirmwareProber::new(tool_spec);
         let (theme_pref_tx, theme_pref_rx) = mpsc::unbounded_channel();
         let state = Self {
@@ -114,12 +119,15 @@ impl AppState {
             supervisor,
             bridge,
             settings,
+            window_state,
             firmware_prober,
             applied_gpu,
             system_theme: Arc::new(Mutex::new(initial_system_theme)),
             theme_pref_tx,
             exit_notify: Arc::new(tokio::sync::Notify::new()),
             restart_notify: Arc::new(tokio::sync::Notify::new()),
+            show_window_notify: Arc::new(tokio::sync::Notify::new()),
+            toggle_fullscreen_notify: Arc::new(tokio::sync::Notify::new()),
         };
         (state, theme_pref_rx)
     }
@@ -196,6 +204,27 @@ pub async fn report_p0_benchmark(
 
 #[tauri::command]
 #[specta::specta]
+pub async fn show_main_window(state: State<'_, Arc<AppState>>) -> Result<(), String> {
+    state.show_window_notify.notify_one();
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn toggle_fullscreen(state: State<'_, Arc<AppState>>) -> Result<(), String> {
+    state.toggle_fullscreen_notify.notify_one();
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn app_quit(state: State<'_, Arc<AppState>>) -> Result<(), String> {
+    state.exit_notify.notify_one();
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
 pub async fn open_external_url(url: String) -> Result<(), String> {
     let valid_url = validate_external_url(&url)?.to_string();
     // Why: 通过白名单限制与系统原生 URL 打开器跳转开源仓库，避免引入额外第三方 opener 依赖并兼容三平台。
@@ -233,6 +262,9 @@ pub fn specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             get_runtime_info,
             get_system_theme,
             set_window_theme,
+            show_main_window,
+            toggle_fullscreen,
+            app_quit,
             open_external_url,
             gpu::gpu_get_status,
             gpu::app_restart,

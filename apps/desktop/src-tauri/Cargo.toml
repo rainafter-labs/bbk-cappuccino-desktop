@@ -8,7 +8,7 @@ authors.workspace = true
 
 [features]
 default = ["runtime-wry"]
-runtime-wry = ["tauri/wry", "dep:webkit2gtk"]
+runtime-wry = ["tauri/wry", "dep:webkit2gtk", "dep:gtk", "dep:objc2-web-kit", "dep:webview2-com"]
 runtime-cef = []
 custom-protocol = ["tauri/custom-protocol"]
 
@@ -34,4 +34,11 @@ toml = "0.8"
 tauri-build = { version = "2.8", features = [] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+gtk = { version = "0.19", optional = true }
 webkit2gtk = { version = "3.1", optional = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-web-kit = { version = "0.3.2", optional = true, default-features = false, features = ["std", "objc2-core-foundation", "objc2-app-kit", "WKWebView"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+webview2-com = { version = "0.39", optional = true }
