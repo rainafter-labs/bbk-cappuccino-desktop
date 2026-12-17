@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useStore } from '@react-three/fiber';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
@@ -73,14 +73,16 @@ export function StudioLightingRig({ quality, lightingPreset, agxOutput, theme = 
     return new THREE.Color().setRGB(...palette.surroundEdge, THREE.LinearSRGBColorSpace);
   }, [lightingPreset, theme]);
 
-  useEffect(() => {
+  // Why: 使用 useLayoutEffect 在首帧渲染前同步绑定色调映射、HDR IBL 环境贴图与主阴影光目标点，
+  // 避免本地缓存极速命中 GLB 时出现首帧无环境光或阴影视锥未对准的闪烁。
+  useLayoutEffect(() => {
     const { gl, scene, invalidate } = store.getState();
     gl.toneMapping = agxOutput ? THREE.CustomToneMapping : THREE.NoToneMapping;
     getSceneCoordinator(scene).markStageDirty(false);
     invalidate();
   }, [agxOutput, store]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const { gl, scene, invalidate } = store.getState();
     const envMap = buildStudioEnvironmentMap(gl, lightingPreset);
     scene.environment = envMap;
@@ -99,7 +101,7 @@ export function StudioLightingRig({ quality, lightingPreset, agxOutput, theme = 
     };
   }, [lightingPreset, isWarm, bgColor, store]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const { scene, invalidate } = store.getState();
     if (ambientLightRef.current) {
       ambientLightRef.current.layers.enable(LCD_OVERLAY_LAYER);

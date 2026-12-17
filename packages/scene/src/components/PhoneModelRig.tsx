@@ -1,27 +1,17 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { type ThreeEvent, useFrame, useThree } from '@react-three/fiber';
-import {
-  expandVariantManifest,
-  I518_PHONE_POSES,
-  type I518KeyId,
-  type I518ManifestV1,
-} from '@bbk-cappuccino/device-i518';
+import { I518_PHONE_POSES, type I518KeyId, type I518ManifestV1 } from '@bbk-cappuccino/device-i518';
 import type { EmuFrameEvent } from '@bbk-cappuccino/emu-client';
 import { KeyHintOverlay } from '@/components/KeyHintOverlay';
 import {
-  applyVariantVisibility,
-  buildKeyTargets,
-  resolveSemanticKeyFromHit,
-  stepKeyAnimations,
-} from '@/interaction/keypadHit';
-import {
-  type AppliedMaterialsHandle,
-  calibrateI518Materials,
-  releaseInactiveVariantTextures,
-} from '@/materials/i518Materials';
+  hideUnpreparedPhoneRoot,
+  initializePhoneModelInScene,
+  syncPhoneVariantInScene,
+} from '@/components/phoneModelInit';
+import { buildKeyTargets, resolveSemanticKeyFromHit, stepKeyAnimations } from '@/interaction/keypadHit';
+import type { AppliedMaterialsHandle } from '@/materials/i518Materials';
 import { LcdTextureController } from '@/materials/lcdTexture';
-import { batchStaticVariantMeshes } from '@/materials/meshBatcher';
 import { FpsMetricsTracker } from '@/metrics/fpsTracker';
 import { getSceneCoordinator } from '@/pipeline/renderCoordinator';
 import type { PhoneBenchSceneProps } from '@/types';
@@ -72,6 +62,11 @@ export function PhoneModelRig({
   const lastHoveredSemanticRef = useRef<string | null>(null);
   const onFrameRenderedRef = useRef(onFrameRendered);
   const onMetricsRef = useRef(onMetrics);
+  const latestVisualPropsRef = useRef({ quality, backlight, keypadLed, screenPowered });
+
+  useLayoutEffect(() => {
+    latestVisualPropsRef.current = { quality, backlight, keypadLed, screenPowered };
+  }, [quality, backlight, keypadLed, screenPowered]);
 
   useEffect(() => {
     onFrameRenderedRef.current = onFrameRendered;
@@ -103,32 +98,39 @@ export function PhoneModelRig({
     };
   }, [gl]);
 
-  // 模型首次加载：先校准材质并安全合批静态壳体，随后将关键节点注册给渲染协调器
-  useEffect(() => {
-    const handle = calibrateI518Materials(gltfRoot, gl, lcdController.texture, 'high');
+  // Why: 必须在 useLayoutEffect 中于浏览器首次 Paint / rAF 前同步完成材质校准、静态合批与协调器注册，
+  // 防止未校准且黑白双变体同时可见的原始 GLB 抢先渲染上屏并触发双倍着色器编译。
+  useLayoutEffect(() => {
+    const initial = latestVisualPropsRef.current;
+    const coordinator = getSceneCoordinator(scene);
+    const handle = initializePhoneModelInScene({
+      gltfRoot,
+      manifest,
+      gl,
+      scene,
+      lcdController,
+      quality: initial.quality,
+      backlight: initial.backlight,
+      keypadLed: initial.keypadLed,
+      screenPowered: initial.screenPowered,
+      onFrameCommitted: (renderer, usedFastPath) => {
+        if (!fpsTrackerRef.current) {
+          fpsTrackerRef.current = new FpsMetricsTracker();
+        }
+        fpsTrackerRef.current.recordFrame(renderer, onMetricsRef.current, usedFastPath, {
+          drawCalls: coordinator.lastFrameDrawCalls,
+          triangles: coordinator.lastFrameTriangles,
+        });
+      },
+    });
     matHandleRef.current = handle;
 
-    batchStaticVariantMeshes(gltfRoot, manifest, 'White');
-    batchStaticVariantMeshes(gltfRoot, manifest, 'Black');
-
-    const coordinator = getSceneCoordinator(scene);
-    coordinator.phoneRoot = gltfRoot;
-    coordinator.flushLcdTexture = (renderer) => lcdController.flushToGpu(renderer);
-    coordinator.setUltraTransmissionMode = (enabled) => handle.setUltraTransmission(enabled);
-    coordinator.onFrameCommitted = (renderer, usedFastPath) => {
-      if (!fpsTrackerRef.current) {
-        fpsTrackerRef.current = new FpsMetricsTracker();
-      }
-      fpsTrackerRef.current.recordFrame(renderer, onMetricsRef.current, usedFastPath, {
-        drawCalls: coordinator.lastFrameDrawCalls,
-        triangles: coordinator.lastFrameTriangles,
-      });
-    };
-    coordinator.rebuildGtaoExcludeCache(scene);
-    coordinator.markShadowDirty();
-    invalidate();
+    if (gltfRoot.userData.bbkVariantSynced) {
+      invalidate();
+    }
 
     return () => {
+      hideUnpreparedPhoneRoot(gltfRoot);
       if (coordinator.phoneRoot === gltfRoot) {
         coordinator.phoneRoot = null;
         coordinator.activeScreenMesh = null;
@@ -141,7 +143,7 @@ export function PhoneModelRig({
     };
   }, [gltfRoot, gl, lcdController, manifest, scene, invalidate]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     fpsTrackerRef.current?.reset();
     matHandleRef.current?.setQuality(quality);
     const coordinator = getSceneCoordinator(scene);
@@ -151,20 +153,20 @@ export function PhoneModelRig({
     invalidate();
   }, [quality, scene, invalidate]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     matHandleRef.current?.setBacklight(backlight);
     const coordinator = getSceneCoordinator(scene);
     coordinator.markLcdDirty();
     invalidate();
   }, [backlight, scene, invalidate]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     matHandleRef.current?.setKeypadLed(keypadLed);
     getSceneCoordinator(scene).markStageDirty(false);
     invalidate();
   }, [keypadLed, scene, invalidate]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     matHandleRef.current?.setScreenPowered(screenPowered);
     if (!screenPowered) {
       lcdController.clearToStandby();
@@ -178,38 +180,9 @@ export function PhoneModelRig({
     return () => lcdController.dispose();
   }, [lcdController]);
 
-  // 切换白机/黑机：同步可见性、释放隐藏变体独占贴图显存、更新快路径屏幕/内腔/前玻璃索引
-  useEffect(() => {
-    applyVariantVisibility(gltfRoot, manifest, variant);
-    const activeRootName = manifest.variants[variant];
-    const inactiveRootName = manifest.variants[variant === 'White' ? 'Black' : 'White'];
-    releaseInactiveVariantTextures(gltfRoot, activeRootName, inactiveRootName);
-
-    const expanded = expandVariantManifest(manifest, variant);
-    const activeRoot = gltfRoot.getObjectByName(activeRootName);
-    const coordinator = getSceneCoordinator(scene);
-    let screenMesh: THREE.Mesh | null = null;
-    let bezelMesh: THREE.Mesh | null = null;
-    let frontGlassMesh: THREE.Mesh | null = null;
-
-    if (activeRoot) {
-      activeRoot.traverse((obj) => {
-        if (!(obj instanceof THREE.Mesh)) return;
-        if (obj.name === expanded.screen.node || obj.name.includes('ScreenLCD')) {
-          screenMesh = obj;
-        } else if (obj.name.includes('ScreenInnerBezel')) {
-          bezelMesh = obj;
-        } else if (obj.name.includes('FrontGlass')) {
-          frontGlassMesh = obj;
-        }
-      });
-    }
-
-    coordinator.activeScreenMesh = screenMesh;
-    coordinator.activeScreenBezelMesh = bezelMesh;
-    coordinator.activeFrontGlassMesh = frontGlassMesh;
-    coordinator.rebuildGtaoExcludeCache(scene);
-    coordinator.markShadowDirty();
+  // 切换白机/黑机：同步可见性、释放隐藏变体独占贴图显存、更新快路径屏幕/内腔/前玻璃索引并显形机模
+  useLayoutEffect(() => {
+    syncPhoneVariantInScene({ gltfRoot, manifest, variant, scene });
     invalidate();
   }, [gltfRoot, manifest, variant, scene, invalidate]);
 

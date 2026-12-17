@@ -4,6 +4,7 @@ export * from '@/types';
 export * from '@/camera/PhoneCameraRig';
 export * from '@/camera/sceneStateMachine';
 export * from '@/components/KeyHintOverlay';
+export * from '@/components/phoneModelInit';
 export * from '@/environment/StudioBackdrop';
 export * from '@/environment/StudioLightingRig';
 export * from '@/materials/agxToneMapping';

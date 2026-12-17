@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { createActor } from 'xstate';
+import { I518_REQUIRED_KEY_IDS, type I518ManifestV1 } from '@bbk-cappuccino/device-i518';
 import {
   areRenderOptionsEqual,
   buildKeyHintItems,
@@ -11,6 +12,8 @@ import {
   getSceneCoordinator,
   getStudioBackdropPalette,
   hasOffscreenPostPipeline,
+  hideUnpreparedPhoneRoot,
+  initializePhoneModelInScene,
   installSmoothPcfShadowPatch,
   KEY_PRESS_DEPTH_METERS,
   KEY_PRESS_TILT_RAD,
@@ -26,6 +29,7 @@ import {
   sceneStateMachine,
   stepKeyAnimations,
   SustainedLowFpsDetector,
+  syncPhoneVariantInScene,
   type KeyTarget,
 } from '@/index';
 import { FpsMetricsTracker } from '@/metrics/fpsTracker';
@@ -540,6 +544,144 @@ describe('i518 屏幕与非全贴合黑色内腔材质校准', () => {
     expect(frontGlass.mesh.receiveShadow).toBe(false);
 
     lcdCtrl.dispose();
+    geom.dispose();
+  });
+});
+
+function makeMinimalManifest(): I518ManifestV1 {
+  const keys = Object.fromEntries(
+    I518_REQUIRED_KEY_IDS.map((id) => [
+      id,
+      {
+        node: `i518_{v}_Key_${id}_CrystalCap`,
+        baseNode: `i518_{v}_Key_${id}_Base`,
+      },
+    ]),
+  ) as I518ManifestV1['keys'];
+  return {
+    manifestVersion: 1,
+    device: 'bbk-i518',
+    assetVersion: '1.0.1',
+    sourceCommit: 'test',
+    blendSha256: 'test',
+    coordinateSystem: {
+      units: 'meters',
+      up: '+Y',
+      front: '+Z',
+      anchorOutwardAxis: '+Z',
+      scale: 1,
+    },
+    variants: {
+      White: 'Root_BBK_i518_White',
+      Black: 'Root_BBK_i518_Black',
+    },
+    keys,
+    screen: {
+      node: 'i518_{v}_ScreenLCD',
+      material: 'M_i518_{v}_Screen',
+      pixels: [240, 320],
+      uvFlipY: false,
+    },
+    anchors: {
+      usb: 'i518_{v}_Anchor_USB',
+      jack: 'i518_{v}_Anchor_Jack',
+      speaker: 'i518_{v}_Anchor_Speaker',
+      earpiece: 'i518_{v}_Anchor_Earpiece',
+      camera: 'i518_{v}_Anchor_Camera',
+    },
+    textures: [],
+  };
+}
+
+describe('i518 机模首帧同步初始化与双变体隔离', () => {
+  it('keeps unprepared gltfRoot hidden until calibration, batching, variant visibility and coordinator binding complete', () => {
+    const scene = new THREE.Scene();
+    const gltfRoot = new THREE.Group();
+    const geom = new THREE.PlaneGeometry(0.04, 0.08);
+    const manifest = makeMinimalManifest();
+
+    const whiteRoot = new THREE.Group();
+    whiteRoot.name = manifest.variants.White;
+    const blackRoot = new THREE.Group();
+    blackRoot.name = manifest.variants.Black;
+
+    const whiteBodyMat = new THREE.MeshStandardMaterial({ name: 'M_i518_White_Body', color: 0xffffff });
+    const whiteBody = new THREE.Mesh(geom, whiteBodyMat);
+    whiteBody.name = 'i518_White_FrontShell';
+    whiteBody.castShadow = false;
+    const whiteScreenRawMat = new THREE.MeshStandardMaterial({ name: 'M_i518_White_Screen', color: 0x111111 });
+    const whiteScreen = new THREE.Mesh(geom, whiteScreenRawMat);
+    whiteScreen.name = 'i518_White_ScreenLCD';
+    const whiteGlass = new THREE.Mesh(geom, new THREE.MeshPhysicalMaterial({ name: 'M_i518_White_FrontGlass' }));
+    whiteGlass.name = 'i518_White_FrontGlass';
+    whiteRoot.add(whiteBody, whiteScreen, whiteGlass);
+
+    const blackOnlyTex = new THREE.DataTexture(new Uint8Array([10, 10, 10, 255]), 1, 1, THREE.RGBAFormat);
+    const blackBodyMat = new THREE.MeshStandardMaterial({
+      name: 'M_i518_Black_Body',
+      color: 0x111111,
+      map: blackOnlyTex,
+    });
+    const blackBody = new THREE.Mesh(geom, blackBodyMat);
+    blackBody.name = 'i518_Black_FrontShell';
+    blackBody.castShadow = false;
+    const blackScreen = new THREE.Mesh(geom, new THREE.MeshStandardMaterial({ name: 'M_i518_Black_Screen' }));
+    blackScreen.name = 'i518_Black_ScreenLCD';
+    blackRoot.add(blackBody, blackScreen);
+
+    gltfRoot.add(whiteRoot, blackRoot);
+    scene.add(gltfRoot);
+
+    // 1. 刚加载完未初始化的 GLB 必须先隐藏，防止首帧 rAF 渲染出双变体 Z-fighting 与原始占位贴图
+    hideUnpreparedPhoneRoot(gltfRoot);
+    expect(gltfRoot.visible).toBe(false);
+
+    const lcdCtrl = new LcdTextureController(false);
+    const mockRenderer = {
+      capabilities: { getMaxAnisotropy: () => 8 },
+      transmissionResolutionScale: 1,
+    } as unknown as THREE.WebGLRenderer;
+
+    // 2. 同步执行初始化与变体绑定，确保首帧渲染前即完成材质校准、阴影开启与非活跃变体隐藏
+    const handle = initializePhoneModelInScene({
+      gltfRoot,
+      manifest,
+      gl: mockRenderer,
+      scene,
+      lcdController: lcdCtrl,
+      quality: 'ultra',
+      backlight: 0.85,
+      keypadLed: 0,
+      screenPowered: false,
+      onFrameCommitted: () => {},
+    });
+    expect(handle.screenMaterials).toHaveLength(2);
+    expect(gltfRoot.visible).toBe(false);
+
+    syncPhoneVariantInScene({
+      gltfRoot,
+      manifest,
+      variant: 'White',
+      scene,
+    });
+
+    const coordinator = getSceneCoordinator(scene);
+    expect(gltfRoot.visible).toBe(true);
+    expect(whiteRoot.visible).toBe(true);
+    expect(blackRoot.visible).toBe(false);
+    expect(whiteBody.castShadow).toBe(true);
+    expect(whiteScreen.material).not.toBe(whiteScreenRawMat);
+    expect((whiteScreen.material as THREE.MeshStandardMaterial).map).toBe(lcdCtrl.texture);
+    expect(coordinator.phoneRoot).toBe(gltfRoot);
+    expect(coordinator.activeScreenMesh).toBe(whiteScreen);
+    expect(coordinator.activeFrontGlassMesh).toBe(whiteGlass);
+    expect(coordinator.ultraTransmissionActive).toBe(true);
+    expect(coordinator.shadowDirty).toBe(true);
+    expect(coordinator.stageDirty).toBe(true);
+    expect(coordinator.gtaoExcludedObjects).toContain(whiteGlass);
+
+    lcdCtrl.dispose();
+    blackOnlyTex.dispose();
     geom.dispose();
   });
 });
