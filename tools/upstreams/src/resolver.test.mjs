@@ -34,9 +34,9 @@ test('按语义版本降序选择，跳过不兼容、未发布、平台不全�
   assert.deepEqual(select('0.3.0'), []);
 });
 test('重放锁文件必须匹配桌面提交、仓库、版本、五平台摘要和两项契约', () => {
-  const [emulator] = candidates('emulator', policy.emulator, [release('0.2.6')]);
+  const [emulator] = candidates('emulator', policy.emulator, [release('0.2.7')]);
   const [blender] = candidates('blender', policy.blender, [
-    { tag_name: 'v1.0.1', assets: [{ name: 'bbk-i518-web-1.0.1.zip', digest: sha }] },
+    { tag_name: 'v1.1.0', assets: [{ name: 'bbk-i518-web-1.1.0.zip', digest: sha }] },
   ]);
   const lock = {
     schema: 1,
@@ -44,7 +44,7 @@ test('重放锁文件必须匹配桌面提交、仓库、版本、五平台摘�
     emulator: { ...emulator, commit, fixtures: sha, protocolVersion: '1.0' },
     blender: { ...blender, commit, manifestVersion: 1 },
   };
-  assert.equal(validateLock(policy, lock, commit).emulator.version, '0.2.6');
+  assert.equal(validateLock(policy, lock, commit).emulator.version, '0.2.7');
   for (const change of [
     (v) => (v.desktop.commit = '2'.repeat(40)),
     (v) => (v.blender.repo = 'other'),
