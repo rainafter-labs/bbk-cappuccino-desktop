@@ -1,6 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { resolveTooltipPosition, shouldSuppressTooltipTarget } from '@/components/NativeTooltipHost';
 import { TopControlBar } from '@/components/TopControlBar';
 import {
   classifyNativeShortcut,
@@ -125,5 +126,44 @@ describe('useNativeAppGuard: 原生应用防网页破绽与快捷键裁决', () 
     expect(html).not.toContain(' title="');
     expect(html).toContain('data-native-tooltip=');
     expect(html).toContain('data-native-shortcut="Ctrl+,"');
+  });
+
+  it('clamps tooltip coordinates inside viewport bounds for wide labels, corner buttons, and bottom edges', () => {
+    const viewport = { width: 1000, height: 700 };
+
+    // 右上角按钮（如设置关闭按钮或工具栏设置按钮）配宽气泡时应钳制在右安全边距内，不溢出裁切
+    const rightCorner = resolveTooltipPosition(
+      { left: 944, right: 984, top: 16, bottom: 56, width: 40 },
+      { width: 160, height: 30 },
+      viewport,
+    );
+    expect(rightCorner).toEqual({ left: 828, top: 64 });
+
+    // 设置页内超长路径/仓库 URL 气泡靠近左边缘时应钳制在左安全边距内
+    const leftLong = resolveTooltipPosition(
+      { left: 20, right: 120, top: 200, bottom: 244, width: 100 },
+      { width: 320, height: 30 },
+      viewport,
+    );
+    expect(leftLong).toEqual({ left: 12, top: 252 });
+
+    // 底部空间不足时应自动翻转至目标上方
+    const nearBottom = resolveTooltipPosition(
+      { left: 450, right: 550, top: 650, bottom: 684, width: 100 },
+      { width: 140, height: 30 },
+      viewport,
+    );
+    expect(nearBottom).toEqual({ left: 430, top: 612 });
+  });
+
+  it('suppresses native tooltips on expanded popup triggers to avoid overlapping open menus or popovers', () => {
+    const makeEl = (attrs: Record<string, string>) => ({
+      getAttribute: (name: string) => attrs[name] ?? null,
+      hasAttribute: (name: string) => name in attrs,
+    });
+
+    expect(shouldSuppressTooltipTarget(makeEl({ 'aria-expanded': 'false' }))).toBe(false);
+    expect(shouldSuppressTooltipTarget(makeEl({ 'aria-expanded': 'true' }))).toBe(true);
+    expect(shouldSuppressTooltipTarget(makeEl({ 'data-open': '' }))).toBe(true);
   });
 });
