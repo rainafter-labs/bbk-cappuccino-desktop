@@ -17,10 +17,68 @@ export const KEY_PRESS_TILT_RAD = 0.038;
 /** 独立单键（数字键 / OK 键）按压时的轻微仰俯微倾角（0.014 rad ≈ 0.80°），带动正面高光反馈 */
 export const KEY_SINGLE_PRESS_TILT_RAD = 0.014;
 
+const tempFrontNormalWorld = new THREE.Vector3();
+
 /** 按键目标映射表（同时保存按 Mesh 查表与线性遍历列表） */
 export interface KeyTargetsCollection {
   byMesh: Map<THREE.Object3D, KeyTarget>;
   list: KeyTarget[];
+}
+
+/**
+ * 判断 3D 对象及其全部祖先节点是否均处于可见状态。
+ * // Why: Three.js `Raycaster.intersectObject(group, true)` 默认不会跳过 `visible === false` 的对象或子树，
+ * // 而 `gltfRoot` 同时挂载了黑白双变体根节点（非当前变体仅设置 `visible = false`）及合批前隐藏的原网格，
+ * // 射线交点序列会混入隐藏变体与隐藏网格，必须按完整祖先链过滤后才能做遮挡判定。
+ */
+export function isObjectEffectivelyVisible(obj: THREE.Object3D | null): boolean {
+  let cur: THREE.Object3D | null = obj;
+  while (cur) {
+    if (!cur.visible) return false;
+    cur = cur.parent;
+  }
+  return true;
+}
+
+/**
+ * 判断射线是否从手机正面（`phoneRoot` 局部 `+Z` 侧）射入。
+ * // Why: i518 实体按键全部位于机身正面 `+Z`；结合壳体遮挡阻断与正面朝向校验双层防线，
+ * // 彻底杜绝从背面或极端掠射角穿透后盖/缝隙误触正面键盘。
+ */
+export function isRayFromPhoneFront(phoneRoot: THREE.Object3D, rayDirectionWorld: THREE.Vector3): boolean {
+  phoneRoot.updateWorldMatrix(true, false);
+  tempFrontNormalWorld.set(0, 0, 1).transformDirection(phoneRoot.matrixWorld);
+  return tempFrontNormalWorld.dot(rayDirectionWorld) < 0;
+}
+
+/**
+ * 结合最近可见命中遮挡关系与正面朝向校验，解析本次射线拾取是否合法命中按键目标。
+ * 会自动忽略隐藏变体或已合批隐藏网格；若最近可见交点为非按键壳体（如后盖、中框、前玻璃）或射线来自机身背面，返回 `null`。
+ */
+export function resolveVisibleKeyTarget(
+  keyTargets: KeyTargetsCollection,
+  hitObject: THREE.Object3D,
+  phoneRoot: THREE.Object3D,
+  rayDirectionWorld: THREE.Vector3,
+  intersections?: readonly { object: THREE.Object3D }[],
+): KeyTarget | null {
+  if (!isObjectEffectivelyVisible(hitObject)) {
+    return null;
+  }
+  if (intersections && intersections.length > 0) {
+    const firstVisibleHit = intersections.find((hit) => isObjectEffectivelyVisible(hit.object));
+    if (!firstVisibleHit || firstVisibleHit.object !== hitObject) {
+      return null;
+    }
+  }
+  const target = keyTargets.byMesh.get(hitObject);
+  if (!target) {
+    return null;
+  }
+  if (!isRayFromPhoneFront(phoneRoot, rayDirectionWorld)) {
+    return null;
+  }
+  return target;
 }
 
 /** 切换白机/黑机根节点可见性 */

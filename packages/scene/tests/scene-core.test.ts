@@ -15,6 +15,8 @@ import {
   hideUnpreparedPhoneRoot,
   initializePhoneModelInScene,
   installSmoothPcfShadowPatch,
+  isObjectEffectivelyVisible,
+  isRayFromPhoneFront,
   KEY_PRESS_DEPTH_METERS,
   KEY_PRESS_TILT_RAD,
   KEY_SINGLE_PRESS_TILT_RAD,
@@ -25,6 +27,7 @@ import {
   renderLcdFastPathWithStencil,
   resolveEffectiveDpr,
   resolveSemanticKeyFromHit,
+  resolveVisibleKeyTarget,
   sceneModeToPersistedCameraMode,
   sceneStateMachine,
   stepKeyAnimations,
@@ -65,6 +68,76 @@ describe('@bbk-cappuccino/scene core interaction & LCD texture', () => {
 
     const key5 = makeDummyKeyTarget('5');
     expect(resolveSemanticKeyFromHit(key5, key5.capObj, new THREE.Vector3(0, 0, 0))).toBe('5');
+  });
+
+  it('blocks keypad hits occluded by back cover/shell or cast from behind the phone', () => {
+    const phoneRoot = new THREE.Group();
+    const backCover = new THREE.Mesh();
+    backCover.name = 'i518_White_BackCover';
+    const key5 = makeDummyKeyTarget('5');
+    phoneRoot.add(backCover, key5.capObj, key5.baseObj);
+    phoneRoot.updateMatrixWorld(true);
+
+    const targets = {
+      byMesh: new Map<THREE.Object3D, KeyTarget>([
+        [key5.capObj, key5],
+        [key5.baseObj, key5],
+      ]),
+      list: [key5],
+    };
+
+    const frontRayDir = new THREE.Vector3(0, 0, -1);
+    const backRayDir = new THREE.Vector3(0, 0, 1);
+
+    // 1. 正面直接命中按键且无更近遮挡物 -> 允许触发
+    expect(isRayFromPhoneFront(phoneRoot, frontRayDir)).toBe(true);
+    expect(resolveVisibleKeyTarget(targets, key5.capObj, phoneRoot, frontRayDir, [{ object: key5.capObj }])).toBe(key5);
+
+    // 2. 背面点击：先命中后盖再穿透到按键 -> 无论回调哪个交点均必须拦截
+    expect(isRayFromPhoneFront(phoneRoot, backRayDir)).toBe(false);
+    const backIntersections = [{ object: backCover }, { object: key5.baseObj }, { object: key5.capObj }];
+    expect(resolveVisibleKeyTarget(targets, backCover, phoneRoot, backRayDir, backIntersections)).toBeNull();
+    expect(resolveVisibleKeyTarget(targets, key5.baseObj, phoneRoot, backRayDir, backIntersections)).toBeNull();
+    expect(resolveVisibleKeyTarget(targets, key5.capObj, phoneRoot, backRayDir, [{ object: key5.capObj }])).toBeNull();
+
+    // 3. 即使正面射线先被非按键壳体遮挡（例如前框），也不得穿透命中后方按键
+    expect(
+      resolveVisibleKeyTarget(targets, key5.capObj, phoneRoot, frontRayDir, [
+        { object: backCover },
+        { object: key5.capObj },
+      ]),
+    ).toBeNull();
+
+    // 4. 忽略隐藏变体子树（如隐藏的 Root_BBK_i518_Black 先于可见白机按键命中）与合批隐藏网格
+    const hiddenBlackRoot = new THREE.Group();
+    hiddenBlackRoot.visible = false;
+    const hiddenBlackKey5 = new THREE.Mesh();
+    hiddenBlackKey5.name = 'i518_Black_Key_5_CrystalCap';
+    hiddenBlackRoot.add(hiddenBlackKey5);
+    phoneRoot.add(hiddenBlackRoot);
+    phoneRoot.updateMatrixWorld(true);
+
+    expect(isObjectEffectivelyVisible(hiddenBlackKey5)).toBe(false);
+    expect(isObjectEffectivelyVisible(key5.capObj)).toBe(true);
+    expect(
+      resolveVisibleKeyTarget(targets, hiddenBlackKey5, phoneRoot, frontRayDir, [
+        { object: hiddenBlackKey5 },
+        { object: key5.capObj },
+      ]),
+    ).toBeNull();
+    expect(
+      resolveVisibleKeyTarget(targets, key5.capObj, phoneRoot, frontRayDir, [
+        { object: hiddenBlackKey5 },
+        { object: key5.capObj },
+      ]),
+    ).toBe(key5);
+
+    // 5. 机身绕 Y 轴旋转 180° 后，正面法线翻转至 -Z，此时 +Z 方向射线才算正面射入
+    phoneRoot.rotation.y = Math.PI;
+    phoneRoot.updateMatrixWorld(true);
+    expect(isRayFromPhoneFront(phoneRoot, backRayDir)).toBe(true);
+    expect(isRayFromPhoneFront(phoneRoot, frontRayDir)).toBe(false);
+    expect(resolveVisibleKeyTarget(targets, key5.capObj, phoneRoot, backRayDir, [{ object: key5.capObj }])).toBe(key5);
   });
 
   it('animates key depression to calibrated 0.21 mm depth, tilts single keys subtly, and converges back to rest pose', () => {

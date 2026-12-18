@@ -9,7 +9,13 @@ import {
   initializePhoneModelInScene,
   syncPhoneVariantInScene,
 } from '@/components/phoneModelInit';
-import { buildKeyTargets, resolveSemanticKeyFromHit, stepKeyAnimations } from '@/interaction/keypadHit';
+import {
+  buildKeyTargets,
+  isObjectEffectivelyVisible,
+  resolveSemanticKeyFromHit,
+  resolveVisibleKeyTarget,
+  stepKeyAnimations,
+} from '@/interaction/keypadHit';
 import type { AppliedMaterialsHandle } from '@/materials/i518Materials';
 import { LcdTextureController } from '@/materials/lcdTexture';
 import { FpsMetricsTracker } from '@/metrics/fpsTracker';
@@ -294,9 +300,13 @@ export function PhoneModelRig({
   });
 
   const handlePointerDown = (e: ThreeEvent<PointerEvent>) => {
-    const target = keyTargets.byMesh.get(e.object);
-    if (!target) return;
+    // Why: Three.js Raycaster 不会跳过 `visible === false` 的隐藏变体子树（如隐藏的黑机节点）或合批前原网格，
+    // 必须先放行不可见交点，仅在命中首个真正可见的机身网格后再调用 stopPropagation 阻断背面穿透；
+    // R3F 的 stopPropagation 仅作用于 3D 射线冒泡，不会阻断 CameraControls 绑定在 canvas 上的原生 DOM 拖拽旋转。
+    if (!isObjectEffectivelyVisible(e.object)) return;
     e.stopPropagation();
+    const target = resolveVisibleKeyTarget(keyTargets, e.object, gltfRoot, e.ray.direction, e.intersections);
+    if (!target) return;
     const semanticKey = resolveSemanticKeyFromHit(target, e.object, e.point);
     pressedPointerKeys.current.set(e.pointerId, { semanticKey, keyId: target.keyId });
     onKeyPointerActiveChange?.(true);
@@ -316,12 +326,14 @@ export function PhoneModelRig({
   };
 
   const handlePointerMove = (e: ThreeEvent<PointerEvent>) => {
-    const target = keyTargets.byMesh.get(e.object);
+    // Why: 同样先跳过隐藏变体/合批隐藏网格，仅在首个可见网格处阻断射线穿透，避免鼠标穿过后盖触发正面按键光标。
+    if (!isObjectEffectivelyVisible(e.object)) return;
+    e.stopPropagation();
+    const target = resolveVisibleKeyTarget(keyTargets, e.object, gltfRoot, e.ray.direction, e.intersections);
     if (!target) {
       setCursorHover(null);
       return;
     }
-    e.stopPropagation();
     const semanticKey = resolveSemanticKeyFromHit(target, e.object, e.point);
     setCursorHover(semanticKey);
   };
