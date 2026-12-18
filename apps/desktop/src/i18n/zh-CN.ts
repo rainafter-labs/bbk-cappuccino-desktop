@@ -109,7 +109,7 @@ export const ZH_CN_MESSAGES = {
   kernelStatusLabel: '运行状态',
   kernelConnectedLabel: '已连接',
   kernelDisconnectedLabel: '未连接',
-  keypadHelp: '点按按键 · 拖拽旋转 · 双击或按 F 复位 · 按住 Alt 看键位',
+  keypadHelp: '点按按键 · 拖拽旋转 · 按 F 复位 · 按住 Alt 看键位',
   hoverKeyPrefix: '按键',
   noFirmwareNote: '尚未选择固件目录，请先在「固件」页签选择文件夹。',
   phaseError: '启动失败',

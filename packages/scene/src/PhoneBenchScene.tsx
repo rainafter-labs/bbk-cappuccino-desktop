@@ -56,7 +56,6 @@ export function PhoneBenchScene(props: PhoneBenchSceneProps) {
     benchmarkSpin = false,
   } = props;
 
-  const isHoveringKeyRef = useRef(false);
   const backdropCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const [pointerLockedByKey, setPointerLockedByKey] = useState(false);
   const [devicePixelRatio] = useState(() =>
@@ -84,12 +83,6 @@ export function PhoneBenchScene(props: PhoneBenchSceneProps) {
     onCameraModeChange?.('inspect');
     onSceneModeChange?.('inspect');
   }, [onCameraModeChange, onSceneModeChange]);
-
-  const handleDoubleClickToggle = useCallback(() => {
-    const next = resolvedSceneMode === 'inspect' ? 'use' : 'inspect';
-    onCameraModeChange?.(next);
-    onSceneModeChange?.(next);
-  }, [resolvedSceneMode, onCameraModeChange, onSceneModeChange]);
 
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%' }}>
@@ -152,7 +145,6 @@ export function PhoneBenchScene(props: PhoneBenchSceneProps) {
             latestFrame={latestFrame}
             subscribeFrames={subscribeFrames}
             activePressedKeys={activePressedKeys}
-            isHoveringKeyRef={isHoveringKeyRef}
             onKeyInteraction={onKeyInteraction}
             onHoveredKeyChange={onHoveredKeyChange}
             onKeyPointerActiveChange={setPointerLockedByKey}
@@ -167,9 +159,7 @@ export function PhoneBenchScene(props: PhoneBenchSceneProps) {
             cameraPreset={cameraPreset}
             cameraViewNonce={cameraViewNonce}
             pointerLockedByKey={pointerLockedByKey}
-            isHoveringKeyRef={isHoveringKeyRef}
             onEnterInspectByDrag={handleEnterInspectByDrag}
-            onDoubleClickToggle={handleDoubleClickToggle}
           />
 
           <AdaptiveQualityMonitor quality={quality} onPerfDegrade={onPerfDegrade} />

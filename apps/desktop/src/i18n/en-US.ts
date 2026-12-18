@@ -112,7 +112,7 @@ export const EN_US_MESSAGES: AppMessages = {
   kernelStatusLabel: 'Status',
   kernelConnectedLabel: 'Connected',
   kernelDisconnectedLabel: 'Disconnected',
-  keypadHelp: 'Click keys · Drag to orbit · Double-click or F to reset · Hold Alt for hints',
+  keypadHelp: 'Click keys · Drag to orbit · Press F to reset · Hold Alt for hints',
   hoverKeyPrefix: 'Key',
   noFirmwareNote: 'No firmware folder selected. Choose one in Firmware first.',
   phaseError: 'Boot Failed',

@@ -25,7 +25,6 @@ const tempCamDir = new THREE.Vector3();
 export interface PhoneModelRigProps extends Omit<PhoneBenchSceneProps, 'glbUrl' | 'manifest'> {
   gltfRoot: THREE.Group;
   manifest: I518ManifestV1;
-  isHoveringKeyRef: React.MutableRefObject<boolean>;
   onKeyPointerActiveChange?: (active: boolean) => void;
 }
 
@@ -51,7 +50,6 @@ export function PhoneModelRig({
   onMetrics,
   onFrameRendered,
   benchmarkSpin,
-  isHoveringKeyRef,
 }: PhoneModelRigProps) {
   const { gl, scene, invalidate } = useThree();
   const vibGroupRef = useRef<THREE.Group>(null);
@@ -79,7 +77,6 @@ export function PhoneModelRig({
   const lcdController = useMemo(() => new LcdTextureController(manifest.screen.uvFlipY), [manifest.screen.uvFlipY]);
 
   const setCursorHover = (semanticKey: string | null) => {
-    isHoveringKeyRef.current = semanticKey !== null;
     if (lastHoveredSemanticRef.current !== semanticKey) {
       lastHoveredSemanticRef.current = semanticKey;
       onHoveredKeyChange?.(semanticKey);

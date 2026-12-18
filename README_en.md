@@ -57,7 +57,7 @@ flowchart LR
 
 ### 2. Camera State Machine, Keyboard & Gamepad Input (`packages/scene`, `packages/devices/i518`, `apps/desktop`)
 
-- **3-State Camera Machine** ([sceneStateMachine.ts](packages/scene/src/camera/sceneStateMachine.ts), [PhoneCameraRig.tsx](packages/scene/src/camera/PhoneCameraRig.tsx)): XState v5 manages `onboarding / use / inspect` (legacy `classic2d` / `desk` settings fields migrate back to 3D `use` view in [settings.rs](apps/desktop/src-tauri/src/settings.rs)). Opens in the front `use` view; dragging the phone or backdrop switches to 360° `inspect` orbit, while pressing `F` or double-clicking empty space returns smoothly to `use`. Top bar offers **Front / Back / Side / Bottom** presets and **White / Black** switching.
+- **3-State Camera Machine** ([sceneStateMachine.ts](packages/scene/src/camera/sceneStateMachine.ts), [PhoneCameraRig.tsx](packages/scene/src/camera/PhoneCameraRig.tsx)): XState v5 manages `onboarding / use / inspect` (legacy `classic2d` / `desk` settings fields migrate back to 3D `use` view in [settings.rs](apps/desktop/src-tauri/src/settings.rs)). Opens in the front `use` view; dragging the phone or backdrop switches to 360° `inspect` orbit, while pressing `F` returns smoothly to `use`. Top bar offers **Front / Back / Side / Bottom** presets and **White / Black** switching.
 - **Keyboard & `Alt` Keycap Overlay** ([useKeyboardMapping.ts](apps/desktop/src/hooks/useKeyboardMapping.ts), [KeyHintOverlay.tsx](packages/scene/src/components/KeyHintOverlay.tsx)): maps physical `KeyboardEvent.code` values (layout- and IME-independent) while automatically ignoring events when inputs or menus hold focus; holding `Alt` projects current PC keycap labels directly onto the 3D phone keys.
 - **Plug-and-Play Gamepad** ([useGamepadMapping.ts](apps/desktop/src/hooks/useGamepadMapping.ts)): activates `requestAnimationFrame` polling only while at least one gamepad reports `connected === true` (zero polling overhead otherwise).
 
@@ -140,7 +140,7 @@ pnpm build && pnpm typecheck
 
 ## Controls & Keymaps
 
-- **Camera**: Starts in front `Use` view; drag the phone or backdrop to enter 360° `Inspect` orbit; press **`F`** or **double-click empty space** to return to `Use`; hold **`Alt`** to display PC keycap hints over the 3D keypad.
+- **Camera**: Starts in front `Use` view; drag the phone or backdrop to enter 360° `Inspect` orbit; press **`F`** to return to `Use`; hold **`Alt`** to display PC keycap hints over the 3D keypad.
 - **Keyboard & Gamepad**: Includes **Standard PC** (default), **Numpad Focus**, and **WASD Layout** presets ([keymapPresets.ts](packages/devices/i518/src/keymapPresets.ts)), plus per-key rebinding with conflict detection in Settings:
 
 | Phone Key                        | Standard PC (Default)             | Numpad Focus                              | WASD Layout               | Gamepad (Xbox / PS)                         |

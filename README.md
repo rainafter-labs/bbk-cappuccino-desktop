@@ -57,7 +57,7 @@ flowchart LR
 
 ### 2. 视角状态机、键位与手柄输入（`packages/scene` · `packages/devices/i518` · `apps/desktop`）
 
-- **三态视角机**（[sceneStateMachine.ts](packages/scene/src/camera/sceneStateMachine.ts) · [PhoneCameraRig.tsx](packages/scene/src/camera/PhoneCameraRig.tsx)）：使用 XState v5 管理 `onboarding / use / inspect` 三态（旧版配置中的 `classic2d` / `desk` 字段会在启动加载 [settings.rs](apps/desktop/src-tauri/src/settings.rs) 时自动迁移回 3D `use` 视角）。默认处于正面可操作的 `use` 视角，拖拽机模或背景切入 `inspect` 360° 自由环绕，按 `F` 键或双击空白处平滑回正，右上角菜单提供 **正面 / 背面 / 侧面 / 底部** 预设跳转与 **白 / 黑** 变体切换。
+- **三态视角机**（[sceneStateMachine.ts](packages/scene/src/camera/sceneStateMachine.ts) · [PhoneCameraRig.tsx](packages/scene/src/camera/PhoneCameraRig.tsx)）：使用 XState v5 管理 `onboarding / use / inspect` 三态（旧版配置中的 `classic2d` / `desk` 字段会在启动加载 [settings.rs](apps/desktop/src-tauri/src/settings.rs) 时自动迁移回 3D `use` 视角）。默认处于正面可操作的 `use` 视角，拖拽机模或背景切入 `inspect` 360° 自由环绕，按 `F` 键平滑回正，右上角菜单提供 **正面 / 背面 / 侧面 / 底部** 预设跳转与 **白 / 黑** 变体切换。
 - **键盘与 `Alt` 提示浮层**（[useKeyboardMapping.ts](apps/desktop/src/hooks/useKeyboardMapping.ts) · [KeyHintOverlay.tsx](packages/scene/src/components/KeyHintOverlay.tsx)）：基于 `KeyboardEvent.code` 绑定物理键位（规避中文输入法或非美式布局干扰），在输入框/菜单打开时自动隔离不拦截；按住 `Alt` 会在 3D 按键上方实时投影当前绑定的 PC 键帽标签。
 - **即插即用游戏手柄**（[useGamepadMapping.ts](apps/desktop/src/hooks/useGamepadMapping.ts)）：仅在检测到真实手柄连接时激活 `requestAnimationFrame` 轮询，无手柄时零轮询开销。
 
@@ -140,7 +140,7 @@ pnpm build && pnpm typecheck
 
 ## 操控与键位预设
 
-- **视角操控**：默认正面 `Use` 视角；拖拽机身或背景进入 `Inspect` 360° 自由检视；按 **`F`** 或 **双击空白区域** 回到正面 `Use` 视角；按住 **`Alt`** 显示 3D 键帽提示浮层。
+- **视角操控**：默认正面 `Use` 视角；拖拽机身或背景进入 `Inspect` 360° 自由检视；按 **`F`** 回到正面 `Use` 视角；按住 **`Alt`** 显示 3D 键帽提示浮层。
 - **键盘映射**：内置 **标准 PC（默认）**、**小键盘优先**、**WASD 游戏手位** 三套预设（[keymapPresets.ts](packages/devices/i518/src/keymapPresets.ts)），设置「键位」页签支持逐键覆写与冲突检测：
 
 | 手机语义键                       | 标准 PC（默认）                   | 小键盘优先                                | WASD 游戏手位           | 手柄（Xbox / PS 映射）                      |

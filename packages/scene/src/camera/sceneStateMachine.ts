@@ -21,7 +21,7 @@ const INITIAL_CONTEXT: SceneMachineContext = {
 /**
  * 高级棚拍场景与机模状态机（XState v5）。
  * // Why: 收口为 `onboarding / use / inspect` 三态，默认进入正面可操作棚拍 `use` 视角，
- * // 拖拽进入 `inspect` 360° 自由检视，双击或按 F 一键回正。
+ * // 拖拽进入 `inspect` 360° 自由检视，按 F 一键回正。
  */
 export const sceneStateMachine = setup({
   types: {

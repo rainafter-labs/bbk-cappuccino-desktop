@@ -10,9 +10,7 @@ export interface PhoneCameraRigProps {
   cameraPreset?: I518InspectPreset;
   cameraViewNonce?: number;
   pointerLockedByKey: boolean;
-  isHoveringKeyRef: React.RefObject<boolean>;
   onEnterInspectByDrag?: () => void;
-  onDoubleClickToggle?: () => void;
 }
 
 function resolveCameraPresetName(sceneMode: SceneMode, cameraPreset?: I518InspectPreset): I518CameraPresetName {
@@ -24,19 +22,17 @@ function resolveCameraPresetName(sceneMode: SceneMode, cameraPreset?: I518Inspec
 
 /**
  * 基于 `CameraControls` 的棚拍相机控制器（支持 Use 正面操作视角与 Inspect 360° 自由检视及焦距平滑渐变）。
- * // Why: 拖拽机身时自动切入自由环绕并抑制自动回弹，双击空白处或按 F 一键回正至 Use 棚拍视角。
+ * // Why: 拖拽机身时自动切入自由环绕并抑制自动回弹，按 F 或通过顶部菜单一键回正至 Use 棚拍视角。
  */
 export function PhoneCameraRig({
   sceneMode,
   cameraPreset,
   cameraViewNonce = 0,
   pointerLockedByKey,
-  isHoveringKeyRef,
   onEnterInspectByDrag,
-  onDoubleClickToggle,
 }: PhoneCameraRigProps) {
   const controlsRef = useRef<CameraControls | null>(null);
-  const { gl, invalidate } = useThree();
+  const { invalidate } = useThree();
   const suppressNextAutoMoveRef = useRef(false);
   const initializedRef = useRef(false);
   const dragStartAnglesRef = useRef<{ azimuth: number; polar: number } | null>(null);
@@ -72,19 +68,6 @@ export function PhoneCameraRig({
       animate,
     );
   }, [transitionKey, preset]);
-
-  useEffect(() => {
-    if (!onDoubleClickToggle) return;
-    const dom = gl.domElement;
-    const onDoubleClick = () => {
-      if (isHoveringKeyRef.current) return;
-      onDoubleClickToggle();
-    };
-    dom.addEventListener('dblclick', onDoubleClick);
-    return () => {
-      dom.removeEventListener('dblclick', onDoubleClick);
-    };
-  }, [gl, isHoveringKeyRef, onDoubleClickToggle]);
 
   useFrame((state, delta) => {
     const cam = state.camera;
