@@ -15,10 +15,10 @@
 
 ## 实机截图
 
-|                                                                 |                                                       |                                                             |
-| :-------------------------------------------------------------: | :---------------------------------------------------: | :---------------------------------------------------------: |
-|             ![主界面](docs/assets/app-main-use.png)             | ![白色机身反光](docs/assets/app-white-reflection.png) | ![屏幕内腔特写](docs/assets/closeup-white-screen-bezel.png) |
-| ![键盘背光特写](docs/assets/closeup-black-keypad-backlight.png) | ![背面镜头特写](docs/assets/closeup-back-camera.png)  |      ![显示设置](docs/assets/app-settings-display.png)      |
+|                                                                 |                                                       |                                                                 |
+| :-------------------------------------------------------------: | :---------------------------------------------------: | :-------------------------------------------------------------: |
+|             ![主界面](docs/assets/app-main-use.png)             | ![白色机身反光](docs/assets/app-white-reflection.png) | ![非全贴合屏幕特写](docs/assets/closeup-white-screen-bezel.png) |
+| ![键盘背光特写](docs/assets/closeup-black-keypad-backlight.png) | ![背面镜头特写](docs/assets/closeup-back-camera.png)  |        ![电池设置](docs/assets/app-settings-battery.png)        |
 
 ## 四仓库边界与协议契约
 

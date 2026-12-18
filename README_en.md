@@ -15,10 +15,10 @@ Cross-platform desktop application for the **bbk-cappuccino** project, built wit
 
 ## Screenshots
 
-|                                                                             |                                                             |                                                                     |
-| :-------------------------------------------------------------------------: | :---------------------------------------------------------: | :-----------------------------------------------------------------: |
-|                 ![Main View](docs/assets/app-main-use.png)                  |  ![White Reflection](docs/assets/app-white-reflection.png)  | ![Screen Bezel Closeup](docs/assets/closeup-white-screen-bezel.png) |
-| ![Keypad Backlight Closeup](docs/assets/closeup-black-keypad-backlight.png) | ![Rear Camera Closeup](docs/assets/closeup-back-camera.png) |      ![Display Settings](docs/assets/app-settings-display.png)      |
+|                                                                             |                                                             |                                                                             |
+| :-------------------------------------------------------------------------: | :---------------------------------------------------------: | :-------------------------------------------------------------------------: |
+|                 ![Main View](docs/assets/app-main-use.png)                  |  ![White Reflection](docs/assets/app-white-reflection.png)  | ![Non-Laminated Screen Closeup](docs/assets/closeup-white-screen-bezel.png) |
+| ![Keypad Backlight Closeup](docs/assets/closeup-black-keypad-backlight.png) | ![Rear Camera Closeup](docs/assets/closeup-back-camera.png) |          ![Battery Settings](docs/assets/app-settings-battery.png)          |
 
 ## Four-Repo Boundary & Protocol Contracts
 
