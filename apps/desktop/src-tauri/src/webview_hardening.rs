@@ -134,6 +134,11 @@ fn configure_linux_webkitgtk<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>
             _ => webkit2gtk::glib::Propagation::Proceed,
         });
 
+        // Why: 触摸屏双指捏合发送的是 GDK_TOUCH_* 而非 TouchpadPinch，WebKitGTK 内部经由
+        // `wk-view-zoom-gesture`（GtkGestureZoom）直接驱动 Visual Viewport 缩放；必须禁用该手势控制器，
+        // 同时保留原始触摸事件传递给前端 PointerEvent，确保 3D 画布双指缩放相机继续正常响应。
+        disable_webkitgtk_zoom_gesture(&webview);
+
         webview.connect_permission_request(|_wv, req| {
             if req.is::<UserMediaPermissionRequest>() {
                 log::info!("[linux:wry] Allowing UserMediaPermissionRequest");
@@ -144,6 +149,72 @@ fn configure_linux_webkitgtk<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>
         });
     }) {
         log::warn!("[linux:wry] Failed to configure WebKitGTK webview settings: {err}");
+    }
+}
+
+/// 禁用 WebKitGTK 内部挂载在 `WebKitWebViewBase` 上的原生 `GtkGestureZoom`（`wk-view-zoom-gesture`）。
+///
+/// Why: 通过 `GType` 校验确认对象合法后，同时停用其 GTK 传播阶段并用 `g_signal_handlers_block_matched`
+/// 阻塞关键手势信号（而非销毁信号处理器），既阻止 WebKit 手动转发路径触发整页缩放，又保证析构期断开信号安全无警告。
+#[cfg(all(target_os = "linux", feature = "runtime-wry"))]
+fn disable_webkitgtk_zoom_gesture(webview: &webkit2gtk::WebView) {
+    use gtk::prelude::EventControllerExt;
+    use webkit2gtk::glib::gobject_ffi;
+    use webkit2gtk::glib::object::ObjectType;
+    use webkit2gtk::glib::translate::{from_glib_none, IntoGlib};
+    use webkit2gtk::glib::types::StaticType;
+
+    // SAFETY: `webview` 为有效 GObject，`g_object_get_data` 仅借用内部数据指针；
+    // 随后通过 `g_type_check_instance_is_a` 校验实例确为 `GtkGestureZoom` 后再操作其传播阶段与信号阻塞。
+    unsafe {
+        let key = b"wk-view-zoom-gesture\0";
+        let raw_ptr = gobject_ffi::g_object_get_data(
+            webview.as_ptr() as *mut gobject_ffi::GObject,
+            key.as_ptr().cast(),
+        );
+        if raw_ptr.is_null() {
+            log::debug!("[linux:wry] wk-view-zoom-gesture not present on WebKitWebView");
+            return;
+        }
+
+        let zoom_gtype = gtk::GestureZoom::static_type().into_glib();
+        if gobject_ffi::g_type_check_instance_is_a(
+            raw_ptr as *mut gobject_ffi::GTypeInstance,
+            zoom_gtype,
+        ) == 0
+        {
+            log::warn!("[linux:wry] wk-view-zoom-gesture is not a GtkGestureZoom; skipping");
+            return;
+        }
+
+        let gesture: gtk::GestureZoom = from_glib_none(raw_ptr as *mut gtk::ffi::GtkGestureZoom);
+        gesture.set_propagation_phase(gtk::PropagationPhase::None);
+
+        let mut blocked_total: u32 = 0;
+        for signal_name in [
+            b"begin\0".as_slice(),
+            b"scale-changed\0".as_slice(),
+            b"update\0".as_slice(),
+            b"end\0".as_slice(),
+        ] {
+            let signal_id = gobject_ffi::g_signal_lookup(signal_name.as_ptr().cast(), zoom_gtype);
+            if signal_id != 0 {
+                blocked_total += gobject_ffi::g_signal_handlers_block_matched(
+                    raw_ptr as *mut gobject_ffi::GObject,
+                    gobject_ffi::G_SIGNAL_MATCH_ID,
+                    signal_id,
+                    0,
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                );
+            }
+        }
+
+        log::info!(
+            "[linux:wry] Disabled WebKitGTK native GtkGestureZoom (blocked {} handlers)",
+            blocked_total
+        );
     }
 }
 
@@ -175,6 +246,7 @@ fn configure_windows_webview2<R: tauri::Runtime>(window: &tauri::WebviewWindow<R
                     let _ = settings.SetAreDefaultContextMenusEnabled(false);
                     let _ = settings.SetIsBuiltInErrorPageEnabled(false);
                     let _ = settings.SetIsStatusBarEnabled(false);
+                    let _ = settings.SetIsZoomControlEnabled(false);
                     let _ = settings.SetAreDevToolsEnabled(cfg!(debug_assertions));
                 }
             }

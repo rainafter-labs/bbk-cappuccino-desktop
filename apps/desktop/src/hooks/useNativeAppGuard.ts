@@ -50,7 +50,7 @@ export function formatShortcutHint(shortcut: string, isMac = detectIsMac()): str
     .replace(/Alt\+/g, '⌥');
 }
 
-/** 判断事件目标是否位于 3D 视口画布内（画布内保留双指/滚轮相机操控，不误伤 3D 检视）。 */
+/** 判断事件目标是否位于 3D 视口画布内。 */
 export function isSceneCanvasTarget(target: EventTarget | null): boolean {
   if (!target || typeof target !== 'object') return false;
   const el = target as { tagName?: string; closest?: (selector: string) => Element | null };
@@ -65,11 +65,15 @@ export function shouldBlockWheelZoom(ev: { ctrlKey?: boolean; metaKey?: boolean 
   return Boolean(ev.ctrlKey || ev.metaKey);
 }
 
-/** 判定多指触摸是否需要拦截（非 3D 画布区域的多指手势一律阻断，避免触发整页视觉视口缩放）。 */
+/**
+ * 判定多指触摸是否需要拦截其默认 `TouchEvent` 行为。
+ * // Why: 3D 视口的 `camera-controls` 完全基于 `PointerEvent` 处理双指缩放/平移而不依赖 `TouchEvent`；
+ * // 若在画布上放行未 `preventDefault()` 的双指 `touchstart`/`touchmove`，WebKitGTK 等内核会将其判定为未消费，
+ * // 进而触发整页视觉视口缩放。因此任意区域的多指触摸一律阻止默认 `TouchEvent`，同时完整保留 3D 相机双指操控。
+ */
 export function shouldBlockMultiTouch(ev: { touches?: { length: number }; target?: EventTarget | null }): boolean {
   const count = ev.touches?.length ?? 0;
-  if (count <= 1) return false;
-  return !isSceneCanvasTarget(ev.target ?? null);
+  return count >= 2;
 }
 
 /**

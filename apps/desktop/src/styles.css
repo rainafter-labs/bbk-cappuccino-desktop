@@ -60,6 +60,12 @@ canvas {
   -webkit-user-select: none;
 }
 
+/* Why: touch-action 为非继承属性，且 camera-controls 在按键锁定禁用时会清空 canvas.style.touchAction，
+   需在画布层持久锁定 touch-action: none，防止触摸屏双指捏合回落到浏览器整页缩放。 */
+canvas {
+  touch-action: none;
+}
+
 /* 仅对真实文本输入与日志查阅区放开文本选择与输入光标 */
 input,
 textarea,
@@ -142,6 +148,7 @@ html.dark[data-window-focused='false'] .settings-shell {
   height: 100%;
   position: relative;
   min-width: 0;
+  touch-action: none;
   background-image: radial-gradient(circle at 50% 48%, #e0e3e7 0%, #c6cbd3 54%, #969da8 100%);
 }
 

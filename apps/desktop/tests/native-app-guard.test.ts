@@ -81,7 +81,7 @@ describe('useNativeAppGuard: 原生应用防网页破绽与快捷键裁决', () 
     expect(classifyNativeShortcut({ key: 'i', metaKey: true, altKey: true }, macProdCtx)).toEqual({ kind: 'block' });
   });
 
-  it('blocks wheel zoom and non-canvas multi-touch gestures while keeping 3D canvas controls intact', () => {
+  it('blocks wheel zoom and all multi-touch TouchEvents to prevent WebView pinch-zoom while allowing single-touch', () => {
     expect(shouldBlockWheelZoom({ ctrlKey: true })).toBe(true);
     expect(shouldBlockWheelZoom({ metaKey: true })).toBe(true);
     expect(shouldBlockWheelZoom({ ctrlKey: false, metaKey: false })).toBe(false);
@@ -101,8 +101,12 @@ describe('useNativeAppGuard: 原生应用防网页破绽与快捷键裁决', () 
     expect(shouldBlockMultiTouch({ touches: { length: 1 }, target: settingsTarget as unknown as EventTarget })).toBe(
       false,
     );
-    expect(shouldBlockMultiTouch({ touches: { length: 2 }, target: canvasTarget as unknown as EventTarget })).toBe(
+    expect(shouldBlockMultiTouch({ touches: { length: 1 }, target: canvasTarget as unknown as EventTarget })).toBe(
       false,
+    );
+    // 3D 画布由 camera-controls 通过 PointerEvent 处理双指相机缩放，此处仍需阻止默认 TouchEvent 避免 WebView 整页缩放
+    expect(shouldBlockMultiTouch({ touches: { length: 2 }, target: canvasTarget as unknown as EventTarget })).toBe(
+      true,
     );
     expect(shouldBlockMultiTouch({ touches: { length: 2 }, target: settingsTarget as unknown as EventTarget })).toBe(
       true,
