@@ -234,4 +234,29 @@ mod tests {
             Color(0xCB, 0xC4, 0xBA, 0xFF)
         );
     }
+
+    #[test]
+    fn default_capability_allows_window_dragging_for_overlay_titlebar() {
+        // Why: macOS Overlay 沉浸式标题栏通过 `data-tauri-drag-region` 调用 `start_dragging`，
+        // 而 `core:default`（含 `core:window:default`）不包含该权限，必须显式授予否则顶部拖拽区失效。
+        let raw = include_str!("../capabilities/default.json");
+        let capability: serde_json::Value =
+            serde_json::from_str(raw).expect("capabilities/default.json must be valid JSON");
+        let windows = capability["windows"]
+            .as_array()
+            .expect("windows must be an array");
+        assert!(
+            windows.iter().any(|w| w.as_str() == Some("main")),
+            "default capability must apply to the main window"
+        );
+        let permissions = capability["permissions"]
+            .as_array()
+            .expect("permissions must be an array");
+        assert!(
+            permissions
+                .iter()
+                .any(|p| p.as_str() == Some("core:window:allow-start-dragging")),
+            "default capability must grant core:window:allow-start-dragging for data-tauri-drag-region"
+        );
+    }
 }
