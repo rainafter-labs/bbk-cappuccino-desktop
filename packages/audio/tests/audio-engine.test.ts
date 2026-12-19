@@ -94,6 +94,7 @@ describe('@bbk-cappuccino/audio', () => {
     const engine = new WebAudioEngine({
       contextFactory: () => mockCtx,
       initialVolume: 0.8,
+      maxCacheEntries: 1,
     });
 
     const replies: Array<{ id: string; has: boolean }> = [];
@@ -129,6 +130,9 @@ describe('@bbk-cappuccino/audio', () => {
     await engine.handleCommand({ type: 'audio_pause', ch: 0 }, replyHas);
     expect(mockCtx.sources[0]?.stopped).toBe(true);
     expect(engine.getSnapshot().channels[0]?.state).toBe('paused');
+
+    // 长曲目暂停后，按键音可能把曲目从 LRU 中淘汰。
+    await engine.handleCommand({ type: 'audio_load', id: 'key', fmt: 0, audioBytes: new Uint8Array([9]) }, replyHas);
 
     await engine.handleCommand({ type: 'audio_resume', ch: 0 }, replyHas);
     expect(mockCtx.sources.length).toBe(2);

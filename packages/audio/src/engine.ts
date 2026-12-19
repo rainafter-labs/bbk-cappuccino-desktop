@@ -22,6 +22,7 @@ interface ChannelSlot {
   remainingLoops: number;
   startedAtCtxTime: number;
   pausedOffsetSec: number;
+  pausedBuffer: AudioBufferLike | null;
   playGen: number;
   gainNode: GainNodeLike | null;
   sourceNode: AudioBufferSourceNodeLike | null;
@@ -77,6 +78,7 @@ export class WebAudioEngine {
       remainingLoops: 0,
       startedAtCtxTime: 0,
       pausedOffsetSec: 0,
+      pausedBuffer: null,
       playGen: 0,
       gainNode: null,
       sourceNode: null,
@@ -341,6 +343,7 @@ export class WebAudioEngine {
     const gen = ++slot.playGen;
     this.stopSourceNode(slot);
     slot.audioId = audioId;
+    slot.pausedBuffer = null;
     slot.volume = clamp01(volume);
     slot.loops = loops;
     slot.remainingLoops = loops > 0 ? loops : 0;
@@ -408,7 +411,9 @@ export class WebAudioEngine {
     if (!slot || slot.state !== 'playing' || !this.ctx) return;
 
     const elapsed = Math.max(0, this.ctx.currentTime - slot.startedAtCtxTime);
-    const buffer = slot.audioId ? this.cache.get(slot.audioId) : undefined;
+    // 正在播放的长曲目可能已被按键音挤出缓存，暂停期间保留源节点的缓冲区。
+    const buffer = slot.sourceNode?.buffer ?? null;
+    slot.pausedBuffer = buffer;
     if (buffer && buffer.duration > 0) {
       slot.pausedOffsetSec = slot.loops < 0 ? elapsed % buffer.duration : Math.min(buffer.duration, elapsed);
     } else {
@@ -425,8 +430,9 @@ export class WebAudioEngine {
     if (!slot || slot.state !== 'paused' || !slot.audioId) return;
 
     const gen = ++slot.playGen;
-    const buffer = await this.resolveBuffer(slot.audioId);
+    const buffer = slot.pausedBuffer ?? (await this.resolveBuffer(slot.audioId));
     if (this.disposed || slot.playGen !== gen || !buffer) return;
+    slot.pausedBuffer = null;
     this.startBufferOnSlot(slot, buffer, slot.pausedOffsetSec, gen);
   }
 
@@ -437,6 +443,7 @@ export class WebAudioEngine {
     this.stopSourceNode(slot);
     slot.state = 'idle';
     slot.audioId = null;
+    slot.pausedBuffer = null;
     slot.pausedOffsetSec = 0;
     slot.remainingLoops = 0;
   }
