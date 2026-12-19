@@ -8,6 +8,7 @@ import type {
   SdPayload,
 } from '@bbk-cappuccino/protocol';
 import { TransportEventHub } from '@/emitter';
+import { AudioAssembler } from '@/audio-assembler';
 import type { EmuAudioCommand, EmuEvent, EmuFrameEvent, EmuTransport } from '@/transport';
 
 const textDecoder = new TextDecoder();
@@ -53,6 +54,7 @@ export class TauriTransport implements EmuTransport {
   readonly kind = 'tauri' as const;
 
   private readonly hub = new TransportEventHub();
+  private readonly audio = new AudioAssembler();
   private bindPromise: Promise<void> | null = null;
 
   private async ensureChannels(): Promise<void> {
@@ -84,6 +86,7 @@ export class TauriTransport implements EmuTransport {
         EmuEvent | { type: 'screenshot_data'; data: { width: number; height: number; fmt: number; data: number[] } }
       >();
       eventCh.onmessage = (ev) => {
+        if (ev.type === 'fatal' || ev.type === 'shutdown_ack') this.audio.reset();
         if (ev.type === 'screenshot_data' && !(ev.data.data instanceof Uint8Array)) {
           this.hub.emitEvent({
             type: 'screenshot_data',
@@ -101,10 +104,20 @@ export class TauriTransport implements EmuTransport {
 
       const audioCh = new Channel<ArrayBuffer>();
       audioCh.onmessage = (buf) => {
-        const cmd = decodeBridgeAudioPacket(buf);
-        if (cmd) {
-          this.hub.emitAudio(cmd);
+        let cmd: EmuAudioCommand | null;
+        try {
+          const packet = decodeBridgeAudioPacket(buf);
+          if (!packet) return;
+          cmd = this.audio.accept(packet);
+        } catch (error) {
+          this.audio.reset();
+          this.hub.emitEvent({
+            type: 'error',
+            data: { code: 'audio_decode_error', message: String(error), fatal: false },
+          });
+          return;
         }
+        if (cmd) this.hub.emitAudio(cmd);
       };
 
       await Promise.all([
@@ -179,6 +192,7 @@ export class TauriTransport implements EmuTransport {
 
   async shutdown(): Promise<void> {
     await invoke('sidecar_stop');
+    this.audio.reset();
   }
 
   onFrame(cb: (frame: EmuFrameEvent) => void): () => void {

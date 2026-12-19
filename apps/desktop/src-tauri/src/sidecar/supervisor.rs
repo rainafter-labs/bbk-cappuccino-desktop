@@ -188,6 +188,7 @@ impl SidecarSupervisor {
             client: Some(concat!("bbk-cappuccino-desktop/", env!("CARGO_PKG_VERSION")).to_string()),
             capabilities: Some(vec![
                 "audio_protocol".to_string(),
+                "audio_wav_chunks".to_string(),
                 "camera_external".to_string(),
                 "device_state".to_string(),
             ]),

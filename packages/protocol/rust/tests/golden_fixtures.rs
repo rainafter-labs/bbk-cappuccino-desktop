@@ -150,6 +150,7 @@ fn boundaries_and_explicit_rejection() {
     let aud_wire = aud_msg.encode(7).expect("encode max audio_load");
     let aud_raw = decode_frame(&aud_wire).expect("decode max audio_load");
     assert_eq!(aud_raw.payload.len(), MAX_AUDIO_PAYLOAD_BYTES);
+    assert_eq!(SidecarMessage::decode(&aud_raw).unwrap(), aud_msg);
 
     // 超出音频上限 1 字节时必须显式拒收
     let over_audio = SidecarMessage::AudioLoad(AudioLoadPayload {

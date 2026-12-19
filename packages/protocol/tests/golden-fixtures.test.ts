@@ -122,6 +122,7 @@ describe('@bbk-cappuccino/protocol v1 contract', () => {
       audio_bytes: maxAudio,
     });
     expect(decodeFrame(audioWire).payload.byteLength).toBe(MAX_AUDIO_PAYLOAD_BYTES);
+    expect(Buffer.from(decodeAudioLoad(decodeFrame(audioWire)).audio_bytes).equals(maxAudio)).toBe(true);
 
     // 超出音频上限 1 字节时必须显式拒绝
     expect(() =>

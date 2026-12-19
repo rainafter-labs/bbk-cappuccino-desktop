@@ -1,5 +1,6 @@
 import {
   AUDIO_FMT_WAV,
+  AUDIO_FMT_WAV_CHUNK,
   AUDIO_LOAD_HDR_SIZE,
   CAM_HDR_SIZE,
   kindName,
@@ -8,6 +9,7 @@ import {
   MAX_CAMERA_PAYLOAD_BYTES,
   MAX_FRAME_PIXELS_BYTES,
   MAX_SCREENSHOT_PAYLOAD_BYTES,
+  MAX_WAV_BYTES,
   MsgKind,
   type MsgKindValue,
   PIXEL_FMT_RGB24,
@@ -15,6 +17,7 @@ import {
   SCREENSHOT_FMT_PNG,
   SCREENSHOT_FMT_RGB24,
   SCREENSHOT_HDR_SIZE,
+  WAV_CHUNK_SIZE,
 } from '@/constants';
 import {
   type AudioLoadPayload,
@@ -153,11 +156,29 @@ export function decodeCameraFrame(frame: RawFrame): CameraFramePayload {
   return { width, height, fmt, rgb24 };
 }
 
+export function parseAudioBytes(fmt: number, bytes: Uint8Array) {
+  if (fmt === AUDIO_FMT_WAV) return null;
+  if (fmt !== AUDIO_FMT_WAV_CHUNK || bytes.length <= 8) {
+    throw new ProtocolError(`Unsupported or truncated audio_load format: ${fmt}`);
+  }
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const total = view.getUint32(0);
+  const offset = view.getUint32(4);
+  if (
+    total <= MAX_AUDIO_PAYLOAD_BYTES - AUDIO_LOAD_HDR_SIZE ||
+    total > MAX_WAV_BYTES ||
+    offset >= total ||
+    offset % WAV_CHUNK_SIZE !== 0 ||
+    bytes.length - 8 !== Math.min(WAV_CHUNK_SIZE, total - offset)
+  ) {
+    throw new ProtocolError('Invalid WAV chunk bounds');
+  }
+  return { total, offset, data: bytes.subarray(8) };
+}
+
 /** 编码 AUDIO_LOAD 二进制帧（32 字节 SHA-256 摘要 + 格式字节 + 音频数据） */
 export function encodeAudioLoad(seq: number, payload: AudioLoadPayload): Uint8Array {
-  if (payload.fmt !== AUDIO_FMT_WAV) {
-    throw new ProtocolError(`Unsupported audio_load format: ${payload.fmt}`);
-  }
+  parseAudioBytes(payload.fmt, payload.audio_bytes);
   const digest = hexToBytes32(payload.audio_id);
   if (payload.audio_bytes.byteLength === 0) {
     throw new ProtocolError('audio_load payload cannot be empty');
@@ -179,9 +200,7 @@ export function decodeAudioLoad(frame: RawFrame): AudioLoadPayload {
   const view = createPayloadView(frame, AUDIO_LOAD_HDR_SIZE + 1, 'audio_load');
   const digest = frame.payload.subarray(0, 32);
   const fmt = view.getUint8(32);
-  if (fmt !== AUDIO_FMT_WAV) {
-    throw new ProtocolError(`Unsupported audio_load format: ${fmt}`);
-  }
+  parseAudioBytes(fmt, frame.payload.subarray(AUDIO_LOAD_HDR_SIZE));
   return {
     audio_id: bytes32ToHex(digest),
     fmt,

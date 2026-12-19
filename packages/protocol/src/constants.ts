@@ -22,6 +22,9 @@ export const PIXEL_FMT_RGB565 = 1;
 export const SCREENSHOT_FMT_RGB24 = 0;
 export const SCREENSHOT_FMT_PNG = 1;
 export const AUDIO_FMT_WAV = 0;
+export const AUDIO_FMT_WAV_CHUNK = 1;
+export const MAX_WAV_BYTES = 128 * 1024 * 1024;
+export const WAV_CHUNK_SIZE = MAX_AUDIO_PAYLOAD_BYTES - AUDIO_LOAD_HDR_SIZE - 8;
 
 export const MsgKind = {
   // 宿主 -> Sidecar 下行控制/输入消息 (0x01 - 0x0C)

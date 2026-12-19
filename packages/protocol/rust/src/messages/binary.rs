@@ -6,10 +6,11 @@ use crate::messages::payloads::{
     AudioLoadPayload, CameraFramePayload, FramePayload, ScreenshotPayload,
 };
 use crate::{
-    encode_frame, MsgKind, ProtocolError, RawFrame, AUDIO_FMT_WAV, AUDIO_LOAD_HDR_SIZE,
-    CAM_HDR_SIZE, LCD_HDR_SIZE, MAX_AUDIO_PAYLOAD_BYTES, MAX_CAMERA_PAYLOAD_BYTES,
-    MAX_FRAME_PIXELS_BYTES, MAX_SCREENSHOT_PAYLOAD_BYTES, PIXEL_FMT_RGB24, PIXEL_FMT_RGB565,
-    SCREENSHOT_FMT_PNG, SCREENSHOT_FMT_RGB24, SCREENSHOT_HDR_SIZE,
+    encode_frame, MsgKind, ProtocolError, RawFrame, AUDIO_FMT_WAV, AUDIO_FMT_WAV_CHUNK,
+    AUDIO_LOAD_HDR_SIZE, CAM_HDR_SIZE, LCD_HDR_SIZE, MAX_AUDIO_PAYLOAD_BYTES,
+    MAX_CAMERA_PAYLOAD_BYTES, MAX_FRAME_PIXELS_BYTES, MAX_SCREENSHOT_PAYLOAD_BYTES, MAX_WAV_BYTES,
+    PIXEL_FMT_RGB24, PIXEL_FMT_RGB565, SCREENSHOT_FMT_PNG, SCREENSHOT_FMT_RGB24,
+    SCREENSHOT_HDR_SIZE,
 };
 
 fn ensure_frame_kind(frame: &RawFrame, expected: MsgKind) -> Result<(), ProtocolError> {
@@ -169,6 +170,32 @@ pub fn encode_camera_frame(seq: u32, payload: &CameraFramePayload) -> Result<Byt
     encode_frame(MsgKind::CameraFrame, seq, &buf)
 }
 
+fn validate_audio_bytes(fmt: u8, data: &[u8]) -> Result<(), ProtocolError> {
+    if fmt == AUDIO_FMT_WAV {
+        return Ok(());
+    }
+    if fmt != AUDIO_FMT_WAV_CHUNK || data.len() <= 8 {
+        return Err(ProtocolError::InvalidBinaryPayload(format!(
+            "Unsupported or truncated audio_load format: {fmt}"
+        )));
+    }
+    const INLINE: usize = MAX_AUDIO_PAYLOAD_BYTES - AUDIO_LOAD_HDR_SIZE;
+    const STEP: usize = INLINE - 8;
+    let total = u32::from_be_bytes(data[..4].try_into().unwrap()) as usize;
+    let offset = u32::from_be_bytes(data[4..8].try_into().unwrap()) as usize;
+    if total <= INLINE
+        || total > MAX_WAV_BYTES
+        || offset >= total
+        || !offset.is_multiple_of(STEP)
+        || data.len() - 8 != STEP.min(total - offset)
+    {
+        return Err(ProtocolError::InvalidBinaryPayload(
+            "Invalid WAV chunk bounds".to_string(),
+        ));
+    }
+    Ok(())
+}
+
 /// 解析音频下发帧（32 字节 SHA-256 摘要 + 1 字节格式 + 音频字节）。
 pub fn decode_audio_load(frame: &RawFrame) -> Result<AudioLoadPayload, ProtocolError> {
     ensure_frame_kind(frame, MsgKind::AudioLoad)?;
@@ -179,11 +206,7 @@ pub fn decode_audio_load(frame: &RawFrame) -> Result<AudioLoadPayload, ProtocolE
     }
     let digest = &frame.payload[..32];
     let fmt = frame.payload[32];
-    if fmt != AUDIO_FMT_WAV {
-        return Err(ProtocolError::InvalidBinaryPayload(format!(
-            "Unsupported audio_load format: {fmt}"
-        )));
-    }
+    validate_audio_bytes(fmt, &frame.payload[AUDIO_LOAD_HDR_SIZE..])?;
     Ok(AudioLoadPayload {
         audio_id: hex::encode(digest),
         fmt,
@@ -193,12 +216,7 @@ pub fn decode_audio_load(frame: &RawFrame) -> Result<AudioLoadPayload, ProtocolE
 
 /// 编码音频下发帧并强制校验 64 位 Hex ID 及 16 MiB 上限。
 pub fn encode_audio_load(seq: u32, payload: &AudioLoadPayload) -> Result<Bytes, ProtocolError> {
-    if payload.fmt != AUDIO_FMT_WAV {
-        return Err(ProtocolError::InvalidBinaryPayload(format!(
-            "Unsupported audio_load format: {}",
-            payload.fmt
-        )));
-    }
+    validate_audio_bytes(payload.fmt, &payload.audio_bytes)?;
     let digest = hex::decode(&payload.audio_id).map_err(|_| {
         ProtocolError::InvalidBinaryPayload(format!(
             "audio_id must be 64-char hex SHA-256: {}",

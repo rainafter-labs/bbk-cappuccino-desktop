@@ -43,6 +43,8 @@ pub const PIXEL_FMT_RGB565: u8 = 1;
 pub const SCREENSHOT_FMT_RGB24: u8 = 0;
 pub const SCREENSHOT_FMT_PNG: u8 = 1;
 pub const AUDIO_FMT_WAV: u8 = 0;
+pub const AUDIO_FMT_WAV_CHUNK: u8 = 1;
+pub const MAX_WAV_BYTES: usize = 128 * 1024 * 1024;
 
 #[derive(Debug, Error)]
 pub enum ProtocolError {
