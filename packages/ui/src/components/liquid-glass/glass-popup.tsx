@@ -1508,6 +1508,8 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
     holdEl = hold
     const page = (panelPage = newPage())
     const view: GlassView = {
+      // Why: 浮层通过 Portal 挂载，沿用触发器的场景背景。
+      sceneGlass: !!host?.closest('[data-glass-scene]'),
       canvas,
       ctx,
       dirty: true,

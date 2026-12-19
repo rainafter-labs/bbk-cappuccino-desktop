@@ -481,6 +481,7 @@ describe('渲染脏状态协调器与视锥包围盒 Scissor 裁剪', () => {
     } as unknown as THREE.WebGLRenderer;
 
     const fakeTarget = {} as THREE.WebGLRenderTarget;
+    const regions: Array<ReturnType<typeof projectObjectScissorRect>> = [];
     const ran = renderLcdFastPathWithStencil({
       gl: mockGl,
       scene,
@@ -490,9 +491,11 @@ describe('渲染脏状态协调器与视锥包围盒 Scissor 裁剪', () => {
       frontGlassMesh,
       physW: 1280,
       physH: 720,
+      onRendered: (rect) => regions.push(rect),
     });
 
     expect(ran).toBe(true);
+    expect(regions).toEqual([projectObjectScissorRect(screenMesh, cam, 1280, 720, 2)]);
     expect(calls).toContain('stencilMask:255');
     expect(calls).toContain('clear:false,false,true');
     expect(calls[calls.length - 1]).toBe('scissor:false');

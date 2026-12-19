@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { projectObjectScissorRect } from '@/pipeline/renderCoordinator';
+import { projectObjectScissorRect, type ScissorRect } from '@/pipeline/renderCoordinator';
 
 const LCD_OVERLAY_LAYER = 2;
 
@@ -12,6 +12,7 @@ export interface LcdFastPathParams {
   frontGlassMesh: THREE.Mesh;
   physW: number;
   physH: number;
+  onRendered?: (rect: ScissorRect) => void;
 }
 
 /**
@@ -30,6 +31,7 @@ export function renderLcdFastPathWithStencil({
   frontGlassMesh,
   physW,
   physH,
+  onRendered,
 }: LcdFastPathParams): boolean {
   const lcdScissor = projectObjectScissorRect(screenMesh, camera, physW, physH, 2);
   if (!lcdScissor) {
@@ -109,6 +111,7 @@ export function renderLcdFastPathWithStencil({
     screenMesh.layers.disable(LCD_OVERLAY_LAYER);
     frontGlassMesh.layers.enable(LCD_OVERLAY_LAYER);
     gl.render(scene, camera);
+    onRendered?.(lcdScissor);
     return true;
   } finally {
     screenMesh.layers.disable(LCD_OVERLAY_LAYER);

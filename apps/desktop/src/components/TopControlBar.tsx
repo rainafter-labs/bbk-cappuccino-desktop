@@ -58,7 +58,7 @@ export function TopControlBar({ onPowerOrBoot, onRunControl, onSetSpeed, onScree
   ];
 
   return (
-    <header className="lg-toolbar">
+    <header className="lg-toolbar" data-glass-scene="">
       <div className="lg-toolbar-clusters">
         <GlassButtonGroup container aria-label={t.runtimeControls} tempo="quick">
           <GlassButtonGroup material="clear">

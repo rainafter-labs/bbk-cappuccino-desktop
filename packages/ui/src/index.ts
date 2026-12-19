@@ -1,4 +1,4 @@
-export { refreshGlassBackdrops } from '@/components/liquid-glass/engine';
+export { refreshGlassBackdrops, syncGlassScene } from '@/components/liquid-glass/engine';
 export * from '@/components/liquid-glass/glass-accordion';
 export * from '@/components/liquid-glass/glass-button';
 export * from '@/components/liquid-glass/glass-button-group';

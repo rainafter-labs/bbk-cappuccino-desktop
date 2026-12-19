@@ -51,7 +51,7 @@ export function PhoneBenchScene(props: PhoneBenchSceneProps) {
     onHoveredKeyChange,
     onMetrics,
     onFrameRendered,
-    onBackdropUpdated,
+    onBackdropFrame,
     onLoadError,
     benchmarkSpin = false,
   } = props;
@@ -175,7 +175,7 @@ export function PhoneBenchScene(props: PhoneBenchSceneProps) {
             benchmarkSpin={benchmarkSpin}
             vibrator={vibrator}
             backdropCanvasRef={backdropCanvasRef}
-            onBackdropUpdated={onBackdropUpdated}
+            onBackdropFrame={onBackdropFrame}
           />
         </Canvas>
       </div>

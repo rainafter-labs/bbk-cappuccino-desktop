@@ -2,6 +2,7 @@ import type * as THREE from 'three';
 import type { I518InspectPreset, I518KeyId, I518ManifestV1, I518Variant } from '@bbk-cappuccino/device-i518';
 import type { EmuFrameEvent } from '@bbk-cappuccino/emu-client';
 import type { QualityTier } from '@/materials/i518Materials';
+import type { ScissorRect } from '@/pipeline/renderCoordinator';
 import type { RenderOptions } from '@/renderOptions';
 
 /** 持久化镜头交互模式：棚拍正面使用 / 360° 检视 */
@@ -68,7 +69,13 @@ export interface PhoneBenchSceneProps {
   onHoveredKeyChange?: (semanticKey: string | null) => void;
   onMetrics?: (metrics: SceneBenchmarkMetrics) => void;
   onFrameRendered?: (renderedAtMs: number) => void;
-  onBackdropUpdated?: () => void;
+  /** 在默认帧缓冲交换前同步取样。变化区域使用 WebGL 左下角原点的物理像素，null 表示全帧。 */
+  onBackdropFrame?: (
+    source: HTMLCanvasElement,
+    mirror: HTMLCanvasElement,
+    damage: ScissorRect | null,
+    requestFull: () => void,
+  ) => boolean;
   onLoadError?: (err: Error) => void;
   benchmarkSpin?: boolean;
 }

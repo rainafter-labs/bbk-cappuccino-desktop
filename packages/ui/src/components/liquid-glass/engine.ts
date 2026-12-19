@@ -16,6 +16,8 @@
 // COPY THIS FILE VERBATIM. Do not rewrite or "simplify" the shader: the look comes
 // from the exact constants below. MIT — https://github.com/bilalgursen/liquid-glass
 
+import { SceneBackdrop, type Damage, type SceneView } from '@/sceneBackdrop'
+
 export type Rgb = [number, number, number]
 export type Rgba = [number, number, number, number]
 
@@ -211,7 +213,8 @@ export type GlassLens = {
   scale?: number
 }
 
-export type GlassView = {
+export type GlassView = SceneView & {
+  sceneLens?: GlassLens
   canvas: HTMLCanvasElement
   ctx: CanvasRenderingContext2D
   dirty: boolean
@@ -287,6 +290,7 @@ export type GlassEngine = {
   wake: () => void
   /** Request all visible glass surfaces to re-sample the backdrop on the next frame without forcing layout/colour re-reads. */
   repaintBackdrops: () => void
+  syncScene: SceneSync
   /**
    * Hands the engine a motion that resizes or moves glass from outside it (a spring on a host's
    * height, written to the DOM). `step` is called at the start of every frame, before any glass
@@ -1007,6 +1011,7 @@ uniform vec4 uFrostPass;
 // How many halvings smaller the picture of the page was painted (BACK_SKIP in the engine): its
 // mip levels are read that many lower.
 uniform float uBackSkip;
+uniform vec4 uBackBox;
 uniform float uCssPx;
 uniform sampler2D uAround;
 uniform vec4 uAroundBox;
@@ -1038,7 +1043,7 @@ vec2 toUv(vec2 d) {
   return clamp(vec2(q.x / uSize.x, 1.0 - q.y / uSize.y), vec2(0.0005), vec2(0.9995));
 }
 vec3 backdrop(vec2 st, float lod) {
-  vec4 c = textureLod(uBack, st, max(lod - uBackSkip, 0.0));
+  vec4 c = textureLod(uBack, uBackBox.xy + st * uBackBox.zw, max(lod - uBackSkip, 0.0));
   return c.rgb + (1.0 - c.a) * uSurface;
 }
 // What surrounds the glass (GlassLens.reflection), at a point of the canvas in design units and
@@ -2100,6 +2105,9 @@ function createEngine(): GlassEngine | null {
   const shown = new WeakMap<GlassView, { sent: number[]; box: string }>()
 
   const views = new Set<GlassView>()
+  const scene = new SceneBackdrop()
+  const sceneTexture: Picture = { tex: null, w: 0, h: 0 }
+  let uploadedScene = 0
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
   let dead = false
 
@@ -2647,6 +2655,8 @@ function createEngine(): GlassEngine | null {
     let on = shown.get(v)
     if (!on) shown.set(v, (on = { sent: [], box: '' }))
     if (!m || m.width < 2 || m.height < 2) {
+      v.sceneLens = undefined
+      v.sceneBox = undefined
       v.ctx.clearRect(0, 0, v.canvas.width, v.canvas.height)
       on.sent.length = 0
       return
@@ -2681,10 +2691,22 @@ function createEngine(): GlassEngine | null {
     let layers: Layers | undefined
     // A painter that takes only `back` has no front layer: none is cleared or uploaded.
     const fronted = !!r && r.paint.length > 1
+    // Why: 使用透镜已有的屏幕坐标，避免为每个按钮重复读取 DOM 布局。
+    v.sceneLens = v.sceneGlass && r && !fronted ? m : undefined
+    if (v.sceneLens) {
+      const left = m.screenX - m.cx
+      const top = m.screenY - m.cy
+      const old = v.sceneBox
+      if (!old || (refresh && (old.left !== left || old.top !== top || old.right !== left + m.width || old.bottom !== top + m.height))) scene.reveal()
+      v.sceneBox = { left, top, right: left + m.width, bottom: top + m.height }
+    } else v.sceneBox = undefined
     const skip = backSkipOf(m, dpr)
     /** What of the page's picture the glass reads (`refraction.part`): null = all of it. */
     const part = r?.part ? partOf(v, m, dpr, devW, devH, skip) : null
-    if (r) {
+    const sample = v.sceneBox && scene.sample(v.sceneBox)
+    if (sample) {
+      fresh = !repaint && uploadedScene === sample.revision
+    } else if (r) {
       p = painted.get(v)
       if (!p) painted.set(v, (p = { back: { tex: null, w: 0, h: 0 }, front: { tex: null, w: 0, h: 0 }, w: 0, h: 0, skip: 0, at: 0, held: null, near: -Infinity }))
       const now = performance.now()
@@ -2862,7 +2884,9 @@ function createEngine(): GlassEngine | null {
     // Blur level follows screen density (reference: 2.27 device px per design unit).
     set('uBlurShift', Math.log2(Math.max((unit * dpr) / 2.27, 1e-3)))
     set('uFrost', r?.frost ?? 0)
-    set('uBackSkip', skip)
+    set('uBackSkip', sample ? Math.log2(dpr / sample.density) : skip)
+    if (sample) set('uBackBox', sample.x, sample.y, sample.width, sample.height)
+    else set('uBackBox', 0, 0, 1, 1)
     set('uFrostBlur', Math.max(0, r?.blur ?? 0) / unit)
     set('uFrostMix', clamp(r?.blurMix ?? 1))
     // Radial bend: a share of the viewport per axis, as the SVG card's map was.
@@ -3012,7 +3036,13 @@ function createEngine(): GlassEngine | null {
     // What lies beneath, what rides on top and what surrounds the glass: the pictures taken on
     // this frame are uploaded, the others are the ones this view already has.
     gl.activeTexture(gl.TEXTURE0)
-    if (p && layers) p.held = upload(p.back, layers.back.canvas, true, part)
+    // Why: 同一场景帧只上传一次镜像，省去每个按钮独立的 DOM 快照、2D 拷贝和 mipmap 生成。
+    if (sample) {
+      if (uploadedScene !== sample.revision) {
+        upload(sceneTexture, sample.canvas, true)
+        uploadedScene = sample.revision
+      } else gl.bindTexture(gl.TEXTURE_2D, sceneTexture.tex)
+    } else if (p && layers) p.held = upload(p.back, layers.back.canvas, true, part)
     else gl.bindTexture(gl.TEXTURE_2D, p?.back.tex ?? blank.back)
     gl.activeTexture(gl.TEXTURE1)
     if (p && layers?.front && fronted) upload(p.front, layers.front.canvas, false)
@@ -3533,6 +3563,7 @@ function createEngine(): GlassEngine | null {
 
   const instance: GlassEngine = {
     add: (v) => {
+      v.sceneGlass ??= !!v.canvas.closest('[data-glass-scene]')
       views.add(v)
       meltsChanged = true
       wake()
@@ -3573,6 +3604,23 @@ function createEngine(): GlassEngine | null {
       gl.deleteTexture(p.front.tex)
     },
     wake,
+    syncScene: (source, mirror, damage, requestFull) => {
+      if (!scene.update(source, mirror, damage, views, requestFull)) return false
+      // Why: 交互动画已有自己的帧回调。静止控件可直接复用透镜几何，
+      // 在场景提交的同一帧绘制，避免两个按需 RAF 循环交错时隔帧取样。
+      if (!raf && !dead) {
+        for (const v of views) {
+          if (!v.visible || !v.repaint) continue
+          if (!v.sceneLens || v.dirty) {
+            wake()
+            continue
+          }
+          v.repaint = false
+          draw(v, false, true, v.sceneLens)
+        }
+      }
+      return true
+    },
     repaintBackdrops: () => {
       for (const v of views) {
         if (v.visible) v.repaint = true
@@ -3597,6 +3645,10 @@ function createEngine(): GlassEngine | null {
 }
 
 let engine: GlassEngine | null | undefined
+
+type SceneSync = (source: HTMLCanvasElement, mirror: HTMLCanvasElement, damage: Damage | null, requestFull: () => void) => boolean
+
+export const syncGlassScene: SceneSync = (source, mirror, damage, requestFull) => engine?.syncScene(source, mirror, damage, requestFull) ?? false
 
 /** The shared engine (created on first use, client only). `null` = no WebGL2: use the CSS look. */
 export function getGlassEngine(): GlassEngine | null {

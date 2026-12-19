@@ -1,16 +1,18 @@
-import { useEffect, useRef, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import * as THREE from 'three';
 import { useFrame, useStore, useThree } from '@react-three/fiber';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import type { QualityTier } from '@/materials/i518Materials';
+import { BackdropMotion } from '@/pipeline/backdropMotion';
 import { DualKawaseBloom } from '@/pipeline/DualKawaseBloom';
 import { FastGtaoController } from '@/pipeline/FastGtaoPass';
 import { renderLcdFastPathWithStencil } from '@/pipeline/lcdFastPath';
-import { getSceneCoordinator } from '@/pipeline/renderCoordinator';
+import { getSceneCoordinator, projectObjectScissorRect, type ScissorRect } from '@/pipeline/renderCoordinator';
 import { createLinearCopyMaterial, createUberOutputMaterial } from '@/pipeline/uberOutputShader';
 import type { RenderOptions } from '@/renderOptions';
+import type { PhoneBenchSceneProps } from '@/types';
 
 export interface SceneRenderPipelineProps extends Pick<
   RenderOptions,
@@ -20,11 +22,8 @@ export interface SceneRenderPipelineProps extends Pick<
   benchmarkSpin?: boolean;
   vibrator?: boolean;
   backdropCanvasRef?: RefObject<HTMLCanvasElement | null>;
-  onBackdropUpdated?: () => void;
+  onBackdropFrame?: PhoneBenchSceneProps['onBackdropFrame'];
 }
-
-const BACKDROP_SYNC_INTERVAL_MS = 240;
-const BACKDROP_MAX_WIDTH = 640;
 
 interface PipelineResources {
   mainTarget: THREE.WebGLRenderTarget;
@@ -72,20 +71,20 @@ export function SceneRenderPipeline({
   benchmarkSpin = false,
   vibrator = false,
   backdropCanvasRef,
-  onBackdropUpdated,
+  onBackdropFrame,
 }: SceneRenderPipelineProps) {
   const size = useThree((s) => s.size);
   const dpr = useThree((s) => s.viewport.dpr);
   const store = useStore();
 
   const resRef = useRef<PipelineResources | null>(null);
-  const lastBackdropSyncAtRef = useRef(0);
-  const backdropCtxRef = useRef<CanvasRenderingContext2D | null>(null);
-  const onBackdropUpdatedRef = useRef(onBackdropUpdated);
-
-  useEffect(() => {
-    onBackdropUpdatedRef.current = onBackdropUpdated;
-  }, [onBackdropUpdated]);
+  const [backdropMotion] = useState(() => new BackdropMotion());
+  const snapshotRequested = useRef(false);
+  const requestSnapshot = useCallback(() => {
+    if (snapshotRequested.current || !resRef.current) return;
+    snapshotRequested.current = true;
+    store.getState().invalidate();
+  }, [store]);
 
   useEffect(() => {
     const state = store.getState();
@@ -245,7 +244,7 @@ export function SceneRenderPipeline({
     invalidate();
   }, [agxOutput, store]);
 
-  useFrame((state) => {
+  useFrame((state, delta) => {
     const res = resRef.current;
     if (!res) return;
     const { gl, scene, camera } = state;
@@ -313,32 +312,13 @@ export function SceneRenderPipeline({
       }
     };
 
-    const syncBackdropCanvas = (force: boolean) => {
+    const syncBackdropCanvas = (force: boolean, damage: ScissorRect | null) => {
       const dst = backdropCanvasRef?.current;
-      if (!dst) return;
-      const now = performance.now();
-      if (!force && now - lastBackdropSyncAtRef.current < BACKDROP_SYNC_INTERVAL_MS) {
-        return;
+      const full = force || snapshotRequested.current;
+      snapshotRequested.current = false;
+      if (dst && onBackdropFrame?.(gl.domElement, dst, full ? null : damage, requestSnapshot)) {
+        coordinator.onBackdropFrameRendered?.(gl, full);
       }
-      const src = gl.domElement;
-      if (src.width <= 0 || src.height <= 0) return;
-
-      // Why: Liquid Glass 采样背景后均叠加毛玻璃模糊与边缘折射，1/2 且上限 640px 宽的 2D 镜像层仅占原像素 1/16，
-      // 既可在默认帧缓冲 Swap 前同步抓取真实 3D 手机画面（无需 preserveDrawingBuffer: true），又不回退 3D 性能。
-      const scale = Math.min(0.5, BACKDROP_MAX_WIDTH / src.width);
-      const dstW = Math.max(1, Math.round(src.width * scale));
-      const dstH = Math.max(1, Math.round(src.height * scale));
-      if (dst.width !== dstW || dst.height !== dstH) {
-        dst.width = dstW;
-        dst.height = dstH;
-        backdropCtxRef.current = null;
-      }
-      const ctx = (backdropCtxRef.current ??= dst.getContext('2d'));
-      if (!ctx) return;
-      ctx.drawImage(src, 0, 0, dstW, dstH);
-      lastBackdropSyncAtRef.current = now;
-      onBackdropUpdatedRef.current?.();
-      coordinator.onBackdropFrameRendered?.(gl, force);
     };
 
     // Why: Three.js 默认 `gl.info.autoReset = true`，末尾全屏 FullScreenQuad 输出会把整帧绘制调用与三角面清零为 1/1；
@@ -354,6 +334,7 @@ export function SceneRenderPipeline({
       if (canUseLcdFastPath && screenMesh && frontGlassMesh) {
         coordinator.lastFrameUsedFastPath = true;
         let lcdUpdated = false;
+        let lcdRect: ScissorRect | null = null;
         if (coordinator.lcdDirty) {
           coordinator.lcdDirty = false;
           lcdUpdated = renderLcdFastPathWithStencil({
@@ -365,12 +346,15 @@ export function SceneRenderPipeline({
             frontGlassMesh,
             physW: res.physW,
             physH: res.physH,
+            onRendered: (rect) => {
+              lcdRect = rect;
+            },
           });
         }
 
         runFinalOutput(res.stageCacheTarget.texture);
-        if (lcdUpdated) {
-          syncBackdropCanvas(false);
+        if (lcdUpdated || snapshotRequested.current) {
+          syncBackdropCanvas(false, lcdRect);
         }
         shouldUpdateGeometryStats = lcdUpdated || coordinator.lastFrameDrawCalls === 0;
         frameCommitted = true;
@@ -424,7 +408,19 @@ export function SceneRenderPipeline({
       }
 
       // Why: 在切换至离屏 stageCacheTarget 之前立即同步当前默认帧缓冲至 2D 镜像背景，避免驱动在 FBO 切换后隐式失效。
-      syncBackdropCanvas(justSettled);
+      if (onBackdropFrame) {
+        if (
+          backdropMotion.shouldDefer(state.clock.elapsedTime, delta, continuousMotion && !snapshotRequested.current)
+        ) {
+          // Why: 按需渲染可能在这一帧结束，显式保留下次提交，防止漏掉终点。
+          state.invalidate();
+        } else {
+          const current = res.gtao
+            ? res.gtao.phoneScissor
+            : projectObjectScissorRect(coordinator.phoneRoot, camera, res.physW, res.physH, 12);
+          syncBackdropCanvas(justSettled, backdropMotion.damage(current));
+        }
+      }
 
       if (justSettled) {
         if (res.useMsaaTarget) {

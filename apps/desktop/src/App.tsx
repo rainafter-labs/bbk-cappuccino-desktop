@@ -8,7 +8,7 @@ import {
   GlassToastDescription,
   GlassToaster,
   GlassToastTitle,
-  refreshGlassBackdrops,
+  syncGlassScene,
   toast as showGlassToast,
 } from '@bbk-cappuccino/ui';
 
@@ -89,27 +89,6 @@ export function App() {
     setSettingsMounted(true);
   }
   const metricsRef = useRef<SceneBenchmarkMetrics | null>(null);
-  const glassBackdropTimerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (glassBackdropTimerRef.current !== null) {
-        window.clearTimeout(glassBackdropTimerRef.current);
-      }
-    };
-  }, []);
-
-  // Why: Liquid Glass 内部背景快照有 120ms 最小采样间隔；即时触发 + 140ms 尾部补刷可保证首帧加载或停稳后必定采到最新 3D 镜像。
-  const handleSceneBackdropUpdated = useCallback(() => {
-    refreshGlassBackdrops();
-    if (glassBackdropTimerRef.current !== null) {
-      window.clearTimeout(glassBackdropTimerRef.current);
-    }
-    glassBackdropTimerRef.current = window.setTimeout(() => {
-      glassBackdropTimerRef.current = null;
-      refreshGlassBackdrops();
-    }, 140);
-  }, []);
 
   const session = useEmuSession({ isTauriEnv });
   const resolvedTheme = useThemeSync(isTauriEnv);
@@ -311,7 +290,7 @@ export function App() {
             onHoveredKeyChange={setHoveredKey}
             onMetrics={handleMetrics}
             onFrameRendered={session.handleFrameRendered}
-            onBackdropUpdated={handleSceneBackdropUpdated}
+            onBackdropFrame={syncGlassScene}
             onLoadError={(err) => setLoadError(err.message)}
             benchmarkSpin={benchmarkSpin}
           />
@@ -325,7 +304,7 @@ export function App() {
         />
 
         {showHudHint ? (
-          <div className="hud-hint-anchor">
+          <div className="hud-hint-anchor" data-glass-scene="">
             <GlassCard className="rounded-full px-3.5 py-1.5 text-xs font-medium">{hoverLabel}</GlassCard>
           </div>
         ) : null}

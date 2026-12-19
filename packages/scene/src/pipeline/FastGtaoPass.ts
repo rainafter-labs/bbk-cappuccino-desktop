@@ -144,6 +144,11 @@ export class FastGtaoController {
   get aoTexture(): THREE.Texture {
     return this.pdRenderTarget.texture;
   }
+  // Why: 复用 AO 已计算的投影范围，避免玻璃每帧再次遍历机身节点。
+  get phoneScissor(): ScissorRect | null {
+    const r = this.lastScissor;
+    return r && { x: r.x * 2, y: r.y * 2, width: r.width * 2, height: r.height * 2 };
+  }
 
   setSize(fullWidth: number, fullHeight: number): void {
     const w = Math.max(16, Math.ceil(fullWidth * 0.5));
