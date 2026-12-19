@@ -151,6 +151,8 @@ export const EN_US_MESSAGES: AppMessages = {
   symbolsLabel: 'Symbols',
   factoryFound: 'Factory pack found',
   factoryMissing: 'No factory pack',
+  factoryMissingHint:
+    'No factory config/ folder or archive (.rar/.zip) was found in the firmware folder. Built-in Java (such as UC Browser) and QQ assets may fail until added; rebooting afterwards rebuilds internal storage automatically.',
   settingsTitle: 'Settings',
   settingsSubtitle: 'Manage battery, peripherals, firmware, general, display, controls, and diagnostics',
   settingsSearchPlaceholder: 'Search',

@@ -148,6 +148,8 @@ export const ZH_CN_MESSAGES = {
   symbolsLabel: '符号表',
   factoryFound: '含出厂资源',
   factoryMissing: '无出厂资源',
+  factoryMissingHint:
+    '当前固件目录缺少出厂 config/ 目录或刷机包归档（.rar/.zip），内置 Java（如 UC 浏览器）与 QQ 资源可能无法运行；补全后重新开机将自动重建内置存储。',
   settingsTitle: '设置',
   settingsSubtitle: '统一管理电池与外设、固件、通用、显示、键位与诊断选项',
   settingsSearchPlaceholder: '搜索设置',

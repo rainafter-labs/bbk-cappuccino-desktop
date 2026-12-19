@@ -230,6 +230,7 @@ export function FirmwareSettingsSection({
           )}
         </SettingsGroup>
 
+        {probeSummary && !hasFactoryData && <StatusNotice tone="warn">{t.factoryMissingHint}</StatusNotice>}
         {errorMsg && <StatusNotice tone="danger">{errorMsg}</StatusNotice>}
 
         <SettingsGroup>
@@ -341,6 +342,7 @@ export function FirmwareSettingsSection({
           )}
         </SettingsGroup>
       )}
+      {probeSummary && !hasFactoryData && <StatusNotice tone="warn">{t.factoryMissingHint}</StatusNotice>}
       {errorMsg && <StatusNotice tone="danger">{errorMsg}</StatusNotice>}
 
       <SettingsGroup

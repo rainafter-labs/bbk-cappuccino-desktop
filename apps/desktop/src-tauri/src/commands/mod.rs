@@ -1,5 +1,6 @@
 //! Tauri IPC 命令路由、全局应用状态与 TypeScript 绑定生成器。
 
+pub mod cache_paths;
 pub mod dto;
 pub mod firmware;
 pub mod gpu;

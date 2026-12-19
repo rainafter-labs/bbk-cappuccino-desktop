@@ -1,6 +1,6 @@
 //! Sidecar 进程控制与 IPC 流订阅 Tauri 命令实现。
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
@@ -10,60 +10,14 @@ use bbk_protocol::{
     MAX_SCREENSHOT_PAYLOAD_BYTES, PIXEL_FMT_RGB24,
 };
 use bytes::Bytes;
-use sha2::{Digest, Sha256};
 use tauri::ipc::{Channel, InvokeBody, Request, Response};
 use tauri::State;
 
+use crate::commands::cache_paths::{managed_sd_image_path, resolve_boot_nand_image_path};
 use crate::commands::dto::{
     BootParamsDto, HelloAckDto, PingResultDto, PowerEnvParamsDto, RunControlParamsDto, SdParamsDto,
 };
 use crate::commands::AppState;
-
-/// 为宿主机目录生成应用数据目录内的确定性托管镜像路径（避免污染源目录或写入只读安装包目录）。
-fn managed_cache_image_path(
-    data_dir: &Path,
-    cache_subdir: &str,
-    prefix: &str,
-    source_dir: &str,
-) -> String {
-    let normalized = std::fs::canonicalize(source_dir).unwrap_or_else(|_| PathBuf::from(source_dir));
-    let mut hasher = Sha256::new();
-    hasher.update(normalized.to_string_lossy().as_bytes());
-    let digest = hex::encode(hasher.finalize());
-    data_dir
-        .join(cache_subdir)
-        .join(format!("{prefix}_{}.img", &digest[..16]))
-        .to_string_lossy()
-        .into_owned()
-}
-
-/// 为宿主机 SD 文件夹生成应用数据目录内的确定性托管镜像路径（绝不污染用户源文件夹）。
-fn managed_sd_image_path(data_dir: &Path, sd_dir: &str) -> String {
-    managed_cache_image_path(data_dir, "sd_cache", "sd", sd_dir)
-}
-
-/// 为未显式指定 `nand_img` 的开机请求分配应用数据目录内的可写 NAND 镜像路径。
-/// // Why: 模拟器默认使用相对路径 `data/nand_fat.img`；托管到 `app_data_dir` 可确保只读包体可写、不同固件隔离且跨版本持久化。
-fn resolve_boot_nand_image_path(
-    data_dir: &Path,
-    explicit_nand_img: Option<String>,
-    firmware_dir: Option<&str>,
-) -> String {
-    if let Some(explicit) = explicit_nand_img
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-    {
-        return explicit;
-    }
-    if let Some(fw_dir) = firmware_dir.map(str::trim).filter(|s| !s.is_empty()) {
-        return managed_cache_image_path(data_dir, "nand_cache", "nand", fw_dir);
-    }
-    data_dir
-        .join("nand_cache")
-        .join("default.img")
-        .to_string_lossy()
-        .into_owned()
-}
 
 /// 校验并解析 Raw Binary IPC 摄像头帧：`[u16 BE width][u16 BE height][RGB24 原始像素]`。
 fn decode_raw_camera_packet(raw: Vec<u8>) -> Result<CameraFramePayload, String> {
@@ -442,35 +396,4 @@ mod tests {
         assert!(extract_camera_packet_bytes(&bad_json).is_err());
     }
 
-    #[test]
-    fn managed_sd_image_path_is_deterministic_inside_data_dir() {
-        let base = PathBuf::from("/tmp/bbk-data");
-        let p1 = managed_sd_image_path(&base, "/tmp/nonexistent-sd-a");
-        let p2 = managed_sd_image_path(&base, "/tmp/nonexistent-sd-a");
-        let p3 = managed_sd_image_path(&base, "/tmp/nonexistent-sd-b");
-        assert_eq!(p1, p2);
-        assert_ne!(p1, p3);
-        assert!(Path::new(&p1).starts_with(base.join("sd_cache")));
-    }
-
-    #[test]
-    fn resolve_boot_nand_image_path_uses_data_dir_and_respects_explicit_override() {
-        let base = PathBuf::from("/tmp/bbk-data");
-        let fw_a1 = resolve_boot_nand_image_path(&base, None, Some("/tmp/fw-a"));
-        let fw_a2 = resolve_boot_nand_image_path(&base, Some("   ".into()), Some("/tmp/fw-a"));
-        let fw_b = resolve_boot_nand_image_path(&base, None, Some("/tmp/fw-b"));
-        let fallback = resolve_boot_nand_image_path(&base, None, None);
-
-        assert_eq!(fw_a1, fw_a2);
-        assert_ne!(fw_a1, fw_b);
-        assert!(Path::new(&fw_a1).starts_with(base.join("nand_cache")));
-        assert_eq!(
-            Path::new(&fallback),
-            base.join("nand_cache").join("default.img")
-        );
-        assert_eq!(
-            resolve_boot_nand_image_path(&base, Some("/custom/nand.img".into()), Some("/tmp/fw-a")),
-            "/custom/nand.img"
-        );
-    }
 }
