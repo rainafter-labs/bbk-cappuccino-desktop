@@ -140,6 +140,7 @@ pnpm build && pnpm typecheck
 
 ## Controls & Keymaps
 
+- **Hold the End key for 2 seconds to power on** after selecting the firmware and accepting its license. Use the 3D keypad, the default `Esc` or `F4` key, or `Start` on a gamepad. Hold it again to shut down.
 - **Camera**: Starts in front `Use` view; drag the phone or backdrop to enter 360° `Inspect` orbit; press **`F`** to return to `Use`; hold **`Alt`** to display PC keycap hints over the 3D keypad.
 - **Keyboard & Gamepad**: Includes **Standard PC** (default), **Numpad Focus**, and **WASD Layout** presets ([keymapPresets.ts](packages/devices/i518/src/keymapPresets.ts)), plus per-key rebinding with conflict detection in Settings:
 

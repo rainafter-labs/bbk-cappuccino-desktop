@@ -27,6 +27,20 @@ export function useEmuTransportEvents({
   return useCallback(
     (target: EmuTransport, expectedKind: 'tauri' | 'mock') => {
       const isCurrentKind = () => useEmulatorStore.getState().transportMode === expectedKind;
+      const markPoweredOff = () => {
+        useEmulatorStore.setState({
+          sidecarBooted: false,
+          sidecarConnected: false,
+          cameraActive: false,
+          phase: 'idle',
+          milestones: [],
+          backlight: 1,
+          keypadLed: 0,
+          vibrator: false,
+        });
+        cameraBridge.stop();
+        audioEngineRef.current?.stopAll();
+      };
       let powerEnvSyncedForBoot = false;
 
       const syncPersistedPowerEnvOnce = () => {
@@ -83,7 +97,11 @@ export function useEmuTransportEvents({
         } else if (ev.type === 'milestone') {
           cur.pushMilestone(ev.data.name);
           cur.appendLog(`milestone: ${ev.data.name}`);
-          if (ev.data.name === 'EntryIdleScreen' || ev.data.name === 'EntryScrnSimErrorScreen') {
+          if (ev.data.name === 'DRV_POWEROFF' && cur.sidecarBooted) {
+            // Why: 固件断电后旧机器仍拒绝再次 BOOT。立即恢复开机入口，由主管进程串行完成刷盘退出与下次启动。
+            markPoweredOff();
+            void target.shutdown().catch((err) => cur.appendLog(`Stop after power off failed: ${String(err)}`));
+          } else if (ev.data.name === 'EntryIdleScreen' || ev.data.name === 'EntryScrnSimErrorScreen') {
             syncPersistedPowerEnvOnce();
           }
         } else if (ev.type === 'device_state') {
@@ -125,14 +143,8 @@ export function useEmuTransportEvents({
           cur.appendLog(`fatal(${ev.data.code}): ${ev.data.message}`);
           audioEngineRef.current?.stopAll();
         } else if (ev.type === 'shutdown_ack') {
-          cur.setSidecarBooted(false);
-          cur.setSidecarConnected(false);
-          cur.setCameraActive(false);
-          cameraBridge.stop();
-          cur.setPhase('idle');
-          cur.resetMilestones();
-          cur.setDeviceState(1, 0, false);
-          audioEngineRef.current?.stopAll();
+          // Why: 固件关机时已清理状态，迟到的确认不能将下一次连接重置到空闲态。
+          if (cur.sidecarBooted || cur.sidecarConnected) markPoweredOff();
           cur.appendLog(`shutdown_ack: flushed=${String(ev.data.flushed)}`);
         } else if (ev.type === 'screenshot_data') {
           void saveScreenshotPayload(

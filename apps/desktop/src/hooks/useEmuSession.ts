@@ -7,6 +7,7 @@ import { type EmuTransport, MockTransport, TauriTransport } from '@bbk-cappuccin
 import { commands } from '@/bindings';
 import { useAudioEngineLifecycle } from '@/hooks/useAudioEngineLifecycle';
 import { useCameraBridge } from '@/hooks/useCameraBridge';
+import { useEmuInput } from '@/hooks/useEmuInput';
 import { useEmuTransportEvents } from '@/hooks/useEmuTransportEvents';
 import { useSdCardActions } from '@/hooks/useSdCardActions';
 import { MESSAGES } from '@/i18n';
@@ -42,7 +43,6 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
   const hydrated = useAppStore((s) => s.hydrated);
   const hydrateError = useAppStore((s) => s.hydrateError);
 
-  const pendingKeyTsRef = useRef<number | null>(null);
   const bootStartedRef = useRef(false);
   const lastBootedOptsRef = useRef<BootPreferencesState | null>(null);
   const lastBootedFirmwareRef = useRef<string | undefined>(undefined);
@@ -298,32 +298,11 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
     })();
   }, [isTauriEnv, bootFirmwareDir]);
 
-  const handleKeyInteraction = useCallback(
-    (semanticKey: string, down: boolean) => {
-      if (down) {
-        unlockAudio();
-        pendingKeyTsRef.current = performance.now();
-      }
-      useEmulatorStore.getState().setKeyPressed(semanticKey, down);
-      void transport.sendKey(semanticKey, down).catch((err) => {
-        useEmulatorStore.getState().appendLog(`sendKey(${semanticKey}) err: ${String(err)}`);
-      });
-    },
-    [transport, unlockAudio],
+  const { handleBootActiveFirmware, handleKeyInteraction, releaseAllPressedKeys, handleFrameRendered } = useEmuInput(
+    transport,
+    unlockAudio,
+    bootFirmwareDir,
   );
-
-  const releaseAllPressedKeys = useCallback(() => {
-    useEmulatorStore.getState().clearPressedKeys();
-    void transport.releaseAllKeys().catch(() => {});
-  }, [transport]);
-
-  const handleFrameRendered = useCallback((renderedAtMs: number) => {
-    if (pendingKeyTsRef.current !== null) {
-      const delta = renderedAtMs - pendingKeyTsRef.current;
-      pendingKeyTsRef.current = null;
-      useEmulatorStore.getState().setKeyLatencyMs(roundNumber(delta));
-    }
-  }, []);
 
   const handleConnectSidecar = useCallback(async () => {
     if (transport.kind !== 'tauri') return;
@@ -338,20 +317,6 @@ export function useEmuSession({ isTauriEnv }: UseEmuSessionOptions) {
       if (info) useEmulatorStore.getState().setRuntimeInfo(info);
     }
   }, [transport]);
-
-  const handleBootActiveFirmware = useCallback(async () => {
-    const app = useAppStore.getState();
-    const emu = useEmulatorStore.getState();
-    if (emu.transportMode === 'mock') {
-      await bootFirmwareDir(undefined, app.bootOptions);
-      return;
-    }
-    if (!app.complianceAccepted || !app.firmwareDir) {
-      app.openSettings('firmware');
-      return;
-    }
-    await bootFirmwareDir(app.firmwareDir, app.bootOptions);
-  }, [bootFirmwareDir]);
 
   const handlePickFirmwareAndBoot = useCallback(async () => {
     if (!isTauriEnv || !tauriTransport) return;
