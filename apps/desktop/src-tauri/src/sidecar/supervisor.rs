@@ -1,4 +1,3 @@
-use std::collections::VecDeque;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
@@ -17,6 +16,7 @@ use tokio::sync::{mpsc, oneshot, watch, Mutex};
 use tokio::task::JoinHandle;
 
 use crate::bridge::BridgeHub;
+use crate::sidecar::stderr_buf::StderrDiagnosticBuffer;
 use crate::upstream::{LaunchSource, SidecarLaunchSpec, UpstreamError};
 
 #[cfg(test)]
@@ -161,18 +161,15 @@ impl SidecarSupervisor {
             .ok_or_else(|| SidecarError::Closed("stderr pipe"))?;
 
         let bridge_stderr = self.bridge.clone();
-        let stderr_tail: Arc<Mutex<VecDeque<String>>> = Arc::new(Mutex::new(VecDeque::with_capacity(20)));
-        let stderr_tail_writer = stderr_tail.clone();
+        let stderr_buf: Arc<Mutex<StderrDiagnosticBuffer>> =
+            Arc::new(Mutex::new(StderrDiagnosticBuffer::new()));
+        let stderr_buf_writer = stderr_buf.clone();
         let stderr_task = tokio::spawn(async move {
             let mut lines = BufReader::new(stderr).lines();
             while let Ok(Some(line)) = lines.next_line().await {
                 log::debug!("[sidecar:stderr] {line}");
                 {
-                    let mut tail = stderr_tail_writer.lock().await;
-                    if tail.len() >= 20 {
-                        tail.pop_front();
-                    }
-                    tail.push_back(line.clone());
+                    stderr_buf_writer.lock().await.push_line(line.clone());
                 }
                 bridge_stderr
                     .publish_event_json(json!({
@@ -274,9 +271,10 @@ impl SidecarSupervisor {
         let session_ref = self.session.clone();
         let running_reader = self.running.clone();
         let stopping_reader = stopping.clone();
-        let stderr_tail_reader = stderr_tail.clone();
+        let stderr_buf_reader = stderr_buf.clone();
         let reader_task = tokio::spawn(async move {
             let mut wire_error_msg: Option<String> = None;
+            let mut saw_fatal_msg = false;
             let mut phase = "HELLO_ACK";
             loop {
                 match read_frame_async(&mut stdout).await {
@@ -299,6 +297,8 @@ impl SidecarSupervisor {
                                 if let Some(tx) = shutdown_waiter.lock().await.take() {
                                     let _ = tx.send(ack.clone());
                                 }
+                            } else if matches!(msg, SidecarMessage::Fatal(_)) {
+                                saw_fatal_msg = true;
                             }
                             bridge_reader.publish_sidecar_message(msg).await;
                         }
@@ -352,27 +352,25 @@ impl SidecarSupervisor {
                         active.stderr_task.abort();
                     }
                 }
-                let tail_lines: Vec<String> = stderr_tail_reader.lock().await.iter().cloned().collect();
-                let detail = if tail_lines.is_empty() {
-                    None
-                } else {
-                    Some(tail_lines.join("\n"))
-                };
-                let (code, message) = if let Some(werr) = wire_error_msg {
-                    ("wire_error", format!("{exit_desc}: {werr}"))
-                } else {
-                    ("sidecar_exited", exit_desc)
-                };
-                bridge_reader
-                    .publish_event_json(json!({
-                        "type": "fatal",
-                        "data": {
-                            "code": code,
-                            "message": format!("{message} (last stage: {phase}, elapsed: {:?})", started.elapsed()),
-                            "detail": detail,
-                        }
-                    }))
-                    .await;
+                // Why: 若 sidecar 退出前已通过二进制协议主动发送结构化 FATAL 帧，则保留该精确报错，不再用泛化退出事件覆盖前端提示。
+                if !saw_fatal_msg {
+                    let detail = stderr_buf_reader.lock().await.format_detail();
+                    let (code, message) = if let Some(werr) = wire_error_msg {
+                        ("wire_error", format!("{exit_desc}: {werr}"))
+                    } else {
+                        ("sidecar_exited", exit_desc)
+                    };
+                    bridge_reader
+                        .publish_event_json(json!({
+                            "type": "fatal",
+                            "data": {
+                                "code": code,
+                                "message": format!("{message} (last stage: {phase}, elapsed: {:?})", started.elapsed()),
+                                "detail": detail,
+                            }
+                        }))
+                        .await;
+                }
             }
         });
 
