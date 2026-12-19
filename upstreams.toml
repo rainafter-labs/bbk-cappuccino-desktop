@@ -1,6 +1,6 @@
 [emulator]
 repo = "rainafter-labs/bbk-cappuccino-emulator"
-version = ">=0.2.7 <0.3.0"
+version = ">=0.2.8 <0.3.0"
 protocol = "^1.0"
 
 [blender]
