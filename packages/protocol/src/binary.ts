@@ -1,5 +1,7 @@
 import {
   AUDIO_FMT_WAV,
+  AUDIO_FMT_ENCODED,
+  AUDIO_FMT_ENCODED_CHUNK,
   AUDIO_FMT_WAV_CHUNK,
   AUDIO_LOAD_HDR_SIZE,
   CAM_HDR_SIZE,
@@ -157,8 +159,8 @@ export function decodeCameraFrame(frame: RawFrame): CameraFramePayload {
 }
 
 export function parseAudioBytes(fmt: number, bytes: Uint8Array) {
-  if (fmt === AUDIO_FMT_WAV) return null;
-  if (fmt !== AUDIO_FMT_WAV_CHUNK || bytes.length <= 8) {
+  if (fmt === AUDIO_FMT_WAV || fmt === AUDIO_FMT_ENCODED) return null;
+  if ((fmt !== AUDIO_FMT_WAV_CHUNK && fmt !== AUDIO_FMT_ENCODED_CHUNK) || bytes.length <= 8) {
     throw new ProtocolError(`Unsupported or truncated audio_load format: ${fmt}`);
   }
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -171,9 +173,14 @@ export function parseAudioBytes(fmt: number, bytes: Uint8Array) {
     offset % WAV_CHUNK_SIZE !== 0 ||
     bytes.length - 8 !== Math.min(WAV_CHUNK_SIZE, total - offset)
   ) {
-    throw new ProtocolError('Invalid WAV chunk bounds');
+    throw new ProtocolError('Invalid audio chunk bounds');
   }
-  return { total, offset, data: bytes.subarray(8) };
+  return {
+    total,
+    offset,
+    data: bytes.subarray(8),
+    fmt: fmt === AUDIO_FMT_WAV_CHUNK ? AUDIO_FMT_WAV : AUDIO_FMT_ENCODED,
+  };
 }
 
 /** 编码 AUDIO_LOAD 二进制帧（32 字节 SHA-256 摘要 + 格式字节 + 音频数据） */

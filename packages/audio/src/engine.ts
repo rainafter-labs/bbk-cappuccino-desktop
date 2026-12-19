@@ -1,5 +1,5 @@
 import type { EmuAudioCommand } from '@bbk-cappuccino/emu-client';
-import type { AudioRoute } from '@bbk-cappuccino/protocol';
+import { AUDIO_FMT_ENCODED, type AudioRoute } from '@bbk-cappuccino/protocol';
 import { AudioBufferCache } from '@/cache';
 import {
   type AudioBufferLike,
@@ -180,7 +180,7 @@ export class WebAudioEngine {
   }
 
   /**
-   * 分发来自 `EmuTransport.onAudio` 的全部音频协议指令，并对 `audio_has` 做即时零阻塞应答。
+   * 直传音频的 audio_has 同时确认解码结果，失败后由模拟器回退到 WAV。
    */
   async handleCommand(
     cmd: EmuAudioCommand,
@@ -189,7 +189,10 @@ export class WebAudioEngine {
     if (this.disposed) return;
 
     if (cmd.type === 'audio_has') {
-      const has = this.cache.has(cmd.id) || this.rawPending.has(cmd.id);
+      const pending = this.cache.getPending(cmd.id);
+      if (pending) await pending;
+      if (this.disposed) return;
+      const has = !!this.cache.get(cmd.id) || this.rawPending.has(cmd.id);
       await replyHas(cmd.id, has);
       return;
     }
@@ -200,11 +203,12 @@ export class WebAudioEngine {
     }
 
     if (cmd.type === 'audio_load') {
-      if (!this.ctx) {
+      // 音频上下文尚未解锁时也可以解码，播放指令仍等待用户手势。
+      if (!this.ctx && cmd.fmt !== AUDIO_FMT_ENCODED) {
         this.rememberRawPending(cmd.id, cmd.audioBytes);
         return;
       }
-      await this.decodeAndCache(cmd.id, cmd.audioBytes);
+      await this.decodeAndCache(cmd.id, cmd.audioBytes, cmd.fmt === AUDIO_FMT_ENCODED);
       return;
     }
 
@@ -230,15 +234,15 @@ export class WebAudioEngine {
     }
   }
 
-  private async decodeAndCache(id: string, bytes: Uint8Array): Promise<AudioBufferLike | null> {
+  private async decodeAndCache(id: string, bytes: Uint8Array, encoded = false): Promise<AudioBufferLike | null> {
     const cached = this.cache.get(id);
     if (cached) return cached;
     const inflight = this.cache.getPending(id);
     if (inflight) return inflight;
 
     const ctx = this.ensureContextGraph();
-    const normalized = normalizeStreamingWav(bytes);
-    const syncBuf = tryDecodePcmWavSync(ctx, normalized);
+    const normalized = encoded ? bytes : normalizeStreamingWav(bytes);
+    const syncBuf = encoded ? null : tryDecodePcmWavSync(ctx, normalized);
     if (syncBuf) {
       if (!this.disposed) {
         this.cache.put(id, syncBuf);

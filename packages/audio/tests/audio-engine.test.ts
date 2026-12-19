@@ -75,6 +75,37 @@ class MockAudioContext implements AudioContextLike {
 }
 
 describe('@bbk-cappuccino/audio', () => {
+  it.each([true, false])('冷启动时解码完成后才回复直传结果，成功=%s', async (success) => {
+    const ctx = new MockAudioContext();
+    let finish!: () => void;
+    ctx.decodeAudioData = () =>
+      new Promise((resolve, reject) => {
+        finish = () =>
+          success
+            ? resolve({ duration: 1, length: 44100, numberOfChannels: 2, sampleRate: 44100 })
+            : reject(new Error('unsupported'));
+      });
+    const engine = new WebAudioEngine({ contextFactory: () => ctx });
+    const replies: boolean[] = [];
+    const reply = (_id: string, has: boolean) => {
+      replies.push(has);
+    };
+    const load = engine.handleCommand(
+      { type: 'audio_load', fmt: 2, id: 'song', audioBytes: new Uint8Array([1, 2]) },
+      reply,
+    );
+    const query = engine.handleCommand({ type: 'audio_has', id: 'song' }, reply);
+    expect(replies).toEqual([]);
+    finish();
+    await Promise.all([load, query]);
+    expect(replies).toEqual([success]);
+    expect(ctx.sources).toHaveLength(0);
+    await engine.unlock();
+    await engine.handleCommand({ type: 'audio_play', ch: 3, id: 'song', volume: 1, offsetMs: 0, loops: 0 }, reply);
+    expect(ctx.sources).toHaveLength(Number(success));
+    await engine.dispose();
+  });
+
   it('evicts oldest entries in AudioBufferCache by entry count and byte limits', () => {
     const cache = new AudioBufferCache(2, 1024);
     const buf: AudioBufferLike = { duration: 1, length: 10, numberOfChannels: 1, sampleRate: 10 };

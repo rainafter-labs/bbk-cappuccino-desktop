@@ -6,11 +6,11 @@ use crate::messages::payloads::{
     AudioLoadPayload, CameraFramePayload, FramePayload, ScreenshotPayload,
 };
 use crate::{
-    encode_frame, MsgKind, ProtocolError, RawFrame, AUDIO_FMT_WAV, AUDIO_FMT_WAV_CHUNK,
-    AUDIO_LOAD_HDR_SIZE, CAM_HDR_SIZE, LCD_HDR_SIZE, MAX_AUDIO_PAYLOAD_BYTES,
-    MAX_CAMERA_PAYLOAD_BYTES, MAX_FRAME_PIXELS_BYTES, MAX_SCREENSHOT_PAYLOAD_BYTES, MAX_WAV_BYTES,
-    PIXEL_FMT_RGB24, PIXEL_FMT_RGB565, SCREENSHOT_FMT_PNG, SCREENSHOT_FMT_RGB24,
-    SCREENSHOT_HDR_SIZE,
+    encode_frame, MsgKind, ProtocolError, RawFrame, AUDIO_FMT_ENCODED, AUDIO_FMT_ENCODED_CHUNK,
+    AUDIO_FMT_WAV, AUDIO_FMT_WAV_CHUNK, AUDIO_LOAD_HDR_SIZE, CAM_HDR_SIZE, LCD_HDR_SIZE,
+    MAX_AUDIO_PAYLOAD_BYTES, MAX_CAMERA_PAYLOAD_BYTES, MAX_FRAME_PIXELS_BYTES,
+    MAX_SCREENSHOT_PAYLOAD_BYTES, MAX_WAV_BYTES, PIXEL_FMT_RGB24, PIXEL_FMT_RGB565,
+    SCREENSHOT_FMT_PNG, SCREENSHOT_FMT_RGB24, SCREENSHOT_HDR_SIZE,
 };
 
 fn ensure_frame_kind(frame: &RawFrame, expected: MsgKind) -> Result<(), ProtocolError> {
@@ -171,10 +171,10 @@ pub fn encode_camera_frame(seq: u32, payload: &CameraFramePayload) -> Result<Byt
 }
 
 fn validate_audio_bytes(fmt: u8, data: &[u8]) -> Result<(), ProtocolError> {
-    if fmt == AUDIO_FMT_WAV {
+    if matches!(fmt, AUDIO_FMT_WAV | AUDIO_FMT_ENCODED) {
         return Ok(());
     }
-    if fmt != AUDIO_FMT_WAV_CHUNK || data.len() <= 8 {
+    if !matches!(fmt, AUDIO_FMT_WAV_CHUNK | AUDIO_FMT_ENCODED_CHUNK) || data.len() <= 8 {
         return Err(ProtocolError::InvalidBinaryPayload(format!(
             "Unsupported or truncated audio_load format: {fmt}"
         )));
@@ -190,7 +190,7 @@ fn validate_audio_bytes(fmt: u8, data: &[u8]) -> Result<(), ProtocolError> {
         || data.len() - 8 != STEP.min(total - offset)
     {
         return Err(ProtocolError::InvalidBinaryPayload(
-            "Invalid WAV chunk bounds".to_string(),
+            "Invalid audio chunk bounds".to_string(),
         ));
     }
     Ok(())
